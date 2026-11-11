@@ -10,17 +10,24 @@ from app.api.deps import get_current_admin, get_current_user
 from app.core.config import Settings
 from app.main import create_app
 from app.services.ai_provider_models import (
+    OFFICIAL_ENGINE_ORDER,
+    AiProviderAuthMode,
     AiProviderConnectionTestResult,
+    AiProviderEngine,
     AiProviderError,
     AiProviderErrorCode,
     AiProviderProfile,
 )
 from app.services.ai_provider_presets import (
-    OFFICIAL_PROVIDER_PRESETS,
+    default_preset_for_engine,
     model_supports_vision,
     preset_for_profile,
+    presets_for_engine,
+    resolve_preset,
+    service_display_name,
     structured_output_mode_for_engine,
 )
+from app.services.ai_providers import AiProviderServiceView
 from app.services.auth.models import CurrentUser, UserRole
 from fastapi.testclient import TestClient
 
@@ -39,124 +46,184 @@ USER = replace(ADMIN, role=UserRole.USER)
 class Providers:
     def __init__(self) -> None:
         self.items: dict[str, AiProviderProfile] = {}
-        self.received_secret: str | None = None
+        self.received_secrets: dict[str, str] = {}
         self.last_test_payload: dict[str, object] | None = None
 
-    async def list_presets(self, actor: CurrentUser):
-        assert actor == ADMIN
-        return OFFICIAL_PROVIDER_PRESETS
+    def _to_view(self, engine: AiProviderEngine) -> AiProviderServiceView:
+        saved = self.items.get(engine.value)
+        presets = presets_for_engine(engine)
+        default_preset = default_preset_for_engine(engine)
+        if saved is None:
+            return AiProviderServiceView(
+                engine=engine,
+                display_name=service_display_name(engine),
+                credential_configured=False,
+                is_active=False,
+                preset_id=default_preset.id,
+                base_url=default_preset.base_url,
+                model=default_preset.default_model,
+                supports_vision=model_supports_vision(
+                    engine,
+                    default_preset.default_model,
+                    base_url=default_preset.base_url,
+                ),
+                supports_models_endpoint=default_preset.supports_models_endpoint,
+                structured_output_mode=structured_output_mode_for_engine(engine),
+                presets=presets,
+                updated_at=None,
+            )
+        preset = preset_for_profile(engine, saved.base_url) or default_preset
+        return AiProviderServiceView(
+            engine=engine,
+            display_name=service_display_name(engine),
+            credential_configured=True,
+            is_active=saved.is_active,
+            preset_id=preset.id,
+            base_url=saved.base_url or preset.base_url,
+            model=saved.model,
+            supports_vision=model_supports_vision(
+                engine, saved.model, base_url=saved.base_url
+            ),
+            supports_models_endpoint=preset.supports_models_endpoint,
+            structured_output_mode=structured_output_mode_for_engine(engine),
+            presets=presets,
+            updated_at=saved.updated_at,
+        )
 
-    async def list_profiles(self, actor: CurrentUser):
+    async def list_services(self, actor: CurrentUser):
         assert actor == ADMIN
-        return tuple(self.items.values())
+        return tuple(self._to_view(engine) for engine in OFFICIAL_ENGINE_ORDER)
 
     async def agent_available(self, actor: CurrentUser) -> bool:
         assert actor == ADMIN
         return True
 
-    async def create_profile(self, actor: CurrentUser, **values: object):
+    async def configure_service(
+        self,
+        actor: CurrentUser,
+        engine: AiProviderEngine,
+        *,
+        preset_id: str | None = None,
+        model: str | None = None,
+        api_key: str | None = None,
+        activate: bool = True,
+    ):
         assert actor == ADMIN
-        self.received_secret = str(values.pop("api_key"))
-        profile = AiProviderProfile(
-            **values,  # type: ignore[arg-type]
+        current = self.items.get(engine.value)
+        current_preset = (
+            preset_for_profile(engine, current.base_url)
+            if current is not None
+            else None
+        )
+        preset = (
+            resolve_preset(engine, preset_id=preset_id)
+            if preset_id is not None
+            else (current_preset or default_preset_for_engine(engine))
+        )
+        endpoint_changed = current is not None and current.base_url != preset.base_url
+        if api_key is not None and api_key.strip():
+            self.received_secrets[engine.value] = api_key.strip()
+        elif current is None or endpoint_changed:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+
+        if activate:
+            self.items = {
+                key: replace(item, is_active=False) if key != engine.value else item
+                for key, item in self.items.items()
+            }
+        effective_model = (
+            model.strip()
+            if model is not None
+            else (
+                current.model
+                if current is not None and current_preset == preset
+                else preset.default_model
+            )
+        )
+        self.items[engine.value] = AiProviderProfile(
+            key=engine.value,
+            display_name=service_display_name(engine),
+            engine=engine,
+            auth_mode=AiProviderAuthMode.API_KEY,
+            base_url=preset.base_url,
+            model=effective_model,
             credential_ciphertext=b"ciphertext",
             credential_key_id="fernet-test",
-            is_active=False,
-            is_fallback=False,
+            is_active=activate or (current.is_active if current is not None else False),
             created_at=NOW,
             updated_at=NOW,
         )
-        self.items[profile.key] = profile
-        return profile
+        return self._to_view(engine)
 
-    async def update_profile(self, actor: CurrentUser, key: str, **values: object):
+    async def activate_service(self, actor: CurrentUser, engine: AiProviderEngine):
         assert actor == ADMIN
-        self.received_secret = (
-            str(values["api_key"]) if values["api_key"] is not None else None
-        )
-        current = self.items[key]
-        result = replace(current, display_name=str(values["display_name"]))
-        self.items[key] = result
-        return result
-
-    async def activate_profile(self, actor: CurrentUser, key: str):
-        assert actor == ADMIN
+        if engine.value not in self.items:
+            raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
         self.items = {
-            item_key: replace(
-                item,
-                is_active=item_key == key,
-                is_fallback=False if item_key == key else item.is_fallback,
-            )
+            item_key: replace(item, is_active=item_key == engine.value)
             for item_key, item in self.items.items()
         }
-        return self.items[key]
+        return self._to_view(engine)
 
-    async def set_fallback_profile(self, actor: CurrentUser, key: str):
+    async def clear_service(self, actor: CurrentUser, engine: AiProviderEngine) -> None:
         assert actor == ADMIN
-        current = self.items.get(key)
-        if current is None:
+        if self.items.pop(engine.value, None) is None:
             raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
-        if current.is_active:
-            raise AiProviderError(AiProviderErrorCode.CONFLICT)
-        self.items = {
-            item_key: replace(item, is_fallback=item_key == key)
-            for item_key, item in self.items.items()
-        }
-        return self.items[key]
-
-    async def clear_fallback_profile(self, actor: CurrentUser, key: str):
-        assert actor == ADMIN
-        current = self.items.get(key)
-        if current is None:
-            raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
-        updated = replace(current, is_fallback=False)
-        self.items[key] = updated
-        return updated
-
-    async def delete_profile(self, actor: CurrentUser, key: str) -> None:
-        assert actor == ADMIN
-        self.items.pop(key)
 
     async def test_connection(
-        self, actor: CurrentUser, **values: object
+        self,
+        actor: CurrentUser,
+        *,
+        engine: AiProviderEngine,
+        preset_id: str | None = None,
+        model: str | None = None,
+        api_key: str | None = None,
     ) -> AiProviderConnectionTestResult:
         assert actor == ADMIN
-        self.last_test_payload = dict(values)
-        provider_key = values.get("provider_key")
-        engine = values.get("engine")
-        base_url = values.get("base_url")
-        model = values.get("model")
-        api_key = values.get("api_key")
-        if provider_key is not None:
-            current = self.items.get(str(provider_key))
-            if current is None:
-                raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
-            if (
-                (engine is not None and engine != current.engine)
-                or (base_url is not None and base_url != current.base_url)
-            ) and not api_key:
-                raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
-            engine = engine or current.engine
-            base_url = base_url or current.base_url
-            model = model or current.model
-        assert engine is not None and model is not None
-        preset = preset_for_profile(engine, base_url)  # type: ignore[arg-type]
-        supports_vision = model_supports_vision(
-            engine,
-            str(model),
-            base_url=str(base_url) if base_url is not None else None,  # type: ignore[arg-type]
+        self.last_test_payload = {
+            "engine": engine,
+            "preset_id": preset_id,
+            "model": model,
+            "api_key": api_key,
+        }
+        current = self.items.get(engine.value)
+        current_preset = (
+            preset_for_profile(engine, current.base_url)
+            if current is not None
+            else None
         )
-        models_supported = bool(preset.supports_models_endpoint) if preset else False
+        preset = (
+            resolve_preset(engine, preset_id=preset_id)
+            if preset_id is not None
+            else (current_preset or default_preset_for_engine(engine))
+        )
+        if not (api_key and api_key.strip()):
+            if current is None or current.base_url != preset.base_url:
+                raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+        effective_model = model or (
+            current.model
+            if current is not None and current_preset == preset
+            else preset.default_model
+        )
+        supports_vision = model_supports_vision(
+            engine, effective_model, base_url=preset.base_url
+        )
         return AiProviderConnectionTestResult(
             ok=True,
-            status="ok" if models_supported else "models_unsupported_chat_ok",
+            status=(
+                "ok"
+                if preset.supports_models_endpoint
+                else "models_unsupported_chat_ok"
+            ),
             http_status=200,
-            preset_id=preset.id if preset else None,
+            preset_id=preset.id,
             supports_vision=supports_vision,
-            structured_output_mode=structured_output_mode_for_engine(engine),  # type: ignore[arg-type]
-            models_endpoint_supported=models_supported,
+            structured_output_mode=structured_output_mode_for_engine(engine),
+            models_endpoint_supported=preset.supports_models_endpoint,
             chat_endpoint_reachable=True,
-            discovered_models=("doubao-seed-2-0-lite",) if models_supported else (),
+            discovered_models=(
+                ("doubao-seed-2-0-lite",) if preset.supports_models_endpoint else ()
+            ),
             latency_ms=42,
             vision_notice=(
                 "支持多模态图像输入，可执行全量视频与文档 Skill。"
@@ -165,109 +232,103 @@ class Providers:
             ),
             capability_notice=(
                 "官方推理与模型列表端点均可达。"
-                if models_supported
+                if preset.supports_models_endpoint
                 else "当前端点不支持 GET /models，但官方推理端点可达。"
             ),
             message="连接成功。",
         )
 
 
-def test_admin_crud_never_returns_ai_provider_secret() -> None:
-    app = create_app(Settings(app_env="test"))
+def test_admin_service_configuration_lists_presets_and_never_returns_secret() -> None:
+    app = create_app(Settings(app_env="test", _env_file=None))
     providers = Providers()
     app.state.services.ai_provider_service = providers
     app.dependency_overrides[get_current_admin] = lambda: ADMIN
 
     with TestClient(app) as client:
-        created = client.post(
-            "/api/admin/ai-providers",
+        initial = client.get("/api/admin/ai-providers")
+        configured = client.put(
+            "/api/admin/ai-providers/volcengine",
             json={
-                "key": "ark-main",
-                "display_name": "Volcengine Ark",
-                "engine": "volcengine",
-                "auth_mode": "api_key",
-                "base_url": "https://ark.cn-beijing.volces.com/api/v3",
                 "model": "ep-20260401120000-test",
                 "api_key": "secret-value",
             },
         )
-        listed = client.get("/api/admin/ai-providers")
-        updated = client.patch(
-            "/api/admin/ai-providers/ark-main",
-            json={"display_name": "Ark Rotated", "api_key": "rotated-secret"},
+        rotated = client.put(
+            "/api/admin/ai-providers/volcengine",
+            json={"api_key": "rotated-secret"},
         )
-        activated = client.post("/api/admin/ai-providers/ark-main/activate")
+        ds = client.put(
+            "/api/admin/ai-providers/deepseek",
+            json={"api_key": "ds-secret", "activate": False},
+        )
+        activated = client.post("/api/admin/ai-providers/deepseek/activate")
+        cleared = client.delete("/api/admin/ai-providers/deepseek")
 
-    assert created.status_code == 201
-    assert created.headers["location"] == "/api/admin/ai-providers/ark-main"
-    payload = created.json()["data"]
+    assert initial.status_code == 200
+    initial_data = initial.json()["data"]
+    assert initial_data["agent_available"] is True
+    assert [item["engine"] for item in initial_data["items"]] == [
+        "volcengine",
+        "deepseek",
+        "openai",
+    ]
+    assert [len(item["presets"]) for item in initial_data["items"]] == [3, 1, 1]
+    assert not any(item["credential_configured"] for item in initial_data["items"])
+
+    assert configured.status_code == 200
+    payload = configured.json()["data"]
+    assert payload["engine"] == "volcengine"
     assert payload["preset_id"] == "volcengine-ark-v3"
     assert payload["supports_vision"] is True
-    assert payload["supports_models_endpoint"] is True
-    assert payload["structured_output_mode"] == "json_schema"
-    assert payload["is_fallback"] is False
-    assert providers.received_secret == "rotated-secret"
+    assert payload["is_active"] is True
+    assert payload["credential_configured"] is True
     assert "api_key" not in payload
-    assert "ciphertext" not in created.text
-    assert updated.status_code == 200
-    assert "rotated-secret" not in updated.text
-    assert "api_key" not in updated.json()["data"]
-    assert listed.json()["data"]["agent_available"] is True
+    assert "ciphertext" not in configured.text
+    assert providers.received_secrets["volcengine"] == "rotated-secret"
+    assert providers.received_secrets["deepseek"] == "ds-secret"
+    assert rotated.status_code == 200
+    assert "rotated-secret" not in rotated.text
+    assert ds.json()["data"]["is_active"] is False
+    assert activated.status_code == 200
     assert activated.json()["data"]["is_active"] is True
+    assert cleared.status_code == 204
 
 
-def test_ai_provider_routes_reject_non_admin() -> None:
-    app = create_app(Settings(app_env="test"))
+def test_ai_provider_routes_reject_non_admin_and_removed_legacy_endpoints() -> None:
+    app = create_app(Settings(app_env="test", _env_file=None))
     providers = Providers()
     app.state.services.ai_provider_service = providers
     app.dependency_overrides[get_current_user] = lambda: USER
 
     with TestClient(app) as client:
         assert client.get("/api/admin/ai-providers").status_code == 403
-        assert client.get("/api/admin/ai-providers/presets").status_code == 403
         assert (
-            client.post(
-                "/api/admin/ai-providers/test",
-                json={
-                    "engine": "openai",
-                    "auth_mode": "api_key",
-                    "base_url": "https://api.openai.com/v1",
-                    "model": "gpt-4o",
-                    "api_key": "k",
-                },
+            client.put(
+                "/api/admin/ai-providers/openai",
+                json={"api_key": "k"},
             ).status_code
             == 403
         )
-        fallback_resp = client.post("/api/admin/ai-providers/ark-main/fallback")
+        assert (
+            client.post(
+                "/api/admin/ai-providers/test",
+                json={"engine": "openai", "api_key": "k"},
+            ).status_code
+            == 403
+        )
+        assert client.post("/api/admin/ai-providers/openai/activate").status_code == 403
+        assert client.delete("/api/admin/ai-providers/openai").status_code == 403
 
-    assert fallback_resp.status_code == 403
-    assert fallback_resp.json()["code"] == "forbidden"
-
-
-def test_presets_endpoint_returns_official_catalog_and_openrouter_removed() -> None:
-    app = create_app(Settings(app_env="test", _env_file=None))
-    app.state.services.ai_provider_service = Providers()
     app.dependency_overrides[get_current_admin] = lambda: ADMIN
-
     with TestClient(app) as client:
-        openrouter_resp = client.get("/api/admin/ai-providers/models/openrouter")
-        presets_resp = client.get("/api/admin/ai-providers/presets")
-
-    assert openrouter_resp.status_code == 404
-    assert presets_resp.status_code == 200
-    items = presets_resp.json()["data"]["items"]
-    assert [item["id"] for item in items] == [
-        "volcengine-ark-v3",
-        "volcengine-coding-v3",
-        "volcengine-agent-v3",
-        "deepseek-official",
-        "openai-official",
-    ]
-    coding = next(item for item in items if item["id"] == "volcengine-coding-v3")
-    assert coding["base_url"] == "https://ark.cn-beijing.volces.com/api/coding/v3"
-    assert coding["supports_models_endpoint"] is False
-    assert coding["structured_output_mode"] == "json_schema"
-    assert "Coding Plan" in coding["key_isolation_notice"]
+        assert client.get("/api/admin/ai-providers/models/openrouter").status_code in {
+            404,
+            405,
+            422,
+        }
+        assert client.get("/api/admin/ai-providers/presets").status_code == 405
+        assert client.post("/api/admin/ai-providers/openai/fallback").status_code == 404
 
 
 def test_connection_probe_handles_draft_and_saved_profiles_without_leaking_key(
@@ -284,36 +345,22 @@ def test_connection_probe_handles_draft_and_saved_profiles_without_leaking_key(
             "/api/admin/ai-providers/test",
             json={
                 "engine": "volcengine",
-                "auth_mode": "api_key",
-                "base_url": "https://ark.cn-beijing.volces.com/api/coding/v3",
+                "preset_id": "volcengine-coding-v3",
                 "model": "ark-code-latest",
                 "api_key": "super-secret-draft-key",
             },
         )
-        client.post(
-            "/api/admin/ai-providers",
-            json={
-                "key": "ds-text",
-                "display_name": "DeepSeek Chat",
-                "engine": "deepseek",
-                "auth_mode": "api_key",
-                "base_url": "https://api.deepseek.com",
-                "model": "deepseek-chat",
-                "api_key": "super-secret-ds-key",
-            },
+        client.put(
+            "/api/admin/ai-providers/deepseek",
+            json={"api_key": "super-secret-ds-key"},
         )
         saved_resp = client.post(
             "/api/admin/ai-providers/test",
-            json={"provider_key": "ds-text"},
+            json={"engine": "deepseek"},
         )
-        dest_change_resp = client.post(
+        unconfigured_resp = client.post(
             "/api/admin/ai-providers/test",
-            json={
-                "provider_key": "ds-text",
-                "engine": "openai",
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4o",
-            },
+            json={"engine": "openai"},
         )
 
     assert draft_resp.status_code == 200
@@ -334,50 +381,5 @@ def test_connection_probe_handles_draft_and_saved_profiles_without_leaking_key(
     assert "super-secret-ds-key" not in saved_resp.text
     assert "super-secret-ds-key" not in caplog.text
 
-    assert dest_change_resp.status_code == 422
-    assert dest_change_resp.json()["code"] == "invalid_ai_provider_profile"
-
-
-def test_fallback_routes_enforce_active_conflict() -> None:
-    app = create_app(Settings(app_env="test", _env_file=None))
-    providers = Providers()
-    app.state.services.ai_provider_service = providers
-    app.dependency_overrides[get_current_admin] = lambda: ADMIN
-
-    with TestClient(app) as client:
-        client.post(
-            "/api/admin/ai-providers",
-            json={
-                "key": "primary",
-                "display_name": "Primary",
-                "engine": "openai",
-                "auth_mode": "api_key",
-                "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4o",
-                "api_key": "secret-1",
-            },
-        )
-        client.post(
-            "/api/admin/ai-providers",
-            json={
-                "key": "backup",
-                "display_name": "Backup",
-                "engine": "deepseek",
-                "auth_mode": "api_key",
-                "base_url": "https://api.deepseek.com",
-                "model": "deepseek-chat",
-                "api_key": "secret-2",
-            },
-        )
-        client.post("/api/admin/ai-providers/primary/activate")
-
-        conflict = client.post("/api/admin/ai-providers/primary/fallback")
-        marked = client.post("/api/admin/ai-providers/backup/fallback")
-        cleared = client.delete("/api/admin/ai-providers/backup/fallback")
-
-    assert conflict.status_code == 409
-    assert conflict.json()["code"] == "ai_provider_conflict"
-    assert marked.status_code == 200
-    assert marked.json()["data"]["is_fallback"] is True
-    assert cleared.status_code == 200
-    assert cleared.json()["data"]["is_fallback"] is False
+    assert unconfigured_resp.status_code == 422
+    assert unconfigured_resp.json()["code"] == "invalid_ai_provider_profile"

@@ -107,7 +107,6 @@ async def annotate_shots(
         raise AnalysisExecutionError(
             "analysis_cli_unsupported", no_model_execution=True
         )
-    monitor.bind_route(tracker=selection.route_tracker, sync=selection.route_sync)
     shots = measured.document["shots"]
     schema = content_schema(ShotAnnotations)
     binding: dict[str, object] = {
@@ -120,8 +119,6 @@ async def annotate_shots(
         "schema": schema,
         "max_model_calls": (len(shots) + 23) // 24,
     }
-    if selection.fallback_route is not None:
-        binding["fallback_route"] = selection.fallback_route.as_dict()
     await monitor.bind_execution(binding, deadline_for=timedelta(seconds=3600))
     for start in range(0, len(shots), 24):
         batch = shots[start : start + 24]

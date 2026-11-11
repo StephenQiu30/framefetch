@@ -129,15 +129,15 @@ Framefetch 的 AI 分析链路采用服务端容器化直连架构，不再运�
 - **视频元数据探测与按需抽帧（`probe_video` / `inspect_video_overview` / `inspect_video_frame`）**：不再一刀切在分析前盲目注入固定网格帧，改为由模型根据时长、镜头结构与剧本需求主动探测分辨率/FPS/章节并抽取特定时间窗口关键帧（受限于配置项 `max_frames`、`max_image_bytes` 与总预算，且自动拦截连续完全相同参数死循环调用）。
 - **步骤约束与防失控机制**：工具调用环严格设置最大轮次上限（`max_steps`）、总耗时截止（受 Temporal 心跳与任务超时控制）与输出字节上限；若达到上限仍未形成最终合法 JSON，明确标记可观测失败原因，不无限重试消耗额度。
 
-### 4.4 能力匹配、主备兜底与测试连接
+### 4.4 极简选服、能力门禁与测试连接
 
 | 编号 | 需求项 | 规格与验收行为 |
 | --- | --- | --- |
-| FR-AI-CFG-01 | 预设与能力感知校验 | 每个预设在目录中显式声明 `supports_vision`、`supports_models_endpoint`、`structured_output_mode` 与默认端点 URL；前端按所选渠道自动填充合法默认 Endpoint 并提供预设切换提示 |
+| FR-AI-CFG-01 | 内置三服务与零冗余必填 | 固定内置 `volcengine` / `deepseek` / `openai` 三大官方服务，由 `GET /api/admin/ai-providers` 直接下发默认预设端点、默认模型、建议模型与能力元数据；管理员仅需选定服务并输入 `API Key`（按需切换方舟预设/模型）即可保存并默认直接启用，取消手动 `key`、显示名、认证方式与原始 Base URL 输入 |
 | FR-AI-CFG-02 | 模态门禁与 Fail-Fast | 发起视频视觉类 Skill（需要画面帧输入）前校验当前活动配置与目标模型是否具备视觉能力；若管理员激活了纯文本模型（如 `deepseek-chat`、`deepseek-reasoner`），在发起分析或测试阶段即显式返回能力不匹配（现有枚举 `analysis_cli_unsupported` 或等价能力不匹配错误码，且标记 `no_model_execution=true`），不在耗尽无效请求后才报错 |
-| FR-AI-CFG-03 | 官方一级测试连接 | `/admin/ai-providers` 提供测试连接能力：在保存前或已保存档案上发起轻量鉴权与最小能力探测，清晰区分「Endpoint 与 Key 鉴权失败（401/403）」、「端点不支持 `/models`（如 Coding/Agent Plan）但推理端点可达」、「视觉能力可用性」与「网络超时」 |
-| FR-AI-CFG-04 | 可选单级兜底策略 | 允许管理员配置主用官方档案与可选的备用官方档案（用于主渠道触发限流 `429` 或服务端 `5xx` 故障且 `no_model_execution=true` 时切换）；不允许无感知静默切库，`analysis_runs` 必须记录实际消费配额的 `provider`、`model` 与 `binding_sha256` |
-| FR-AI-MIG-01 | 历史档案安全清理 | 取消 `local-codex` 保留占位与旧有 `codex`/`claude`/`openrouter` 引擎选项；发布/迁移期间对历史不支持引擎的 `ai_provider_profiles` 做明确停用或显式清理，不保留两阶段假兼容分支 |
+| FR-AI-CFG-03 | 官方一级测试连接 | `/admin/ai-providers` 提供测试连接能力：在保存前或已保存配置上发起轻量鉴权与最小能力探测，清晰区分「Endpoint 与 Key 鉴权失败（401/403）」、「端点不支持 `/models`（如 Coding/Agent Plan）但推理端点可达」、「视觉能力可用性」与「网络超时」 |
+| FR-AI-CFG-04 | 单激活明确失败语义 | 系统仅允许激活一个官方 AI 服务，不设主备兜底链；当启用渠道发生 `429` 限流、`401/403` 鉴权失效或 `5xx` 故障时明确向调用方报错并记录实际执行的 `provider`、`model` 与 `binding_sha256`，不在后台静默切往其他服务消费配额 |
+| FR-AI-MIG-01 | 历史档案安全清理 | 取消 `local-codex` 保留占位与旧有 `codex`/`claude`/`openrouter` 引擎选项；发布/迁移期间仅保留规范键为 `volcengine`/`deepseek`/`openai` 且 `auth_mode='api_key'` 的服务记录，不保留两阶段假兼容分支 |
 
 ## 5. 非功能性需求
 
@@ -166,8 +166,8 @@ Framefetch 的 AI 分析链路采用服务端容器化直连架构，不再运�
 | 编号 | 验收场景 | 验收通过条件 |
 | --- | --- | --- |
 | AC-01 | 纯容器启动无宿主机 CLI 依赖 | 宿主机不运行任何 `analysis-agent` 进程、不安装 `codex`/`claude` CLI，执行 Compose 启动后后台工作区确认 AI Worker 心跳健康在线 |
-| AC-02 | 火山引擎方舟三模式接入 | 管理员可在 `/admin/ai-providers` 分别配置方舟按量 V3、Coding Plan、Agent Plan 端点与 Key / Model ID（或 `ep-...`）；测试连接正确区分鉴权、套餐端点 `/models` 特性并加密保存不回显 Key |
+| AC-02 | 极简一键选服与方舟三模式接入 | 管理员在 `/admin/ai-providers` 直接从内置三大官方服务中选中「火山引擎方舟（按量 V3 / Coding Plan / Agent Plan）」「DeepSeek」或「OpenAI」，仅填入 `API Key`（按需调整默认模型或 `ep-...`）即可测试连接并一键保存启用；响应不回显 Key 明文，界面无 `key`、显示名、认证方式或原始 URL 冗余输入 |
 | AC-03 | DeepSeek 与 OpenAI 官方接入 | 分别配置 DeepSeek（`json_object` + Schema 引导）与 OpenAI（`json_schema strict`）官方档案并激活；纯文本模型运行视频视觉 Skill 前被清晰拦截并给出明确配置提示 |
 | AC-04 | 全部 8 个 Skill 端到端跑通 | 使用官方 API 渠道（支持视觉与工具调用的模型）分别实际跑通 `video-review`、`video-breakdown`、`video-shots`、`video-to-article`、`screenplay-analysis`、`article-format`、`wechat-format`、`xhs-format`，真实调用 `read_skill_resource` 与按需抽帧工具，产物（MD/DOCX/HTML/ZIP）正常查看与下载 |
-| AC-05 | 兜底、取消与计费防重放 | 主渠道模拟 429/5xx 触发主备切换并准确写入 `analysis_runs` 实际命中 Provider；分析途中发起取消在宽限期内停止模型/工具环释放资产锁；中断重放不重复调用已写入 `analysis_step_results` 的模型步骤 |
+| AC-05 | 明确失败、取消与计费防重放 | 启用渠道模拟 429/5xx 时明确报告错误且不静默切换其他服务，`analysis_runs` 准确写入 `provider` 与 `model`；分析途中发起取消在宽限期内停止模型/工具环释放资产锁；中断重放不重复调用已写入 `analysis_step_results` 的模型步骤 |
 | AC-06 | 全端联动回归 | Web、Electron 桌面端与 Flutter App 对新契约下的分析创建、进度推送、原生/沙箱报告阅读与失败反馈全部验证通过，跨文档链接与 CI 全量静态/单元检查零报错 |

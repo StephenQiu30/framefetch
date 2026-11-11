@@ -511,20 +511,10 @@ def _provider_error(error: AiProviderError) -> AppError:
             "Invalid AI Provider profile",
             "The AI Provider profile is invalid or incomplete.",
         ),
-        AiProviderErrorCode.CONFLICT: (
-            409,
-            "AI Provider conflict",
-            "The AI Provider profile conflicts with an existing key or active role.",
-        ),
         AiProviderErrorCode.NOT_FOUND: (
             404,
             "AI Provider not found",
             "The requested AI Provider profile does not exist.",
-        ),
-        AiProviderErrorCode.ACTIVE_DELETE: (
-            409,
-            "Active AI Provider cannot be deleted",
-            "Activate another AI Provider before deleting this profile.",
         ),
     }
     status_code, title, detail = mapping[error.code]

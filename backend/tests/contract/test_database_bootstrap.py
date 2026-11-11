@@ -179,13 +179,13 @@ def test_current_schema_can_be_applied_repeatedly() -> None:
     )
     assert "('hongguo_web', '红果短剧官方分享', 230, TRUE, FALSE)" in schema
     assert "engine IN ('volcengine', 'deepseek', 'openai')" in schema
+    assert "ck_ai_provider_canonical_key" in schema
+    assert "key IN ('volcengine', 'deepseek', 'openai') AND key = engine" in schema
     assert "auth_mode = 'api_key'" in schema
     assert "ck_ai_provider_official_endpoint" in schema
-    assert "ck_ai_provider_role_exclusive" in schema
-    assert "uq_ai_provider_fallback" in schema
-    assert (
-        "ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT FALSE" in schema
-    )
+    assert "DROP COLUMN IF EXISTS is_fallback" in schema
+    assert "DROP INDEX IF EXISTS uq_ai_provider_fallback" in schema
+    assert "DROP CONSTRAINT IF EXISTS ck_ai_provider_role_exclusive" in schema
     assert "'local-codex'" not in schema
     assert "DROP CONSTRAINT IF EXISTS ck_ai_provider_local_codex_shape" in schema
     assert "DROP CONSTRAINT IF EXISTS ck_ai_provider_openrouter_endpoint" in schema

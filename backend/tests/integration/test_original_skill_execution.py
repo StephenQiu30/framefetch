@@ -564,14 +564,12 @@ async def test_unknown_step_blocks_atomic_retry_and_late_receipt(postgres_engine
         assert (await session.get(AnalysisRunRow, view.run_id)).model_calls_used == 1
 
 
-async def test_postgres_failover_persists_executed_route_across_run_steps_and_result(
+async def test_postgres_replay_skips_completed_step_across_claims(
     postgres_engine, tmp_path, monkeypatch
 ):
-    from app.integrations.ai_api.errors import AnalysisCliError
     from app.models import AnalysisResultRow
     from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
     from app.workers.analysis import skill_activities
-    from app.workers.analysis.failover import ExecutionRoute, FailoverAnalyzer
 
     monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
@@ -590,48 +588,17 @@ async def test_postgres_failover_persists_executed_route_across_run_steps_and_re
         "zh-CN",
         quota=UserQuota(exempt=True),
     )
-    fallback_generator = Generator(text)
+    generator = Generator(text)
 
-    class PrimaryRateLimited:
-        async def analyze_screenplay(self, request):
-            del request
-            raise AnalysisCliError(
-                "analysis_provider_rate_limited", no_model_execution=True
-            )
-
-        async def synthesize_screenplay_analysis(self, request):
-            raise AssertionError("short source is one call")
-
-    primary_route = ExecutionRoute(
-        analyzer=PrimaryRateLimited(),
-        provider="openai-main",
-        model="gpt-4o",
-        cli_version="official-openai/1.0",
-        binding_sha256="1" * 64,
-        supports_vision=True,
-    )
-    fallback_route = ExecutionRoute(
-        analyzer=fallback_generator,
-        provider="deepseek-backup",
-        model="deepseek-chat",
-        cli_version="official-deepseek/1.0",
-        binding_sha256="2" * 64,
-        supports_vision=False,
-    )
-
-    class FailoverResolver:
+    class ActiveResolver:
         async def resolve(self) -> AnalyzerSelection:
-            router = FailoverAnalyzer(primary_route, fallback=fallback_route)
             return AnalyzerSelection(
-                analyzer=router,
-                provider=primary_route.provider,
-                model=primary_route.model,
-                cli_version=primary_route.cli_version,
-                binding_sha256="3" * 64,
-                supports_vision=True,
-                fallback_route=fallback_route.info(),
-                route_tracker=router.executed_route,
-                route_sync=router.sync_executed_route,
+                analyzer=generator,
+                provider="deepseek",
+                model="deepseek-chat",
+                cli_version="official-deepseek/1.0",
+                binding_sha256="2" * 64,
+                supports_vision=False,
             )
 
     loader = LocalScreenplayArtifactLoader(
@@ -646,7 +613,7 @@ async def test_postgres_failover_persists_executed_route_across_run_steps_and_re
     executor = ScreenplayAnalysisExecutor(
         repository=persistence,
         loader=loader,
-        resolver=ConfiguredScreenplayAnalyzerResolver(FailoverResolver()),
+        resolver=ConfiguredScreenplayAnalyzerResolver(ActiveResolver()),
         clock=lambda: datetime.now(UTC),
         max_single_call_characters=120000,
     )
@@ -666,11 +633,11 @@ async def test_postgres_failover_persists_executed_route_across_run_steps_and_re
         interval=5,
     )
     output = await executor.execute(claimed, monitor)
-    assert output.provider == "deepseek-backup"
+    assert output.provider == "deepseek"
     assert output.model == "deepseek-chat"
-    assert len(fallback_generator.requests) == 1
+    assert len(generator.requests) == 1
 
-    # Replaying on a fresh claim skips the completed paid step and keeps fallback.
+    # Replaying on a fresh claim skips the completed paid step cleanly.
     reclaimed = await repository.claim_run(
         view.id,
         view.run_id,
@@ -691,9 +658,9 @@ async def test_postgres_failover_persists_executed_route_across_run_steps_and_re
         interval=5,
     )
     replayed = await executor.execute(reclaimed, replay_monitor)
-    assert replayed.provider == "deepseek-backup"
+    assert replayed.provider == "deepseek"
     assert replayed.model == "deepseek-chat"
-    assert len(fallback_generator.requests) == 1
+    assert len(generator.requests) == 1
 
     from app.services.analysis.models import AnalysisPublish
     from app.services.analysis.rules.enums import AnalysisStage
@@ -726,13 +693,7 @@ async def test_postgres_failover_persists_executed_route_across_run_steps_and_re
             select(AnalysisResultRow).where(AnalysisResultRow.job_id == view.id)
         )
         assert run is not None
-        assert run.provider == "deepseek-backup"
-        assert run.model == "deepseek-chat"
-        assert run.cli_version == "official-deepseek/1.0"
         assert step is not None
-        assert step.payload["execution"]["provider"] == "deepseek-backup"
-        assert step.payload["execution"]["model"] == "deepseek-chat"
-        assert step.payload["execution"]["binding_sha256"] == "2" * 64
         assert result_row is not None
-        assert result_row.provider == "deepseek-backup"
+        assert result_row.provider == "deepseek"
         assert result_row.model == "deepseek-chat"

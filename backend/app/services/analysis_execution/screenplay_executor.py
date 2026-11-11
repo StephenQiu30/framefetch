@@ -124,10 +124,6 @@ class ScreenplayAnalysisExecutor:
                 stage=AnalysisStage.ANALYZING,
                 progress=15,
             )
-            monitor.bind_route(
-                tracker=getattr(selection, "route_tracker", None),
-                sync=getattr(selection, "route_sync", None),
-            )
             maximum = _source_character_budget(
                 self._maximum, job.skill_instructions, job.custom_prompt
             )
@@ -167,9 +163,6 @@ class ScreenplayAnalysisExecutor:
                 "offset_unit": "unicode_codepoints",
                 "full_source_characters": len(text),
             }
-            fallback_route = getattr(selection, "fallback_route", None)
-            if fallback_route is not None:
-                binding["fallback_route"] = fallback_route.as_dict()
             await monitor.bind_execution(
                 binding,
                 deadline_for=timedelta(seconds=self._timeout_seconds),
@@ -182,12 +175,11 @@ class ScreenplayAnalysisExecutor:
                 result = await self._chunked(
                     job, source, local, text, selection, monitor, maximum
                 )
-            executed = monitor.executed_route(selection)
             return AnalysisExecutionOutput(
                 result=result,
-                provider=executed.provider,
-                model=executed.model,
-                cli_version=executed.cli_version,
+                provider=selection.provider,
+                model=selection.model,
+                cli_version=selection.cli_version,
             )
         finally:
             if local is not None:

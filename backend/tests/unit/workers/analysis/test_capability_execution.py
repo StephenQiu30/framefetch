@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from app.core.config import Settings
-from app.integrations.ai_api.errors import AnalysisCliError
 from app.services.analysis.rules.enums import AnalysisInputKind
 from app.services.analysis.skills.registry import BUILTIN_ANALYSIS_SKILLS
 from app.services.analysis_execution.document_organization import (
@@ -22,14 +21,12 @@ from app.services.analysis_execution.models import (
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
 from app.services.analysis_execution.ports import (
     AnalyzerSelection,
-    ExecutionRouteInfo,
 )
 from app.services.analysis_execution.screenplay_executor import (
     ScreenplayAnalysisExecutor,
 )
 from app.services.analysis_execution.video_executor import VideoAnalysisExecutor
 from app.workers.analysis import skill_activities
-from app.workers.analysis.failover import ExecutionRoute, FailoverAnalyzer
 from app.workers.analysis.skill_activities import SkillActivities
 from app.workers.analysis.skill_workflow import SkillCommand
 from tests.unit.workers.analysis.fakes import (
@@ -176,7 +173,7 @@ async def test_document_organization_allows_text_only_model(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_failover_records_executed_route_and_skips_completed_step_on_replay(
+async def test_replay_skips_completed_step_on_resume(
     tmp_path,
 ) -> None:
     text = "INT. ROOM - DAY\n\nDialogue.\n"
@@ -223,83 +220,32 @@ async def test_failover_records_executed_route_and_skips_completed_step_on_repla
         )
     )
 
-    primary_calls = 0
-    fallback_calls = 0
+    calls = 0
 
-    class PrimaryFails429:
+    class ActiveAnalyzer:
         async def analyze_screenplay(self, request: object) -> object:
-            nonlocal primary_calls
-            primary_calls += 1
-            raise AnalysisCliError(
-                "analysis_provider_rate_limited", no_model_execution=True
-            )
-
-        async def synthesize_screenplay_analysis(self, request: object) -> object:
-            raise AssertionError("should not synthesize single call")
-
-    class FallbackSucceeds:
-        async def analyze_screenplay(self, request: object) -> object:
-            nonlocal fallback_calls
-            fallback_calls += 1
+            nonlocal calls
+            calls += 1
             return valid_screenplay_mapping()
 
         async def synthesize_screenplay_analysis(self, request: object) -> object:
             raise AssertionError("should not synthesize single call")
 
-    def make_failover_selection() -> AnalyzerSelection:
-        primary_route = ExecutionRoute(
-            analyzer=PrimaryFails429(),  # type: ignore[arg-type]
-            provider="openai-main",
-            model="gpt-4o",
-            cli_version="official-openai/1.0",
-            binding_sha256="1" * 64,
-            supports_vision=True,
-        )
-        fallback_route = ExecutionRoute(
-            analyzer=FallbackSucceeds(),  # type: ignore[arg-type]
-            provider="deepseek-backup",
-            model="deepseek-chat",
-            cli_version="official-deepseek/1.0",
-            binding_sha256="2" * 64,
-            supports_vision=False,
-        )
-        router = FailoverAnalyzer(primary_route, fallback=fallback_route)
-        return AnalyzerSelection(
-            analyzer=router,  # type: ignore[arg-type]
-            provider="openai-main",
-            model="gpt-4o",
-            cli_version="official-openai/1.0",
-            binding_sha256="3" * 64,
-            supports_vision=True,
-            fallback_route=ExecutionRouteInfo(
-                provider="deepseek-backup",
+    class ScreenplayResolver:
+        async def resolve_screenplay(self) -> SimpleNamespace:
+            return SimpleNamespace(
+                analyzer=ActiveAnalyzer(),
+                provider="deepseek",
                 model="deepseek-chat",
                 cli_version="official-deepseek/1.0",
                 binding_sha256="2" * 64,
                 supports_vision=False,
-            ),
-            route_tracker=router.executed_route,
-        )
-
-    class ScreenplayFailoverResolver:
-        async def resolve_screenplay(self) -> SimpleNamespace:
-            sel = make_failover_selection()
-            return SimpleNamespace(
-                analyzer=sel.analyzer,
-                provider=sel.provider,
-                model=sel.model,
-                cli_version=sel.cli_version,
-                binding_sha256=sel.binding_sha256,
-                supports_vision=sel.supports_vision,
-                fallback_route=sel.fallback_route,
-                route_tracker=sel.route_tracker,
-                executed_route=sel.executed_route,
             )
 
     executor = ScreenplayAnalysisExecutor(
         repository=repository,  # type: ignore[arg-type]
         loader=LocalScreenplayLoader(),  # type: ignore[arg-type]
-        resolver=ScreenplayFailoverResolver(),  # type: ignore[arg-type]
+        resolver=ScreenplayResolver(),  # type: ignore[arg-type]
         clock=lambda: NOW,
         max_single_call_characters=120_000,
     )
@@ -315,17 +261,15 @@ async def test_failover_records_executed_route_and_skips_completed_step_on_repla
     )
 
     output = await executor.execute(job, monitor)
-    assert output.provider == "deepseek-backup"
+    assert output.provider == "deepseek"
     assert output.model == "deepseek-chat"
-    assert primary_calls == 1
-    assert fallback_calls == 1
+    assert calls == 1
 
-    # Replay after crash on same run_id skips completed paid step & stays on route
+    # Replay after crash on same run_id skips completed paid step
     replay_output = await executor.execute(job, monitor)
-    assert replay_output.provider == "deepseek-backup"
+    assert replay_output.provider == "deepseek"
     assert replay_output.model == "deepseek-chat"
-    assert primary_calls == 1
-    assert fallback_calls == 1
+    assert calls == 1
 
 
 @pytest.mark.asyncio

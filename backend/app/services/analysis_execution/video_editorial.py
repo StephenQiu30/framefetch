@@ -73,7 +73,6 @@ async def execute_video_editorial(
         "review": content_schema(ContentReview),
     }
     require_vision_capability(selection)
-    monitor.bind_route(tracker=selection.route_tracker, sync=selection.route_sync)
     stamp = (
         selection.binding_sha256
         or hashlib.sha256(
@@ -102,8 +101,6 @@ async def execute_video_editorial(
             "inspect_video_frame",
         ],
     }
-    if selection.fallback_route is not None:
-        binding["fallback_route"] = selection.fallback_route.as_dict()
     await monitor.bind_execution(
         binding,
         deadline_for=timedelta(seconds=monitor.bounded_timeout(3600)),

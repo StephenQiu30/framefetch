@@ -1,4 +1,4 @@
-"""Domain models, errors, and repository ports for AI analysis providers."""
+"""Domain models and ports for official AI analysis provider configuration."""
 
 from __future__ import annotations
 
@@ -25,12 +25,21 @@ class AiProviderEngine(StrEnum):
     OPENAI = "openai"
 
 
+OFFICIAL_ENGINE_ORDER: tuple[AiProviderEngine, ...] = (
+    AiProviderEngine.VOLCENGINE,
+    AiProviderEngine.DEEPSEEK,
+    AiProviderEngine.OPENAI,
+)
+
+
 class AiProviderAuthMode(StrEnum):
     API_KEY = "api_key"
 
 
 @dataclass(frozen=True, slots=True)
 class AiProviderProfile:
+    """Persisted AI provider configuration row."""
+
     key: str
     display_name: str
     engine: AiProviderEngine
@@ -42,7 +51,6 @@ class AiProviderProfile:
     is_active: bool
     created_at: datetime
     updated_at: datetime
-    is_fallback: bool = False
 
     @property
     def credential_configured(self) -> bool:
@@ -72,19 +80,13 @@ class AiProviderConnectionTestResult:
 class AiProviderErrorCode(StrEnum):
     FORBIDDEN = "forbidden"
     INVALID_PROFILE = "invalid_ai_provider_profile"
-    CONFLICT = "ai_provider_conflict"
     NOT_FOUND = "ai_provider_not_found"
-    ACTIVE_DELETE = "active_ai_provider_delete"
 
 
 class AiProviderError(RuntimeError):
     def __init__(self, code: AiProviderErrorCode) -> None:
-        self.code = code
         super().__init__(code.value)
-
-
-class DuplicateAiProviderKeyError(RuntimeError):
-    pass
+        self.code = code
 
 
 class AiProviderSecretCipher(Protocol):
@@ -118,47 +120,22 @@ class AiProviderRepository(Protocol):
 
     async def get_active_profile(self) -> AiProviderProfile | None: ...
 
-    async def get_fallback_profile(self) -> AiProviderProfile | None: ...
-
-    async def create_profile(
+    async def upsert_profile(
         self,
         *,
         key: str,
         display_name: str,
         engine: AiProviderEngine,
         auth_mode: AiProviderAuthMode,
-        base_url: str | None,
+        base_url: str,
         model: str,
-        credential_ciphertext: bytes | None,
-        credential_key_id: str | None,
+        credential_ciphertext: bytes,
+        credential_key_id: str,
+        activate: bool,
         now: datetime,
     ) -> AiProviderProfile: ...
 
-    async def update_profile(
-        self,
-        key: str,
-        *,
-        display_name: str | None,
-        engine: AiProviderEngine | None,
-        auth_mode: AiProviderAuthMode | None,
-        base_url: str | None,
-        base_url_changed: bool,
-        model: str | None,
-        credential_ciphertext: bytes | None,
-        credential_key_id: str | None,
-        credential_changed: bool,
-        now: datetime,
-    ) -> AiProviderProfile | None: ...
-
     async def activate_profile(
-        self, key: str, *, now: datetime
-    ) -> AiProviderProfile | None: ...
-
-    async def set_fallback_profile(
-        self, key: str, *, now: datetime
-    ) -> AiProviderProfile | None: ...
-
-    async def clear_fallback_profile(
         self, key: str, *, now: datetime
     ) -> AiProviderProfile | None: ...
 

@@ -1,4 +1,4 @@
-"""AI analysis Provider profiles."""
+"""Database ORM model for official AI provider configurations."""
 
 from __future__ import annotations
 
@@ -26,6 +26,10 @@ class AiProviderProfileRow(Base):
             name="ck_ai_provider_engine",
         ),
         CheckConstraint(
+            "key IN ('volcengine', 'deepseek', 'openai') AND key = engine",
+            name="ck_ai_provider_canonical_key",
+        ),
+        CheckConstraint(
             "auth_mode = 'api_key'",
             name="ck_ai_provider_auth_mode",
         ),
@@ -38,12 +42,9 @@ class AiProviderProfileRow(Base):
         CheckConstraint(
             "(engine <> 'openai' OR base_url = 'https://api.openai.com/v1') "
             "AND (engine <> 'deepseek' OR base_url = 'https://api.deepseek.com') "
-            "AND (engine <> 'volcengine' OR base_url ~ '^https://ark\\.[a-z0-9-]+\\.volces\\.com/api(/(coding|plan))?/v3$')",
+            "AND (engine <> 'volcengine' OR "
+            "base_url ~ '^https://ark\\.[a-z0-9-]+\\.volces\\.com/api(/(coding|plan))?/v3$')",
             name="ck_ai_provider_official_endpoint",
-        ),
-        CheckConstraint(
-            "NOT (is_active AND is_fallback)",
-            name="ck_ai_provider_role_exclusive",
         ),
         Index(
             "uq_ai_provider_active",
@@ -51,24 +52,19 @@ class AiProviderProfileRow(Base):
             unique=True,
             postgresql_where=text("is_active"),
         ),
-        Index(
-            "uq_ai_provider_fallback",
-            "is_fallback",
-            unique=True,
-            postgresql_where=text("is_fallback"),
-        ),
     )
 
     key: Mapped[str] = mapped_column(String(32), primary_key=True)
     display_name: Mapped[str] = mapped_column(String(64), nullable=False)
-    engine: Mapped[str] = mapped_column(String(16), nullable=False)
-    auth_mode: Mapped[str] = mapped_column(String(16), nullable=False)
-    base_url: Mapped[str | None] = mapped_column(String(2048))
+    engine: Mapped[str] = mapped_column(String(32), nullable=False)
+    auth_mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    base_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     model: Mapped[str] = mapped_column(String(128), nullable=False)
-    credential_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
-    credential_key_id: Mapped[str | None] = mapped_column(String(64))
+    credential_ciphertext: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True
+    )
+    credential_key_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    is_fallback: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )

@@ -1,50 +1,38 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-
-import { AiProviderEditor } from '@/components/admin/admin-ai-providers/ai-provider-editor';
 import { AiProviderScreen } from '@/components/admin/admin-ai-providers/ai-provider-screen';
-import { EMPTY_AI_PROVIDER_EDITOR } from '@/components/admin/admin-ai-providers/model';
+import { AiServiceConfigurator } from '@/components/admin/admin-ai-providers/ai-service-configurator';
+import {
+  createDraftFromService,
+  providerPresetsForEngine,
+} from '@/components/admin/admin-ai-providers/model';
 
-describe('administrator AI Provider screen', () => {
-  it('provides a first-configuration empty state', () => {
-    const onCreate = vi.fn();
-    render(
-      <AiProviderScreen
-        agentAvailable
-        error=""
-        items={[]}
-        loading={false}
-        onActivate={vi.fn()}
-        onCreate={onCreate}
-        onDelete={vi.fn()}
-        onEdit={vi.fn()}
-        onRetry={vi.fn()}
-      />,
-    );
-
-    expect(
-      screen.getByRole('heading', { name: '还没有 AI 服务配置' }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '新增第一个 AI 服务' }));
-    expect(onCreate).toHaveBeenCalledOnce();
-  });
-
-  it('displays containerized worker status, primary route, and fallback failover', () => {
+describe('administrator AI service screen', () => {
+  it('renders all 3 built-in official services directly without empty state blockers', () => {
+    const onSelect = vi.fn();
     const onActivate = vi.fn();
-    const onClearFallback = vi.fn();
+    const services = threeServices();
+
     render(
       <AiProviderScreen
+        activating={false}
         agentAvailable={false}
+        clearTarget={null}
+        clearing={false}
+        draft={createDraftFromService(services[0])}
         error=""
-        items={[volcenginePrimary(), deepSeekFallback()]}
+        items={services}
         loading={false}
         onActivate={onActivate}
-        onClearFallback={onClearFallback}
-        onCreate={vi.fn()}
-        onDelete={vi.fn()}
-        onEdit={vi.fn()}
+        onClearCancel={vi.fn()}
+        onClearConfirm={vi.fn()}
+        onClearRequest={vi.fn()}
+        onDraftChange={vi.fn()}
         onRetry={vi.fn()}
-        onSetFallback={vi.fn()}
+        onSave={vi.fn()}
+        onSelect={onSelect}
+        onTest={vi.fn()}
+        selectedEngine="volcengine"
       />,
     );
 
@@ -52,151 +40,122 @@ describe('administrator AI Provider screen', () => {
       screen.getByRole('heading', { level: 1, name: 'AI 服务' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Worker 离线')).toBeInTheDocument();
-    expect(
-      screen.getByText('容器 Worker (analysis-worker)'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        '自动切换备用：DeepSeek 文本备用（DeepSeek 官方 · deepseek-chat）',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(
-        screen.getByRole('table', { name: 'AI Provider 配置列表' }),
-      ).getByText('doubao-seed-2-0-lite'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: '删除 火山引擎主线路' }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole('button', { name: '删除 DeepSeek 文本备用' }),
-    ).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: '取消备用' }));
-    expect(onClearFallback).toHaveBeenCalledWith(deepSeekFallback());
-    fireEvent.click(screen.getByRole('button', { name: '启用' }));
-    expect(onActivate).toHaveBeenCalledWith(deepSeekFallback());
+    const selector = screen.getByRole('region', { name: '官方 AI 服务选择' });
+    expect(within(selector).getByText('火山引擎方舟')).toBeInTheDocument();
+    expect(within(selector).getByText('DeepSeek')).toBeInTheDocument();
+    expect(within(selector).getByText('OpenAI')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '设为当前启用' }));
+    expect(onActivate).toHaveBeenCalledWith(services[1]);
+
+    fireEvent.click(within(selector).getByRole('button', { name: /OpenAI/ }));
+    expect(onSelect).toHaveBeenCalledWith(services[2]);
   });
 
-  it('switches Volcengine official endpoints and displays key isolation warning', () => {
-    const onChange = vi.fn();
-    render(
-      <AiProviderEditor
-        editor={{
-          ...EMPTY_AI_PROVIDER_EDITOR,
-          mode: 'create',
-          key: 'volcengine-coding',
-          displayName: '方舟 Coding',
-        }}
-        onChange={onChange}
-        onClose={vi.fn()}
-        onSave={vi.fn()}
-        onTest={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Coding Plan V3' }));
-    expect(onChange).toHaveBeenCalledWith({
-      baseUrl: 'https://ark.cn-beijing.volces.com/api/coding/v3',
-      model: 'ark-code-latest',
-      apiKey: '',
-      credentialConfigured: false,
-      testResult: null,
-      testError: '',
-    });
-    expect(
-      screen.getByText(/禁止与 Coding Plan \/ Agent Plan 套餐密钥混用/),
-    ).toBeInTheDocument();
-  });
-
-  it('keeps DeepSeek model editable with explicit text-only capability hint and shows probe feedback', () => {
+  it('switches Volcengine plan preset, displays isolation notice, and fills candidate model', () => {
+    const services = threeServices();
     const onChange = vi.fn();
     const onTest = vi.fn();
+
     render(
-      <AiProviderEditor
-        editor={{
-          ...EMPTY_AI_PROVIDER_EDITOR,
-          apiKey: 'sk-test-secret',
-          baseUrl: 'https://api.deepseek.com',
-          credentialConfigured: true,
-          displayName: 'DeepSeek 主线路',
-          engine: 'deepseek',
-          key: 'deepseek-main',
-          mode: 'edit',
-          model: 'deepseek-chat',
+      <AiServiceConfigurator
+        draft={{
+          ...createDraftFromService(services[0]),
+          apiKey: 'ark-test-secret',
           testResult: {
             ok: true,
             status: 'ok',
             http_status: 200,
-            preset_id: 'deepseek-official',
-            supports_vision: false,
-            structured_output_mode: 'json_object',
+            preset_id: 'volcengine-ark-v3',
+            supports_vision: true,
+            structured_output_mode: 'json_schema',
             models_endpoint_supported: true,
             chat_endpoint_reachable: true,
-            discovered_models: ['deepseek-chat', 'deepseek-reasoner'],
-            latency_ms: 142,
-            vision_notice: '仅支持剧本与文档 Skill。',
-            capability_notice: '已验证 json_object 结构化输出。',
+            discovered_models: ['doubao-seed-2-0-lite', 'ep-custom-vision'],
+            latency_ms: 84,
+            vision_notice: '支持多模态视频帧输入。',
+            capability_notice: '支持严格 JSON Schema。',
             message: '官方通道连通正常',
           },
         }}
         onChange={onChange}
-        onClose={vi.fn()}
+        onClearRequest={vi.fn()}
         onSave={vi.fn()}
         onTest={onTest}
+        service={services[0]}
       />,
     );
 
-    expect(screen.getByLabelText('模型')).toBeEnabled();
-    expect(
-      screen.getByText('纯文本模型（仅支持剧本与文档 Skill）'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('官方通道连通正常 · 142 ms')).toBeInTheDocument();
+    expect(screen.getByLabelText('API Key')).toBeInTheDocument();
+    expect(screen.getByText('官方通道连通正常 · 84 ms')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coding Plan V3' }));
+    expect(onChange).toHaveBeenCalledWith({
+      presetId: 'volcengine-coding-v3',
+      model: 'ark-code-latest',
+      apiKey: 'ark-test-secret',
+      error: '',
+      testResult: null,
+      testError: '',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'ep-custom-vision' }));
+    expect(onChange).toHaveBeenCalledWith({
+      model: 'ep-custom-vision',
+      error: '',
+      testResult: null,
+      testError: '',
+    });
 
     fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
     expect(onTest).toHaveBeenCalledOnce();
-
-    fireEvent.click(screen.getByRole('button', { name: 'deepseek-reasoner' }));
-    expect(onChange).toHaveBeenCalledWith({ model: 'deepseek-reasoner' });
   });
 });
 
-function volcenginePrimary(): API.AiProviderProfileResponse {
-  return {
-    auth_mode: 'api_key',
-    base_url: 'https://ark.cn-beijing.volces.com/api/v3',
-    created_at: '2026-11-10T00:00:00Z',
-    credential_configured: true,
-    display_name: '火山引擎主线路',
-    engine: 'volcengine',
-    is_active: true,
-    is_fallback: false,
-    key: 'volcengine-main',
-    model: 'doubao-seed-2-0-lite',
-    preset_id: 'volcengine-ark-v3',
-    structured_output_mode: 'json_schema',
-    supports_models_endpoint: true,
-    supports_vision: true,
-    updated_at: '2026-11-10T00:00:00Z',
-  };
-}
-
-function deepSeekFallback(): API.AiProviderProfileResponse {
-  return {
-    auth_mode: 'api_key',
-    base_url: 'https://api.deepseek.com',
-    created_at: '2026-11-10T00:00:00Z',
-    credential_configured: true,
-    display_name: 'DeepSeek 文本备用',
-    engine: 'deepseek',
-    is_active: false,
-    is_fallback: true,
-    key: 'deepseek-backup',
-    model: 'deepseek-chat',
-    preset_id: 'deepseek-official',
-    structured_output_mode: 'json_object',
-    supports_models_endpoint: true,
-    supports_vision: false,
-    updated_at: '2026-11-10T00:00:00Z',
-  };
+function threeServices(): API.AiProviderProfileResponse[] {
+  return [
+    {
+      engine: 'volcengine',
+      display_name: '火山引擎方舟',
+      credential_configured: false,
+      is_active: false,
+      preset_id: 'volcengine-ark-v3',
+      base_url: 'https://ark.cn-beijing.volces.com/api/v3',
+      model: 'doubao-seed-2-0-lite',
+      supports_vision: true,
+      supports_models_endpoint: true,
+      structured_output_mode: 'json_schema',
+      presets: providerPresetsForEngine('volcengine'),
+      updated_at: null,
+    },
+    {
+      engine: 'deepseek',
+      display_name: 'DeepSeek',
+      credential_configured: true,
+      is_active: false,
+      preset_id: 'deepseek-official',
+      base_url: 'https://api.deepseek.com',
+      model: 'deepseek-chat',
+      supports_vision: false,
+      supports_models_endpoint: true,
+      structured_output_mode: 'json_object',
+      presets: providerPresetsForEngine('deepseek'),
+      updated_at: '2026-11-10T00:00:00Z',
+    },
+    {
+      engine: 'openai',
+      display_name: 'OpenAI',
+      credential_configured: false,
+      is_active: false,
+      preset_id: 'openai-official',
+      base_url: 'https://api.openai.com/v1',
+      model: 'gpt-4.1-mini',
+      supports_vision: true,
+      supports_models_endpoint: true,
+      structured_output_mode: 'json_schema',
+      presets: providerPresetsForEngine('openai'),
+      updated_at: null,
+    },
+  ];
 }

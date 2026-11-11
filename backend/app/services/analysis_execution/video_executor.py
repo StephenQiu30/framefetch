@@ -80,9 +80,6 @@ class VideoAnalysisExecutor:
                 self._resolver.resolve, stage=AnalysisStage.PREPARING, progress=15
             )
             require_vision_capability(selection)
-            monitor.bind_route(
-                tracker=selection.route_tracker, sync=selection.route_sync
-            )
             media = AnalysisMedia(
                 duration_ms=source.duration_ms,
                 container=source.container,
@@ -125,12 +122,11 @@ class VideoAnalysisExecutor:
                         stage=AnalysisStage.VALIDATING,
                         progress=90,
                     )
-                    executed = monitor.executed_route(selection)
                     return AnalysisExecutionOutput(
                         native_result,
-                        executed.provider,
-                        executed.model,
-                        executed.cli_version,
+                        selection.provider,
+                        selection.model,
+                        selection.cli_version,
                         markdown,
                         (artifact,),
                         self._storage.bucket,
@@ -139,12 +135,11 @@ class VideoAnalysisExecutor:
                 editorial = await execute_video_editorial(
                     job, request, selection, monitor, media
                 )
-                executed = monitor.executed_route(selection)
                 return AnalysisExecutionOutput(
                     editorial,
-                    executed.provider,
-                    executed.model,
-                    executed.cli_version,
+                    selection.provider,
+                    selection.model,
+                    selection.cli_version,
                 )
             result = await monitor.step(
                 "video",
@@ -163,12 +158,11 @@ class VideoAnalysisExecutor:
                 stage=AnalysisStage.ANALYZING,
                 progress=70,
             )
-            executed = monitor.executed_route(selection)
             return AnalysisExecutionOutput(
                 result=result,
-                provider=executed.provider,
-                model=executed.model,
-                cli_version=executed.cli_version,
+                provider=selection.provider,
+                model=selection.model,
+                cli_version=selection.cli_version,
             )
         finally:
             if local is not None:

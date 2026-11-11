@@ -102,7 +102,6 @@ class AnalysisExecutionRepository(Protocol):
         now: datetime,
         owner: str,
         attempt: int,
-        execution: dict[str, object] | None = None,
     ) -> None: ...
 
     async def abandon_step(
@@ -171,44 +170,6 @@ class ScreenplayAnalyzer(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class ExecutionRouteInfo:
-    provider: str
-    model: str
-    cli_version: str
-    binding_sha256: str = ""
-    supports_vision: bool = True
-
-    def as_dict(self) -> dict[str, object]:
-        return {
-            "provider": self.provider,
-            "model": self.model,
-            "cli_version": self.cli_version,
-            "binding_sha256": self.binding_sha256,
-            "supports_vision": self.supports_vision,
-        }
-
-
-def _executed_route_from(
-    *,
-    provider: str,
-    model: str,
-    cli_version: str,
-    binding_sha256: str,
-    supports_vision: bool,
-    route_tracker: Callable[[], ExecutionRouteInfo] | None,
-) -> ExecutionRouteInfo:
-    if route_tracker is not None:
-        return route_tracker()
-    return ExecutionRouteInfo(
-        provider=provider,
-        model=model,
-        cli_version=cli_version,
-        binding_sha256=binding_sha256,
-        supports_vision=supports_vision,
-    )
-
-
-@dataclass(frozen=True, slots=True)
 class AnalyzerSelection:
     analyzer: VideoAnalyzer
     provider: str
@@ -216,19 +177,6 @@ class AnalyzerSelection:
     cli_version: str
     binding_sha256: str = ""
     supports_vision: bool = True
-    fallback_route: ExecutionRouteInfo | None = None
-    route_tracker: Callable[[], ExecutionRouteInfo] | None = None
-    route_sync: Callable[[dict[str, object]], None] | None = None
-
-    def executed_route(self) -> ExecutionRouteInfo:
-        return _executed_route_from(
-            provider=self.provider,
-            model=self.model,
-            cli_version=self.cli_version,
-            binding_sha256=self.binding_sha256,
-            supports_vision=self.supports_vision,
-            route_tracker=self.route_tracker,
-        )
 
 
 class AnalyzerResolver(Protocol):
@@ -243,19 +191,6 @@ class ScreenplayAnalyzerSelection:
     cli_version: str
     binding_sha256: str = ""
     supports_vision: bool = True
-    fallback_route: ExecutionRouteInfo | None = None
-    route_tracker: Callable[[], ExecutionRouteInfo] | None = None
-    route_sync: Callable[[dict[str, object]], None] | None = None
-
-    def executed_route(self) -> ExecutionRouteInfo:
-        return _executed_route_from(
-            provider=self.provider,
-            model=self.model,
-            cli_version=self.cli_version,
-            binding_sha256=self.binding_sha256,
-            supports_vision=self.supports_vision,
-            route_tracker=self.route_tracker,
-        )
 
 
 class ScreenplayAnalyzerResolver(Protocol):
@@ -269,6 +204,17 @@ def require_vision_capability(selection: AnalyzerSelection) -> None:
         )
 
 
+def _accepts_kwarg(operation: Callable[..., object], name: str) -> bool:
+    try:
+        parameters = inspect.signature(operation).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(
+        parameter.name == name or parameter.kind is inspect.Parameter.VAR_KEYWORD
+        for parameter in parameters
+    )
+
+
 async def call_analyzer(
     operation: Callable[..., Awaitable[object]],
     request: object,
@@ -278,26 +224,6 @@ async def call_analyzer(
     if cancel_event is not None and _accepts_kwarg(operation, "cancel_event"):
         return await operation(request, cancel_event=cancel_event)
     return await operation(request)
-
-
-def accepts_kwarg(target: Callable[..., object], name: str) -> bool:
-    return _accepts_kwarg(target, name)
-
-
-def _accepts_kwarg(target: Callable[..., object], name: str) -> bool:
-    try:
-        signature = inspect.signature(target)
-    except (TypeError, ValueError):
-        return False
-    for parameter in signature.parameters.values():
-        if parameter.kind is inspect.Parameter.VAR_KEYWORD:
-            return True
-        if parameter.name == name and parameter.kind in {
-            inspect.Parameter.KEYWORD_ONLY,
-            inspect.Parameter.POSITIONAL_OR_KEYWORD,
-        }:
-            return True
-    return False
 
 
 type Clock = Callable[[], datetime]

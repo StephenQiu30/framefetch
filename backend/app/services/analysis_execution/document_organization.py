@@ -260,10 +260,6 @@ class DocumentOrganizationExecutor:
         selection = await monitor.run(
             self.resolver.resolve, stage=AnalysisStage.PREPARING, progress=15
         )
-        monitor.bind_route(
-            tracker=getattr(selection, "route_tracker", None),
-            sync=getattr(selection, "route_sync", None),
-        )
         generator = cast(TextPlanGenerator, selection.analyzer)
         schema = json.dumps(OrganizationPlan.model_json_schema(), ensure_ascii=False)
         prompt = "\n\n".join(
@@ -319,9 +315,6 @@ class DocumentOrganizationExecutor:
                 "language": job.output_language,
                 "max_model_calls": 1,
             }
-            fallback_route = getattr(selection, "fallback_route", None)
-            if fallback_route is not None:
-                binding["fallback_route"] = fallback_route.as_dict()
             await monitor.bind_execution(
                 binding,
                 deadline_for=timedelta(seconds=self.timeout_seconds),
@@ -344,9 +337,8 @@ class DocumentOrganizationExecutor:
                 stage=AnalysisStage.ANALYZING,
                 progress=50,
             )
-            executed = monitor.executed_route(selection)
             return AnalysisExecutionOutput(
-                result, executed.provider, executed.model, executed.cli_version
+                result, selection.provider, selection.model, selection.cli_version
             )
         finally:
             await asyncio.shield(asyncio.to_thread(shutil.rmtree, workspace, True))

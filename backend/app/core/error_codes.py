@@ -16,11 +16,9 @@ class ErrorCode(StrEnum):
     INVALID_INPUT = "invalid_input"
     RUNTIME_UNAVAILABLE = "runtime_unavailable"
 
-    ACTIVE_AI_PROVIDER_DELETE = "active_ai_provider_delete"
     ACTIVE_TASK_QUOTA_EXCEEDED = "active_task_quota_exceeded"
     ADMIN_BOOTSTRAP_REQUIRED = "admin_bootstrap_required"
     AI_MODEL_CATALOG_UNAVAILABLE = "ai_model_catalog_unavailable"
-    AI_PROVIDER_CONFLICT = "ai_provider_conflict"
     AI_PROVIDER_NOT_FOUND = "ai_provider_not_found"
     ANALYSIS_ALREADY_ACTIVE = "analysis_already_active"
     ANALYSIS_ARTIFACT_UNAVAILABLE = "analysis_artifact_unavailable"

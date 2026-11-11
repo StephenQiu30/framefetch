@@ -1,11 +1,10 @@
-"""SQLAlchemy persistence for AI analysis Provider profiles."""
+"""SQLAlchemy repository for persisted official AI provider configurations."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.db import as_utc
@@ -13,10 +12,7 @@ from app.models import AiProviderProfileRow
 from app.services.ai_provider_models import (
     AiProviderAuthMode,
     AiProviderEngine,
-    AiProviderError,
-    AiProviderErrorCode,
     AiProviderProfile,
-    DuplicateAiProviderKeyError,
 )
 
 
@@ -30,177 +26,108 @@ class SqlAlchemyAiProviderRepository:
                 await session.scalars(
                     select(AiProviderProfileRow).order_by(
                         AiProviderProfileRow.is_active.desc(),
-                        AiProviderProfileRow.is_fallback.desc(),
-                        AiProviderProfileRow.created_at,
-                        AiProviderProfileRow.key,
+                        AiProviderProfileRow.created_at.asc(),
+                        AiProviderProfileRow.key.asc(),
                     )
                 )
             ).all()
-        return tuple(_to_domain(row) for row in rows)
+            return tuple(_to_domain(row) for row in rows)
 
     async def get_profile(self, key: str) -> AiProviderProfile | None:
         async with self._sessions() as session:
             row = await session.get(AiProviderProfileRow, key)
-        return _to_domain(row) if row is not None else None
+            return _to_domain(row) if row is not None else None
 
     async def get_active_profile(self) -> AiProviderProfile | None:
         async with self._sessions() as session:
             row = await session.scalar(
-                select(AiProviderProfileRow).where(
-                    AiProviderProfileRow.is_active.is_(True)
-                )
+                select(AiProviderProfileRow)
+                .where(AiProviderProfileRow.is_active.is_(True))
+                .limit(1)
             )
-        return _to_domain(row) if row is not None else None
+            return _to_domain(row) if row is not None else None
 
-    async def get_fallback_profile(self) -> AiProviderProfile | None:
-        async with self._sessions() as session:
-            row = await session.scalar(
-                select(AiProviderProfileRow).where(
-                    AiProviderProfileRow.is_fallback.is_(True)
-                )
-            )
-        return _to_domain(row) if row is not None else None
-
-    async def create_profile(
+    async def upsert_profile(
         self,
         *,
         key: str,
         display_name: str,
         engine: AiProviderEngine,
         auth_mode: AiProviderAuthMode,
-        base_url: str | None,
+        base_url: str,
         model: str,
-        credential_ciphertext: bytes | None,
-        credential_key_id: str | None,
+        credential_ciphertext: bytes,
+        credential_key_id: str,
+        activate: bool,
         now: datetime,
     ) -> AiProviderProfile:
-        row = AiProviderProfileRow(
-            key=key,
-            display_name=display_name,
-            engine=engine.value,
-            auth_mode=auth_mode.value,
-            base_url=base_url,
-            model=model,
-            credential_ciphertext=credential_ciphertext,
-            credential_key_id=credential_key_id,
-            is_active=False,
-            is_fallback=False,
-            created_at=now,
-            updated_at=now,
-        )
-        try:
-            async with self._sessions.begin() as session:
+        async with self._sessions() as session, session.begin():
+            if activate:
+                await session.execute(
+                    update(AiProviderProfileRow)
+                    .where(
+                        AiProviderProfileRow.is_active.is_(True),
+                        AiProviderProfileRow.key != key,
+                    )
+                    .values(is_active=False, updated_at=now)
+                )
+            row = await session.get(AiProviderProfileRow, key, with_for_update=True)
+            if row is None:
+                row = AiProviderProfileRow(
+                    key=key,
+                    display_name=display_name,
+                    engine=engine.value,
+                    auth_mode=auth_mode.value,
+                    base_url=base_url,
+                    model=model,
+                    credential_ciphertext=credential_ciphertext,
+                    credential_key_id=credential_key_id,
+                    is_active=activate,
+                    created_at=now,
+                    updated_at=now,
+                )
                 session.add(row)
-                await session.flush()
-        except IntegrityError as exc:
-            raise DuplicateAiProviderKeyError from exc
-        return _to_domain(row)
-
-    async def update_profile(
-        self,
-        key: str,
-        *,
-        display_name: str | None,
-        engine: AiProviderEngine | None,
-        auth_mode: AiProviderAuthMode | None,
-        base_url: str | None,
-        base_url_changed: bool,
-        model: str | None,
-        credential_ciphertext: bytes | None,
-        credential_key_id: str | None,
-        credential_changed: bool,
-        now: datetime,
-    ) -> AiProviderProfile | None:
-        values: dict[str, object] = {"updated_at": now}
-        if display_name is not None:
-            values["display_name"] = display_name
-        if engine is not None:
-            values["engine"] = engine.value
-        if auth_mode is not None:
-            values["auth_mode"] = auth_mode.value
-        if base_url_changed:
-            values["base_url"] = base_url
-        if model is not None:
-            values["model"] = model
-        if credential_changed:
-            values["credential_ciphertext"] = credential_ciphertext
-            values["credential_key_id"] = credential_key_id
-        async with self._sessions.begin() as session:
-            row = await session.scalar(
-                update(AiProviderProfileRow)
-                .where(AiProviderProfileRow.key == key)
-                .values(**values)
-                .returning(AiProviderProfileRow)
-            )
-        return _to_domain(row) if row is not None else None
+            else:
+                row.display_name = display_name
+                row.engine = engine.value
+                row.auth_mode = auth_mode.value
+                row.base_url = base_url
+                row.model = model
+                row.credential_ciphertext = credential_ciphertext
+                row.credential_key_id = credential_key_id
+                if activate:
+                    row.is_active = True
+                row.updated_at = now
+            await session.flush()
+            return _to_domain(row)
 
     async def activate_profile(
         self, key: str, *, now: datetime
     ) -> AiProviderProfile | None:
-        async with self._sessions.begin() as session:
-            exists = await session.scalar(
-                select(AiProviderProfileRow.key).where(AiProviderProfileRow.key == key)
-            )
-            if exists is None:
-                return None
-            await session.execute(
-                update(AiProviderProfileRow)
-                .where(AiProviderProfileRow.is_active.is_(True))
-                .values(is_active=False, updated_at=now)
-            )
-            row = await session.scalar(
-                update(AiProviderProfileRow)
-                .where(AiProviderProfileRow.key == key)
-                .values(is_active=True, is_fallback=False, updated_at=now)
-                .returning(AiProviderProfileRow)
-            )
-        return _to_domain(row) if row is not None else None
-
-    async def set_fallback_profile(
-        self, key: str, *, now: datetime
-    ) -> AiProviderProfile | None:
-        async with self._sessions.begin() as session:
-            current = await session.get(AiProviderProfileRow, key)
-            if current is None:
-                return None
-            if current.is_active:
-                raise AiProviderError(AiProviderErrorCode.CONFLICT)
-            await session.execute(
-                update(AiProviderProfileRow)
-                .where(AiProviderProfileRow.is_fallback.is_(True))
-                .values(is_fallback=False, updated_at=now)
-            )
-            row = await session.scalar(
-                update(AiProviderProfileRow)
-                .where(AiProviderProfileRow.key == key)
-                .values(is_fallback=True, updated_at=now)
-                .returning(AiProviderProfileRow)
-            )
-        return _to_domain(row) if row is not None else None
-
-    async def clear_fallback_profile(
-        self, key: str, *, now: datetime
-    ) -> AiProviderProfile | None:
-        async with self._sessions.begin() as session:
-            row = await session.get(AiProviderProfileRow, key)
+        async with self._sessions() as session, session.begin():
+            row = await session.get(AiProviderProfileRow, key, with_for_update=True)
             if row is None:
                 return None
-            if row.is_fallback:
-                row = await session.scalar(
-                    update(AiProviderProfileRow)
-                    .where(AiProviderProfileRow.key == key)
-                    .values(is_fallback=False, updated_at=now)
-                    .returning(AiProviderProfileRow)
+            await session.execute(
+                update(AiProviderProfileRow)
+                .where(
+                    AiProviderProfileRow.is_active.is_(True),
+                    AiProviderProfileRow.key != key,
                 )
-        return _to_domain(row) if row is not None else None
+                .values(is_active=False, updated_at=now)
+            )
+            row.is_active = True
+            row.updated_at = now
+            await session.flush()
+            return _to_domain(row)
 
     async def delete_profile(self, key: str) -> bool:
-        async with self._sessions.begin() as session:
+        async with self._sessions() as session, session.begin():
             row = await session.get(AiProviderProfileRow, key)
             if row is None:
                 return False
             await session.delete(row)
-        return True
+            return True
 
 
 def _to_domain(row: AiProviderProfileRow) -> AiProviderProfile:
@@ -214,7 +141,6 @@ def _to_domain(row: AiProviderProfileRow) -> AiProviderProfile:
         credential_ciphertext=row.credential_ciphertext,
         credential_key_id=row.credential_key_id,
         is_active=row.is_active,
-        is_fallback=row.is_fallback,
         created_at=as_utc(row.created_at),
         updated_at=as_utc(row.updated_at),
     )

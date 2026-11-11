@@ -1,19 +1,12 @@
-"""Validation rules for official AI analysis provider profiles."""
+"""Validation helpers for official AI provider configuration."""
 
 from __future__ import annotations
 
-import re
-
 from app.services.ai_provider_models import (
-    AiProviderAuthMode,
-    AiProviderEngine,
     AiProviderError,
     AiProviderErrorCode,
 )
-from app.services.ai_provider_presets import normalize_official_base_url
 from app.services.auth.models import CurrentUser, UserRole
-
-_KEY = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 
 
 def require_admin(actor: CurrentUser) -> None:
@@ -21,52 +14,17 @@ def require_admin(actor: CurrentUser) -> None:
         raise AiProviderError(AiProviderErrorCode.FORBIDDEN)
 
 
-def validated_profile(
-    *,
-    key: str,
-    display_name: str,
-    engine: AiProviderEngine,
-    auth_mode: AiProviderAuthMode,
-    base_url: str | None,
-    model: str,
-    api_key: str | None,
-    require_api_key: bool,
-) -> tuple[str, str, str, str]:
-    if auth_mode is not AiProviderAuthMode.API_KEY:
-        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
-    if require_api_key and (api_key is None or not api_key.strip()):
-        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
-    if api_key is not None and len(api_key.strip()) > 4096:
-        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
-    return (
-        validated_key(key),
-        validated_name(display_name),
-        validated_base_url(base_url, engine=engine),
-        validated_model(model, engine=engine),
-    )
-
-
-def validated_key(key: str) -> str:
-    normalized = key.strip().casefold()
-    if _KEY.fullmatch(normalized) is None:
-        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
-    return normalized
-
-
-def validated_name(value: str) -> str:
-    normalized = " ".join(value.split())
-    if not 1 <= len(normalized) <= 64:
-        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
-    return normalized
-
-
-def validated_model(value: str, *, engine: AiProviderEngine | None = None) -> str:
-    del engine
+def validated_model(value: str) -> str:
     normalized = value.strip()
     if not 1 <= len(normalized) <= 128 or any(ord(char) < 32 for char in normalized):
         raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
     return normalized
 
 
-def validated_base_url(value: str | None, *, engine: AiProviderEngine) -> str:
-    return normalize_official_base_url(engine, value)
+def validated_api_key(value: str | None) -> str:
+    if value is None or not value.strip():
+        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+    cleaned = value.strip()
+    if len(cleaned) > 4096:
+        raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+    return cleaned

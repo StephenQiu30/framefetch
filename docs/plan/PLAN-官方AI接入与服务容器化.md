@@ -2,9 +2,9 @@
 
 > 按工作包依次实施，每个工作包均先补失败测试、再最小实现、最后以目标测试与静态检查收敛，全部完成后执行跨端联动与全量真机验收。
 
-**目标：** 下线宿主机本地 AI CLI 常驻进程（`analysis-agent`）及 OpenRouter/LangChain 适配分支，将 `analysis-worker` 收口至服务端 Docker Compose 容器内运行；管理端与执行层严格限定并打通 **火山引擎方舟（Ark）**、**DeepSeek 官方**、**OpenAI 官方** 三大官方直连渠道，通过进程内受控工具环完整支持全部 8 个内置 Skill、多模态能力门禁、一级测试连接与可选主备兜底。
+**目标：** 下线宿主机本地 AI CLI 常驻进程（`analysis-agent`）及 OpenRouter/LangChain 适配分支，将 `analysis-worker` 收口至服务端 Docker Compose 容器内运行；管理端与执行层严格限定并打通 **火山引擎方舟（Ark）**、**DeepSeek 官方**、**OpenAI 官方** 三个内置官方直连服务（选中服务并填 `API Key` 即可保存并默认启用），通过进程内受控工具环完整支持全部 8 个内置 Skill、多模态能力门禁与一级测试连接。
 
-**架构：** 在 `framefetch-server` 内以 `Preset & Credential Registry → Capability & Fallback Router → Unified Official LLM Transport → In-Process Bounded Tool Loop → Skill Executors & Step Journal` 五层职责解耦，保持 Temporal `ff-skill` 编排与 `analysis_step_results` 防重放语义不变；跨仓库严格沿 `framefetch-server Backend → Frontend OpenAPI → Electron frontend:sync / App 契约核验` 顺序推进。
+**架构：** 在 `framefetch-server` 内以 `Preset & Credential Registry → Capability Router → Unified Official LLM Transport → In-Process Bounded Tool Loop → Skill Executors & Step Journal` 五层职责解耦，保持 Temporal `ff-skill` 编排与 `analysis_step_results` 防重放语义不变；跨仓库严格沿 `framefetch-server Backend → Frontend OpenAPI → Electron frontend:sync / App 契约核验` 顺序推进。
 
 **技术栈：** Python 3.12、FastAPI、SQLAlchemy 2、PostgreSQL 16、Temporal（`ff-skill`）、httpx、FFmpeg/ffprobe、Docker Compose、Next.js 16（`@umijs/openapi`、Vitest、Biome）、Electron、Flutter。
 
@@ -22,20 +22,20 @@
 
 ```mermaid
 flowchart LR
-  WP1["WP-1 枚举预设与 Schema"] --> WP2["WP-2 测试连接与管理接口"]
+  WP1["WP-1 枚举预设与 Schema"] --> WP2["WP-2 测试连接与极简管理接口"]
   WP1 --> WP3["WP-3 官方 HTTP 协议传输"]
   WP3 --> WP4["WP-4 进程内工具环与观察"]
-  WP1 --> WP5["WP-5 能力门禁与主备执行器"]
+  WP1 --> WP5["WP-5 能力门禁与执行器"]
   WP4 --> WP5
-  WP2 --> WP7["WP-7 Web 管理台与 OpenAPI"]
+  WP2 --> WP7["WP-7 Web 极简选服台与 OpenAPI"]
   WP5 --> WP6["WP-6 下线宿主 CLI 与容器化"]
   WP6 --> WP9["WP-9 全量端到端真机验收"]
   WP7 --> WP8["WP-8 Electron 与 App 协同"]
   WP8 --> WP9
 ```
 
-- **阶段一（后端配置与协议基座）**：WP-1 与 WP-2 建立官方三渠道数据结构、预设目录、管理端测试连接与主备标记；WP-3 实现无 LangChain 的轻量化官方 HTTP 传输与结构化输出适配。
-- **阶段二（全 Skill 工具化与路由护栏）**：WP-4 提取受控进程内工具环解锁上游资源包与按需抽帧；WP-5 完成能力门禁 Fail-Fast、单级主备容错路由与步骤防重放闭环。
+- **阶段一（后端配置与协议基座）**：WP-1 与 WP-2 建立官方三服务固定规范键、内置预设元数据、极简配置接口与测试连接；WP-3 实现无 LangChain 的轻量化官方 HTTP 传输与结构化输出适配。
+- **阶段二（全 Skill 工具化与路由护栏）**：WP-4 提取受控进程内工具环解锁上游资源包与按需抽帧；WP-5 完成能力门禁 Fail-Fast、单激活明确报错与步骤防重放闭环。
 - **阶段三（全容器化收口与多端同步）**：WP-6 下线宿主机 CLI 并编排 `analysis-worker` 容器；WP-7、WP-8 完成 Web OpenAPI 重生成、管理后台改造以及 Electron/App 协同；WP-9 执行真机全量回归与验收。
 
 ## 工作包 1：官方三渠道枚举、预设目录与数据库 Schema 收口
@@ -45,25 +45,25 @@ flowchart LR
 **接口 / 契约：**
 
 - `AiProviderEngine` 收口为 `VOLCENGINE = "volcengine"`、`DEEPSEEK = "deepseek"`、`OPENAI = "openai"`；`AiProviderAuthMode` 仅保留 `API_KEY = "api_key"`，移除 `LOCAL_CODEX_PROVIDER_KEY`。
-- `ai_provider_profiles` 增加 `is_fallback BOOLEAN NOT NULL DEFAULT FALSE` 及部分唯一索引 `uq_ai_provider_fallback` 与约束 `CHECK (NOT (is_active AND is_fallback))`；移除 `ck_ai_provider_openrouter_endpoint`、`ck_ai_provider_local_codex_shape` 与 `local-codex` 种子写入，历史非目标渠道档案在幂等迁移中安全清理或停用。
-- `ai_provider_presets.py` 定义官方预设目录：方舟 3 套隔离端点（按量 `https://ark.cn-beijing.volces.com/api/v3`、Coding Plan `https://ark.cn-beijing.volces.com/api/coding/v3`、Agent Plan `https://ark.cn-beijing.volces.com/api/plan/v3`）、DeepSeek（`https://api.deepseek.com`）、OpenAI（`https://api.openai.com/v1`），并显式标注 `supports_vision`、`supports_models_endpoint`、`structured_output_mode` 与端点规范化规则（含 `/v3` 路径版本前缀不得额外追加 `/v1`）。
+- `ai_provider_profiles` 将 `key` 收口为规范引擎键约束 `ck_ai_provider_canonical_key`（`key IN ('volcengine', 'deepseek', 'openai') AND key = engine`），仅保留单一启用局部唯一索引 `uq_ai_provider_active` 与 `auth_mode = 'api_key'`；移除 `ck_ai_provider_openrouter_endpoint`、`ck_ai_provider_local_codex_shape` 与 `local-codex` 种子写入，历史非目标渠道档案在幂等迁移中安全清理。
+- `ai_provider_presets.py` 定义内置三服务默认预设与建议模型目录：方舟 3 套隔离端点（默认按量 `https://ark.cn-beijing.volces.com/api/v3`、Coding Plan `https://ark.cn-beijing.volces.com/api/coding/v3`、Agent Plan `https://ark.cn-beijing.volces.com/api/plan/v3`）、DeepSeek（`https://api.deepseek.com`）、OpenAI（`https://api.openai.com/v1`），显式声明 `supports_vision`、`supports_models_endpoint`、`structured_output_mode` 与默认模型。
 
-- [x] 先补充失败测试：拒绝 `codex`/`claude`/`openrouter` 与 `host_login`，验证方舟三端点 URL 规范化、自定义 `ep-...` Model ID 合法性、`deepseek` 放开官方模型校验且区分视觉模型清单、`is_active` 与 `is_fallback` 互斥唯一性。
+- [x] 先补充失败测试：拒绝 `codex`/`claude`/`openrouter` 与 `host_login`，验证方舟三端点 URL 规范化、自定义 `ep-...` Model ID 合法性、`deepseek` 放开官方模型校验且区分视觉模型清单，以及规范键唯一启用事务约束。
 - [x] 运行 `cd backend && uv run --frozen pytest -q tests/unit/services/test_ai_providers.py tests/integration/test_ai_api_profiles.py`，确认按预期失败。
-- [x] 更新 `schema.sql`、`AiProviderProfileRow`、枚举与仓储事务（含 `set_fallback_profile` / `clear_fallback_profile`），实现 `ai_provider_presets.py` 并去除 `local-codex` 与 DeepSeek 单模型硬编码限制。
+- [x] 更新 `schema.sql`、`AiProviderProfileRow`、枚举与仓储事务（按固定 3 引擎读写/激活/清除），实现 `ai_provider_presets.py` 并去除 `local-codex`、多档案 `fallback` 与 DeepSeek 单模型硬编码限制。
 - [x] 重跑上述单元及 PostgreSQL 集成测试，确保全部通过。
 
-## 工作包 2：管理端契约扩展、预设接口与官方测试连接
+## 工作包 2：极简管理端契约、内置预设合并返回与官方测试连接
 
 **文件：** 修改 `backend/app/schemas/ai_providers.py`、`backend/app/api/routes/admin_ai_providers.py`、`backend/app/api/errors.py`、`backend/app/core/error_codes.py`、`backend/app/core/composition.py`；清理 `backend/app/integrations/ai_api/catalog.py` 对 OpenRouter 的硬耦合；新增/更新 `backend/tests/integration/api/test_admin_ai_provider_routes.py`。
 
 **接口 / 契约：**
 
-- 下线 `GET /api/admin/ai-providers/models/openrouter`，提供 `GET /api/admin/ai-providers/presets` 返回官方预设目录与端点/结构化能力元数据；可选提供受控模型列表探查（当预设 `supports_models_endpoint=True` 且管理员传入档案或凭据时查询 `/models`，套餐端点返回 404 时给出能力提示而不阻断配置）。
-- 新增 `POST /api/admin/ai-providers/test`：支持对未落库草稿或已保存 `provider_key` 发起轻量无状态官方连通探查，精确返回「鉴权失败 401/403」、「端点不支持 `/models` 但推理端点可达」、「视觉能力提示」与「网络超时」。
-- 新增 `POST /api/admin/ai-providers/{provider_key}/fallback` 与 `DELETE /api/admin/ai-providers/{provider_key}/fallback` 管理可选备用档案；`AiProviderProfileResponse` 增加 `is_fallback: bool` 与预设能力推导标识。
+- 下线 `GET /api/admin/ai-providers/models/openrouter` 与自由建档 CRUD；`GET /api/admin/ai-providers` 直接返回三大内置服务当前状态及各自的预设目录、默认模型与建议模型列表。
+- 收口配置写接口为 `PUT /api/admin/ai-providers/{engine}`（只需 `api_key`，可选切换 `preset_id` / `model` 与默认 `activate=true`）、`POST /api/admin/ai-providers/{engine}/activate` 与 `DELETE /api/admin/ai-providers/{engine}`。
+- 新增 `POST /api/admin/ai-providers/test`：支持对未落库草稿或已保存服务的 `engine` + `api_key` 发起轻量无状态官方连通探查，精确返回「鉴权失败 401/403」、「端点不支持 `/models` 但推理端点可达」、「视觉能力提示」与「网络超时」。
 
-- [x] 先补充失败集成测试：预设查询、OpenRouter 路由下线、`POST /test` 草稿测活与已保存档案测活（含 Key 不落日志、不回显响应）、设置/取消备用档案与激活态冲突校验。
+- [x] 先补充失败集成测试：`GET /api/admin/ai-providers` 始终返回 3 项内置服务、`PUT /{engine}` 仅传 `api_key` 一键保存启用、OpenRouter 路由下线、`POST /test` 草稿与已保存配置测活（含 Key 不落日志、不回显响应）。
 - [x] 运行 `cd backend && uv run --frozen pytest -q tests/integration/api/test_admin_ai_provider_routes.py` 观察预期失败。
 - [x] 实现 Schema、错误处理、路由注册与组合根注入，确保测试连接探针复用官方 HTTP 客户端且有严格超时期限。
 - [x] 重跑管理端路由集成测试并全部通过。
@@ -104,20 +104,20 @@ flowchart LR
 - [x] 完成 `AnalysisToolRuntime` 与 `BoundedToolLoop` 实现并接入 `ApiAnalyzer`。
 - [x] 重跑 `tests/unit/integrations/ai_api/` 全部单测通过。
 
-## 工作包 5：能力门禁、单级主备兜底与执行器适配
+## 工作包 5：能力门禁、单激活执行器适配与取消透传
 
 **文件：** 修改 `backend/app/workers/analysis/profile_runtime.py`、`backend/app/workers/analysis/providers.py`、`backend/app/workers/analysis/screenplay_providers.py`、`backend/app/workers/analysis/skill_activities.py`、`backend/app/services/analysis_execution/video_executor.py`、`backend/app/services/analysis_execution/screenplay_executor.py`、`backend/app/services/analysis_execution/document_organization.py`、`backend/app/services/analysis_execution/ports.py`；补充/更新 `backend/tests/unit/workers/` 与 `backend/tests/unit/services/` 相关测试。
 
 **接口 / 契约：**
 
-- 重写 `profile_runtime.py`：仅保留官方 API 运行时构建工厂（`volcengine`、`deepseek`、`openai`），清理所有 CLI 运行时分支。
-- **模态门禁与 Fail-Fast**：引入任务所需能力判定（视频类 Skill 需要目标档案支持 `vision`，纯文本剧本分析与文档格式化类仅需 `text`）；在发起模型推理前核对活动/备用档案能力描述符，若纯文本模型（如 `deepseek-chat`）尝试执行视频视觉任务，立即以 `analysis_cli_unsupported` 与 `no_model_execution=True` 拒绝。
-- **单级主备容错路由**：`ConfiguredAnalyzerResolver` 与执行编排支持同时解析主档案与可选备用档案；仅当主档案发生 `no_model_execution=True` 且属于限流（`429`）或网关服务故障（`5xx`/连接失败）时切换至备用档案，并在 `analysis_runs` 与 `analysis_step_results` 中如实写入实际执行的 `provider`、`model` 与包含完整路由摘要的 `binding_sha256`。
+- 重写 `profile_runtime.py`：仅保留官方 API 运行时构建工厂（`volcengine`、`deepseek`、`openai`），清理所有 CLI 与 `fallback` 运行时分支。
+- **模态门禁与 Fail-Fast**：引入任务所需能力判定（视频类 Skill 需要当前启用服务支持 `vision`，纯文本剧本分析与文档格式化类仅需 `text`）；在发起模型推理前核对活动服务能力描述符，若纯文本模型（如 `deepseek-chat`）尝试执行视频视觉任务，立即以 `analysis_cli_unsupported` 与 `no_model_execution=True` 拒绝。
+- **显式错误语义**：同一时刻仅使用当前激活的官方服务执行任务，`analysis_runs` 与 `analysis_step_results` 如实写入实际执行的 `provider`、`model` 与 `binding_sha256`，发生 `401`/`429`/`5xx` 时直接向上返回准确错误语义，不在后台静默切往其他服务。
 - **中断取消穿透**：将 `SkillActivities` 心跳监听到的取消状态作为 `asyncio.Event` 传递至 `BoundedToolLoop` 与 HTTP 调用上下文，取消信号到达后快速终止在途模型/抽帧操作、释放 `analysis_artifact_locks` / `analysis_document_locks`。
 
-- [x] 先补充失败测试：纯文本模型运行视频 Skill 前置拦截、429/5xx 触发主备一跳切换与审计字段记录、401 鉴权失败不错误切库、`analysis_step_results` 中断重放跳过已完成计费步骤、运行中途取消立即退出工具环并解锁。
+- [x] 先补充失败测试：纯文本模型运行视频 Skill 前置拦截、能力校验通过正常调用、`analysis_step_results` 中断重放跳过已完成计费步骤、运行中途取消立即退出工具环并解锁。
 - [x] 运行对应 worker 与 execution 单测确认按预期失败。
-- [x] 实现能力门禁、主备切换包装器与取消信号透传逻辑。
+- [x] 实现能力门禁、单服务绑定执行与取消信号透传逻辑。
 - [x] 重跑分析执行相关全部 unit / integration 测试通过。
 
 ## 工作包 6：下线宿主机 AI CLI 套件并落地 `analysis-worker` 容器化
@@ -136,21 +136,20 @@ flowchart LR
 - [x] 执行 `docker compose config`、`docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose-prod.yml config`（使用占位验证环境变量）、`cd backend && uv run --frozen ruff check . && uv run --frozen mypy app && uv run --frozen pytest -q`。
 - [x] 同步更新 [02-总体架构](../design/02-总体架构.md)、[09-AI分析](../design/09-AI分析.md)、[12-可靠性与运行](../design/12-可靠性与运行.md)、[13-工作流编排](../design/13-工作流编排.md) 并运行 `node backend/scripts/check_docs.mjs`。
 
-## 工作包 7：Web 管理后台与前端 OpenAPI 契约更新
+## 工作包 7：Web 管理后台极简化改造与前端 OpenAPI 契约更新
 
-**文件：** 自动生成 `frontend/src/api/*`；修改 `frontend/src/components/admin/admin-ai-providers/{model.ts,ai-provider-fields.tsx,ai-provider-editor.tsx,ai-provider-list.tsx,ai-provider-screen.tsx}`、`frontend/src/components/admin/admin-ai-providers-view.tsx`；移除 `frontend/src/components/admin/admin-ai-providers/openrouter-models.tsx`；更新分析详情报错引导文案与中英文 i18n 文案（遵循 [design.md](../../design.md)）；更新前端 Vitest 用例。
+**文件：** 自动生成 `frontend/src/api/*`；新增/修改 `frontend/src/components/admin/admin-ai-providers/{model.ts,ai-service-selector.tsx,ai-service-configurator.tsx,ai-provider-screen.tsx}` 与 `frontend/src/components/admin/admin-ai-providers-view.tsx`；移除多余 `ai-provider-delete.tsx`、`ai-provider-editor.tsx`、`ai-provider-fields.tsx`、`ai-provider-list.tsx`、`openrouter-models.tsx` 与死错误码；更新前端 Vitest 用例（遵循 [design.md](../../design.md) 无外边框分层风格）。
 
 **接口 / 契约：**
 
-- 通过 `pnpm openapi` 重新生成 `frontend/src/api/`，对齐预设接口、`POST /test` 与备用档案接口。
-- 改造 `/admin/ai-providers` 界面：
-  - 渠道选择器收口为「火山引擎方舟（Volcengine Ark）」「DeepSeek 官方」「OpenAI 官方」；选择渠道/预设时自动填充合法官方 Endpoint（方舟显式提供 按量 V3 / Coding Plan / Agent Plan 快捷切换与密钥隔离警示）。
-  - 表单支持选择常用模型或自定义输入接入点/模型 ID（如 `ep-...`）；内置「测试连接」按钮，清晰呈现鉴权结果、套餐端点 `/models` 提示与视觉支持标记。
-  - 列表页取消 `local-codex` 特殊不可删除/编辑锁，展示「当前主用」「备用兜底」徽章与一键设为主用/备用操作，顶部展示 `analysis-worker` 容器在线状态。
+- 通过 `pnpm openapi` 重新生成 `frontend/src/api/`，对齐 `GET /api/admin/ai-providers`、`PUT /api/admin/ai-providers/{engine}`、`POST /api/admin/ai-providers/{engine}/activate`、`DELETE /api/admin/ai-providers/{engine}` 与 `POST /api/admin/ai-providers/test`。
+- 极简改造 `/admin/ai-providers` 界面：
+  - 页面直接以扁平服务选择器呈现内置三项官方服务（「火山引擎方舟」「DeepSeek」「OpenAI」），点击选中后直接在单区填写 `API Key` 即可一键保存并默认直接启用（无需填写 `key` 标识、显示名称、认证方式或原始 Base URL，无搜索、分页、批量勾选或多行弹窗 CRUD）。
+  - 方舟提供 按量 V3 / Coding Plan / Agent Plan 预设切换与密钥隔离提示；支持选择建议模型或填写自定义模型 / `ep-...`，内置「测试连接」与「清除凭据」动作；顶部展示 `analysis-worker` 容器在线状态。
 
-- [x] 先补充或更新前端 Vitest 组件测试：三渠道预设自动填充、方舟 Coding/Agent Plan 警示展示、草稿测试连接交互反馈、主备切换状态与无 `openrouter`/`local-codex` 分支。
-- [x] 运行 `cd frontend && pnpm openapi` 后执行 `pnpm test` 观察重构前失败或缺失项。
-- [x] 完成管理后台组件与多语言文案改造，验证桌面宽屏与 `390px` 小屏及明暗主题布局。
+- [x] 先补充或更新前端 Vitest 组件测试：三服务内置预设默认填充、仅填 `API Key` 直接保存启用、方舟 Coding/Agent Plan 警示展示、草稿测试连接与无 `openrouter`/`local-codex`/多档案 CRUD 分支。
+- [x] 运行 `cd frontend && pnpm openapi` 后执行 `pnpm test` 验证。
+- [x] 完成极简选服台重构，验证桌面宽屏与 `390px` 小屏及明暗主题布局。
 - [x] 执行 `cd frontend && pnpm openapi:check && pnpm lint && pnpm format:check && pnpm test && pnpm build`，全部通过。
 
 ## 工作包 8：桌面端同步与移动端契约核验
@@ -178,8 +177,8 @@ flowchart LR
 - [ ] **全部 8 个 Skill 端到端产出验证**：
   - 视频输入实测跑通 `video-review`、`video-breakdown`、`video-shots`（确认 `read_skill_resource` + 按需抽帧 + `report.zip` 分镜产出）、`video-to-article`（确认 Baoyu 图文 `report.html` 沙箱呈现）、`article-format`、`wechat-format`、`xhs-format`。
   - 剧本文档输入实测跑通 `screenplay-analysis`（确认分段 + 综合合成完整输出）及排版类 Skill。
-- [ ] **兜底、取消与防重放验证**：
-  - 模拟主渠道 429/5xx（`no_model_execution=True`）自动切至备用官方渠道并在 `analysis_runs` 记录实际命中模型；
+- [ ] **显式失败、取消与防重放验证**：
+  - 启用服务发生 401/429/5xx 时明确报告错误且不在后台静默切往其他服务，`analysis_runs` 准确记录实际 `provider` 与 `model`；
   - 分析中途触发取消确认在宽限期内中止工具环并释放资产锁；
   - 模拟已完成前置步骤的中断重放确认命中 `analysis_step_results` 未重发已计费请求。
 - [ ] **三端与全仓库最终门禁**：确认 Web、Electron 桌面端与 Flutter App 分析交互、进度推送及报告保存正常，所有仓库单元测试、静态检查与 `node backend/scripts/check_docs.mjs` 全部通过并在此计划补充最终执行记录。
@@ -189,20 +188,19 @@ flowchart LR
 ### 已验证范围（代码、静态/测试门禁与容器集群运行时）
 
 - **服务端后端（WP-1..WP-6）**：
-  - `cd backend && uv run --frozen ruff check app tests && uv run --frozen ruff format --check app tests`：格式与规范零问题（882 个文件）。
-  - `cd backend && uv run --frozen mypy app`：587 个源文件严格类型检查零错误。
-  - `cd backend && uv run --frozen pytest -q -rs`：`3839 passed, 5 skipped`；Compose `docker-compose.yml` 修复 `analysis-worker` 默认 MinIO 端口（`19190`）后 `tests/contract/test_database_bootstrap.py` `30 passed`。
-  - `docker compose config --quiet`、`docker compose -f docker-compose-env.yml config --quiet` 与占位凭据 `docker compose -f docker-compose.yml -f docker-compose-prod.yml config --quiet` 解析通过；`node --test extension/*.test.cjs`：`48 passed`。
+  - `cd backend && uv run --frozen ruff check app tests && uv run --frozen ruff format --check app tests`：格式与规范零问题（881 个文件）。
+  - `cd backend && uv run --frozen mypy app`：586 个源文件严格类型检查零错误。
+  - `cd backend && uv run --frozen pytest -q -rs`：`3829 passed, 5 skipped`（1 条 MinIO 体积边界集成跳过，4 条 Windows ACL/junction 单测跳过）。
+  - `docker compose -f docker-compose.yml config -q`、`node --test extension/*.test.cjs`（`48 passed`）与 `node backend/scripts/check_docs.mjs`（50 份文档检查通过）。
 - **Web 前端（WP-7）**：
-  - 从后端最新 OpenAPI 重新生成 `frontend/src/api/{admin.ts,typings.d.ts}`，通过 `biome`、`tsc --noEmit`、`vitest run`（110 个测试文件 / 660 个用例通过）与 `next build`。
+  - 从最新 OpenAPI 重新生成 `frontend/src/api/{admin.ts,typings.d.ts}`，通过 `biome`（434 个文件）、`tsc --noEmit`、`vitest run`（110 个测试文件 / 657 个用例通过）与 `next build`（28 个路由）。
 - **桌面端与移动端（WP-8）**：
-  - `framefetch-electron`：`pnpm frontend:sync`（308 个文件）+ `pnpm frontend:check` + `pnpm frontend:check-upstream` + `biome` + `tsc --noEmit` + `vitest run`（3 个测试文件 / 42 个用例通过）+ `vite build` 全部通过。
-  - `framefetch-app`：同步更新白名单 OpenAPI 快照与 `packages/framefetch_server_api`，`dart format`、`dart analyze`（No issues found）与 `flutter test`（`404` 项通过）。
+  - `framefetch-electron`：将在服务端推送 `main` 后执行 `pnpm frontend:sync` 并全量校验与同步提交。
+  - `framefetch-app`：同步更新白名单 OpenAPI 快照与 `packages/framefetch_server_api`，通过 `flutter gen-l10n`、`dart format`、`flutter analyze`（No issues found）与 `flutter test`（`404 passed`）。
 - **本地 Compose 容器运行验证**：
-  - `framefetch-migrate`（Exited 0）、`framefetch-api`（`http://127.0.0.1:8111/health/live` 与 `/health/ready` 200）、`framefetch-frontend`（`http://127.0.0.1:8101/` 200）、`framefetch-worker`、`framefetch-analysis-worker`、`session-runner`、`youtube-pot-provider`、`egress-proxy` 全部在线。
-  - 容器 `framefetch-analysis-worker` PID 1 运行 `python -m app.workers.analysis.main`；数据库 `analysis_worker_heartbeats` 记录容器实时心跳；Temporal `ff-skill` 注册活跃 Workflow/Activity 轮询者；容器内访问 MinIO（`host.docker.internal:9000`）返回 HTTP 200；在线 `/openapi.json` 已暴露三官方渠道及 `/api/admin/ai-providers*` 契约。
+  - `framefetch-migrate`（Exited 0，幂等应用 `schema.sql` 删除历史 `is_fallback` 列并激活 `ck_ai_provider_canonical_key`）、`framefetch-api`（`http://127.0.0.1:8111/health/ready` 200）、`framefetch-frontend`（`http://127.0.0.1:8101/` 200）、`framefetch-worker`、`framefetch-analysis-worker`、`session-runner`、`youtube-pot-provider`、`egress-proxy` 全部健康在线。
+  - 真实浏览器巡检 `http://127.0.0.1:8101/admin/ai-providers`（桌面端 `1280x800` 与移动端 `390x844`、明暗双主题）：已验证 `Worker 在线`、三大官方内置服务预设展示与零控制台/网络/横向溢出错误。
 
 ### 未完成 / 待真机环境验收项（WP-9）
 
-- **真实上游官方 API Key 端到端实测**：当前测试库 `ai_provider_profiles` 与 `.env` 未配置火山引擎方舟 / DeepSeek / OpenAI 真实 Key（档案数 `0`），真实模型连接探活、主备 429/5xx 切库与视频/剧本 8 个 Skill 端到端真实模型推理暂未执行。
-- **已登录管理台 UI 与宿主机二进制核验**：浏览器访问 `http://127.0.0.1:8101/admin/ai-providers` 触发管理员未登录重定向至 `/user/login`，已登录交互态桌面/390px 浏览器巡检及 Electron/App 联机真机回归待配置真实账号/Key 后补全。
+- **真实上游官方 API Key 端到端实测**：当前测试库 `ai_provider_profiles` 未配置火山引擎方舟 / DeepSeek / OpenAI 真实 API Key，真实模型连接探活与视频/剧本 8 个 Skill 端到端真实模型推理待配置真实 Key 后在测试环境执行。

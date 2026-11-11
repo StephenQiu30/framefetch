@@ -19,7 +19,6 @@ from app.services.ai_providers import (
     AiProviderErrorCode,
     AiProviderProfile,
     AiProviderService,
-    DuplicateAiProviderKeyError,
 )
 from app.services.auth.models import CurrentUser, UserRole
 
@@ -74,49 +73,45 @@ class Repository:
     async def get_active_profile(self) -> AiProviderProfile | None:
         return next((item for item in self.items.values() if item.is_active), None)
 
-    async def get_fallback_profile(self) -> AiProviderProfile | None:
-        return next((item for item in self.items.values() if item.is_fallback), None)
-
-    async def create_profile(self, **values: object) -> AiProviderProfile:
-        key = str(values["key"])
-        if key in self.items:
-            raise DuplicateAiProviderKeyError
-        now = values["now"]
+    async def upsert_profile(
+        self,
+        *,
+        key: str,
+        display_name: str,
+        engine: AiProviderEngine,
+        auth_mode: AiProviderAuthMode,
+        base_url: str,
+        model: str,
+        credential_ciphertext: bytes,
+        credential_key_id: str,
+        activate: bool,
+        now: datetime,
+    ) -> AiProviderProfile:
+        if activate:
+            self.items = {
+                item_key: replace(item, is_active=False, updated_at=now)
+                if item_key != key
+                else item
+                for item_key, item in self.items.items()
+            }
+        existing = self.items.get(key)
         profile = AiProviderProfile(
             key=key,
-            display_name=str(values["display_name"]),
-            engine=values["engine"],  # type: ignore[arg-type]
-            auth_mode=values["auth_mode"],  # type: ignore[arg-type]
-            base_url=values["base_url"],  # type: ignore[arg-type]
-            model=str(values["model"]),
-            credential_ciphertext=values["credential_ciphertext"],  # type: ignore[arg-type]
-            credential_key_id=values["credential_key_id"],  # type: ignore[arg-type]
-            is_active=False,
-            is_fallback=False,
-            created_at=now,  # type: ignore[arg-type]
-            updated_at=now,  # type: ignore[arg-type]
+            display_name=display_name,
+            engine=engine,
+            auth_mode=auth_mode,
+            base_url=base_url,
+            model=model,
+            credential_ciphertext=credential_ciphertext,
+            credential_key_id=credential_key_id,
+            is_active=(
+                activate or (existing.is_active if existing is not None else False)
+            ),
+            created_at=existing.created_at if existing is not None else now,
+            updated_at=now,
         )
         self.items[key] = profile
         return profile
-
-    async def update_profile(
-        self, key: str, **values: object
-    ) -> AiProviderProfile | None:
-        current = self.items.get(key)
-        if current is None:
-            return None
-        changes: dict[str, object] = {"updated_at": values["now"]}
-        for field in ("display_name", "engine", "auth_mode", "model"):
-            if values[field] is not None:
-                changes[field] = values[field]
-        if values["base_url_changed"]:
-            changes["base_url"] = values["base_url"]
-        if values["credential_changed"]:
-            changes["credential_ciphertext"] = values["credential_ciphertext"]
-            changes["credential_key_id"] = values["credential_key_id"]
-        result = replace(current, **changes)
-        self.items[key] = result
-        return result
 
     async def activate_profile(
         self, key: str, *, now: datetime
@@ -127,38 +122,11 @@ class Repository:
             item_key: replace(
                 item,
                 is_active=item_key == key,
-                is_fallback=False if item_key == key else item.is_fallback,
                 updated_at=now,
             )
             for item_key, item in self.items.items()
         }
         return self.items[key]
-
-    async def set_fallback_profile(
-        self, key: str, *, now: datetime
-    ) -> AiProviderProfile | None:
-        if key not in self.items:
-            return None
-        self.items = {
-            item_key: replace(
-                item,
-                is_fallback=item_key == key,
-                updated_at=now,
-            )
-            for item_key, item in self.items.items()
-        }
-        return self.items[key]
-
-    async def clear_fallback_profile(
-        self, key: str, *, now: datetime
-    ) -> AiProviderProfile | None:
-        current = self.items.get(key)
-        if current is None:
-            return None
-        if current.is_fallback:
-            current = replace(current, is_fallback=False, updated_at=now)
-            self.items[key] = current
-        return current
 
     async def delete_profile(self, key: str) -> bool:
         return self.items.pop(key, None) is not None
@@ -275,82 +243,85 @@ def test_rejects_unofficial_and_unsafe_endpoints(
 
 
 @pytest.mark.asyncio
-async def test_volcengine_profile_supports_three_endpoints_and_custom_ep_model_id() -> (
+async def test_list_services_defaults_and_configures_with_api_key_only() -> None:
+    repository = Repository()
+    providers = service(repository)
+
+    initial = await providers.list_services(ADMIN)
+    assert [item.engine for item in initial] == [
+        AiProviderEngine.VOLCENGINE,
+        AiProviderEngine.DEEPSEEK,
+        AiProviderEngine.OPENAI,
+    ]
+    assert all(
+        not item.credential_configured and not item.is_active for item in initial
+    )
+    assert [len(item.presets) for item in initial] == [3, 1, 1]
+    assert initial[0].preset_id == "volcengine-ark-v3"
+    assert initial[0].model == "doubao-seed-2-0-lite"
+    assert initial[1].model == "deepseek-chat"
+    assert initial[2].model == "gpt-4.1-mini"
+
+    saved = await providers.configure_service(
+        ADMIN,
+        AiProviderEngine.DEEPSEEK,
+        api_key="ds-secret",
+    )
+    assert saved.credential_configured is True
+    assert saved.is_active is True
+    assert saved.base_url == "https://api.deepseek.com"
+    assert saved.model == "deepseek-chat"
+    assert repository.items["deepseek"].credential_ciphertext == b"deepseek:ds-secret"
+    assert await providers.agent_available(ADMIN) is True
+
+
+@pytest.mark.asyncio
+async def test_volcengine_preset_switching_requires_key_and_supports_ep_model_id() -> (
     None
 ):
     repository = Repository()
     providers = service(repository)
 
-    ark = await providers.create_profile(
+    payg = await providers.configure_service(
         ADMIN,
-        key="ark-payg",
-        display_name=" 方舟 按量 ",
-        engine=AiProviderEngine.VOLCENGINE,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://ark.cn-beijing.volces.com/api/v3/",
+        AiProviderEngine.VOLCENGINE,
+        preset_id="volcengine-ark-v3",
         model="ep-20260401120000-abcde",
-        api_key="ark-secret",
+        api_key="payg-secret",
     )
-    coding = await providers.create_profile(
+    assert payg.supports_vision is True
+    assert payg.base_url == "https://ark.cn-beijing.volces.com/api/v3"
+
+    with pytest.raises(AiProviderError) as missing_key:
+        await providers.configure_service(
+            ADMIN,
+            AiProviderEngine.VOLCENGINE,
+            preset_id="volcengine-coding-v3",
+        )
+    assert missing_key.value.code is AiProviderErrorCode.INVALID_PROFILE
+
+    coding = await providers.configure_service(
         ADMIN,
-        key="ark-coding",
-        display_name="方舟 Coding",
-        engine=AiProviderEngine.VOLCENGINE,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://ark.cn-beijing.volces.com/api/coding/v3",
-        model="ark-code-latest",
+        AiProviderEngine.VOLCENGINE,
+        preset_id="volcengine-coding-v3",
         api_key="coding-secret",
     )
-    agent = await providers.create_profile(
-        ADMIN,
-        key="ark-agent",
-        display_name="方舟 Agent",
-        engine=AiProviderEngine.VOLCENGINE,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://ark.cn-beijing.volces.com/api/plan/v3/",
-        model="doubao-seed-2-0-lite",
-        api_key="agent-secret",
-    )
-
-    assert ark.display_name == "方舟 按量"
-    assert ark.base_url == "https://ark.cn-beijing.volces.com/api/v3"
-    assert ark.model == "ep-20260401120000-abcde"
-    assert ark.credential_ciphertext == b"ark-payg:ark-secret"
     assert coding.base_url == "https://ark.cn-beijing.volces.com/api/coding/v3"
-    assert agent.base_url == "https://ark.cn-beijing.volces.com/api/plan/v3"
-    active = await providers.activate_profile(ADMIN, ark.key)
-    assert active.is_active is True
-    assert await providers.agent_available(ADMIN) is True
+    assert coding.model == "ark-code-latest"
+    assert coding.supports_vision is False
+
+    # Wrong-engine preset is rejected
+    with pytest.raises(AiProviderError) as mismatch:
+        await providers.configure_service(
+            ADMIN,
+            AiProviderEngine.VOLCENGINE,
+            preset_id="openai-official",
+            api_key="bad",
+        )
+    assert mismatch.value.code is AiProviderErrorCode.INVALID_PROFILE
 
 
-@pytest.mark.asyncio
-async def test_deepseek_allows_text_and_vision_models_and_classifies_vision() -> None:
-    providers = service(Repository())
-
-    text_profile = await providers.create_profile(
-        ADMIN,
-        key="deepseek-text",
-        display_name="DeepSeek Text",
-        engine=AiProviderEngine.DEEPSEEK,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.deepseek.com/",
-        model="deepseek-chat",
-        api_key="ds-secret",
-    )
-    vision_profile = await providers.create_profile(
-        ADMIN,
-        key="deepseek-vision",
-        display_name="DeepSeek Vision",
-        engine=AiProviderEngine.DEEPSEEK,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.deepseek.com/v1",
-        model="deepseek-v4-flash-vision-exp",
-        api_key="ds-secret-2",
-    )
-
-    assert text_profile.base_url == "https://api.deepseek.com"
-    assert text_profile.model == "deepseek-chat"
-    assert vision_profile.base_url == "https://api.deepseek.com"
+def test_model_vision_classification_rules() -> None:
     assert model_supports_vision(AiProviderEngine.DEEPSEEK, "deepseek-chat") is False
     assert (
         model_supports_vision(AiProviderEngine.DEEPSEEK, "deepseek-reasoner") is False
@@ -376,180 +347,54 @@ async def test_deepseek_allows_text_and_vision_models_and_classifies_vision() ->
 
 
 @pytest.mark.asyncio
-async def test_api_key_update_preserves_blank_and_rotates_new_secret() -> None:
+async def test_api_key_update_preserves_blank_and_rotates_and_clears_cleanly() -> None:
     repository = Repository()
     providers = service(repository)
-    created = await providers.create_profile(
+
+    with pytest.raises(AiProviderError) as forbidden:
+        await providers.list_services(USER)
+    assert forbidden.value.code is AiProviderErrorCode.FORBIDDEN
+
+    await providers.configure_service(
         ADMIN,
-        key="openai-main",
-        display_name="OpenAI Main",
-        engine=AiProviderEngine.OPENAI,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.openai.com/v1",
+        AiProviderEngine.OPENAI,
         model="gpt-4o",
         api_key="first-secret",
     )
-
-    preserved = await providers.update_profile(
+    preserved = await providers.configure_service(
         ADMIN,
-        created.key,
-        display_name="Renamed",
-        engine=None,
-        auth_mode=None,
-        base_url=None,
-        base_url_changed=False,
+        AiProviderEngine.OPENAI,
         model="gpt-4.1",
         api_key=None,
     )
-    rotated = await providers.update_profile(
+    assert preserved.model == "gpt-4.1"
+    assert repository.items["openai"].credential_ciphertext == b"openai:first-secret"
+
+    await providers.configure_service(
         ADMIN,
-        created.key,
-        display_name=None,
-        engine=None,
-        auth_mode=None,
-        base_url=None,
-        base_url_changed=False,
-        model=None,
+        AiProviderEngine.OPENAI,
         api_key="second-secret",
     )
+    assert repository.items["openai"].credential_ciphertext == b"openai:second-secret"
 
-    assert preserved.display_name == "Renamed"
-    assert preserved.model == "gpt-4.1"
-    assert preserved.credential_ciphertext == b"openai-main:first-secret"
-    assert rotated.credential_ciphertext == b"openai-main:second-secret"
-    assert rotated.credential_key_id == Cipher.key_id
-
-
-@pytest.mark.asyncio
-async def test_destination_change_requires_an_explicit_new_credential() -> None:
-    repository = Repository()
-    providers = service(repository)
-    await providers.create_profile(
+    await providers.configure_service(
         ADMIN,
-        key="ark",
-        display_name="Ark",
-        engine=AiProviderEngine.VOLCENGINE,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://ark.cn-beijing.volces.com/api/v3",
-        model="doubao-seed-2-0-lite",
-        api_key="payg-secret",
+        AiProviderEngine.DEEPSEEK,
+        api_key="ds-secret",
     )
+    assert repository.items["deepseek"].is_active is True
+    assert repository.items["openai"].is_active is False
 
-    with pytest.raises(AiProviderError) as error:
-        await providers.update_profile(
-            ADMIN,
-            "ark",
-            display_name=None,
-            engine=None,
-            auth_mode=None,
-            base_url="https://ark.cn-beijing.volces.com/api/coding/v3",
-            base_url_changed=True,
-            model=None,
-            api_key=None,
-        )
-    assert error.value.code is AiProviderErrorCode.INVALID_PROFILE
-    assert (
-        repository.items["ark"].base_url == "https://ark.cn-beijing.volces.com/api/v3"
-    )
+    activated = await providers.activate_service(ADMIN, AiProviderEngine.OPENAI)
+    assert activated.is_active is True
+    assert repository.items["deepseek"].is_active is False
 
-    switched = await providers.update_profile(
-        ADMIN,
-        "ark",
-        display_name=None,
-        engine=None,
-        auth_mode=None,
-        base_url="https://ark.cn-beijing.volces.com/api/coding/v3",
-        base_url_changed=True,
-        model="ark-code-latest",
-        api_key="coding-secret",
-    )
-    assert switched.base_url == "https://ark.cn-beijing.volces.com/api/coding/v3"
-    assert switched.credential_ciphertext == b"ark:coding-secret"
-
-
-@pytest.mark.asyncio
-async def test_forbids_non_admin_and_active_delete() -> None:
-    repository = Repository()
-    providers = service(repository)
-    with pytest.raises(AiProviderError) as forbidden:
-        await providers.list_profiles(USER)
-    assert forbidden.value.code is AiProviderErrorCode.FORBIDDEN
-
-    created = await providers.create_profile(
-        ADMIN,
-        key="openai-active",
-        display_name="OpenAI Active",
-        engine=AiProviderEngine.OPENAI,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.openai.com/v1",
-        model="gpt-4o",
-        api_key="secret",
-    )
-    await providers.activate_profile(ADMIN, created.key)
-    with pytest.raises(AiProviderError) as active_delete:
-        await providers.delete_profile(ADMIN, created.key)
-    assert active_delete.value.code is AiProviderErrorCode.ACTIVE_DELETE
-
-
-@pytest.mark.asyncio
-async def test_fallback_profile_lifecycle_and_active_exclusivity() -> None:
-    repository = Repository()
-    providers = service(repository)
-    primary = await providers.create_profile(
-        ADMIN,
-        key="primary",
-        display_name="Primary",
-        engine=AiProviderEngine.OPENAI,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.openai.com/v1",
-        model="gpt-4o",
-        api_key="secret-1",
-    )
-    backup_1 = await providers.create_profile(
-        ADMIN,
-        key="backup-1",
-        display_name="Backup 1",
-        engine=AiProviderEngine.VOLCENGINE,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://ark.cn-beijing.volces.com/api/v3",
-        model="doubao-seed-2-0-lite",
-        api_key="secret-2",
-    )
-    backup_2 = await providers.create_profile(
-        ADMIN,
-        key="backup-2",
-        display_name="Backup 2",
-        engine=AiProviderEngine.DEEPSEEK,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.deepseek.com",
-        model="deepseek-chat",
-        api_key="secret-3",
-    )
-    await providers.activate_profile(ADMIN, primary.key)
-
-    with pytest.raises(AiProviderError) as conflict:
-        await providers.set_fallback_profile(ADMIN, primary.key)
-    assert conflict.value.code is AiProviderErrorCode.CONFLICT
-
-    fb1 = await providers.set_fallback_profile(ADMIN, backup_1.key)
-    assert fb1.is_fallback is True
-    assert fb1.is_active is False
-
-    fb2 = await providers.set_fallback_profile(ADMIN, backup_2.key)
-    assert fb2.is_fallback is True
-    assert repository.items["backup-1"].is_fallback is False
-
-    # Promoting fallback profile cleanly activates it and clears its fallback flag.
-    promoted = await providers.activate_profile(ADMIN, backup_2.key)
-    assert promoted.is_active is True
-    assert promoted.is_fallback is False
-    assert repository.items["primary"].is_active is False
-
-    fb_back = await providers.set_fallback_profile(ADMIN, backup_1.key)
-    assert fb_back.is_fallback is True
-    cleared = await providers.clear_fallback_profile(ADMIN, backup_1.key)
-    assert cleared.is_fallback is False
-    assert await repository.get_fallback_profile() is None
+    # Clearing resets service cleanly even if active
+    await providers.clear_service(ADMIN, AiProviderEngine.OPENAI)
+    assert "openai" not in repository.items
+    with pytest.raises(AiProviderError) as not_found:
+        await providers.clear_service(ADMIN, AiProviderEngine.OPENAI)
+    assert not_found.value.code is AiProviderErrorCode.NOT_FOUND
 
 
 @pytest.mark.asyncio
@@ -573,27 +418,27 @@ async def test_connection_probe_decrypts_saved_secret() -> None:
         availability=Availability(),
         probe=OfficialAiProviderProbe(transport=httpx.MockTransport(handler)),
     )
-    await providers.create_profile(
+    await providers.configure_service(
         ADMIN,
-        key="oai",
-        display_name="OpenAI",
-        engine=AiProviderEngine.OPENAI,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://api.openai.com/v1",
+        AiProviderEngine.OPENAI,
         model="gpt-4o",
         api_key="stored-secret-token",
     )
 
-    result = await providers.test_connection(ADMIN, provider_key="oai")
+    result = await providers.test_connection(ADMIN, engine=AiProviderEngine.OPENAI)
     assert result.ok is True
     assert seen_auth == ["Bearer stored-secret-token", "Bearer stored-secret-token"]
 
+    await providers.configure_service(
+        ADMIN,
+        AiProviderEngine.VOLCENGINE,
+        preset_id="volcengine-ark-v3",
+        api_key="ark-payg-secret",
+    )
     with pytest.raises(AiProviderError) as error:
         await providers.test_connection(
             ADMIN,
-            provider_key="oai",
-            engine=AiProviderEngine.DEEPSEEK,
-            base_url="https://api.deepseek.com",
-            model="deepseek-chat",
+            engine=AiProviderEngine.VOLCENGINE,
+            preset_id="volcengine-coding-v3",
         )
     assert error.value.code is AiProviderErrorCode.INVALID_PROFILE

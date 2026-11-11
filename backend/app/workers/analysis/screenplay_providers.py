@@ -29,7 +29,4 @@ class ConfiguredScreenplayAnalyzerResolver:
             cli_version=selection.cli_version,
             binding_sha256=selection.binding_sha256,
             supports_vision=selection.supports_vision,
-            fallback_route=selection.fallback_route,
-            route_tracker=selection.route_tracker,
-            route_sync=selection.route_sync,
         )

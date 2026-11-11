@@ -75,11 +75,9 @@ class AnalysisStepJournalRepository(RepositoryBase):
                 raise RuntimeError("analysis step journal row disappeared")
             if row.status == _SUCCEEDED and row.input_sha256 == input_sha256:
                 payload = row.payload or {}
-                execution = payload.get("execution")
                 return AnalysisStepBegin(
                     AnalysisStepStatus.REPLAY,
                     payload["value"],
-                    execution=execution if isinstance(execution, dict) else None,
                 )
             if row.input_sha256 != input_sha256:
                 raise AnalysisPersistenceRejected("analysis step input changed")
@@ -98,10 +96,9 @@ class AnalysisStepJournalRepository(RepositoryBase):
         now: datetime,
         owner: str | None = None,
         attempt: int | None = None,
-        execution: dict[str, object] | None = None,
     ) -> None:
         async with self._sessions() as session, session.begin():
-            run = await _owned_run(session, run_id, owner, attempt, now)
+            await _owned_run(session, run_id, owner, attempt, now)
             row = await session.scalar(
                 select(AnalysisStepResultRow)
                 .where(
@@ -114,19 +111,7 @@ class AnalysisStepJournalRepository(RepositoryBase):
             if row is None:
                 raise RuntimeError("analysis step is not awaiting a result")
             row.status = _SUCCEEDED
-            stored_payload: dict[str, object] = {"value": payload}
-            if execution is not None:
-                stored_payload["execution"] = dict(execution)
-                provider = execution.get("provider")
-                model = execution.get("model")
-                cli_version = execution.get("cli_version")
-                if isinstance(provider, str) and provider:
-                    run.provider = provider[:32]
-                if isinstance(model, str) and model:
-                    run.model = model[:128]
-                if isinstance(cli_version, str) and cli_version:
-                    run.cli_version = cli_version[:128]
-            row.payload = stored_payload
+            row.payload = {"value": payload}
             row.completed_at = now
 
     async def abandon_step(

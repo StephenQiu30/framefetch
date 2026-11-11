@@ -80,11 +80,13 @@ CREATE TABLE IF NOT EXISTS ai_provider_profiles (
     credential_ciphertext BYTEA,
     credential_key_id VARCHAR(64),
     is_active BOOLEAN NOT NULL DEFAULT FALSE,
-    is_fallback BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT ck_ai_provider_engine CHECK (
         engine IN ('volcengine', 'deepseek', 'openai')
+    ),
+    CONSTRAINT ck_ai_provider_canonical_key CHECK (
+        key IN ('volcengine', 'deepseek', 'openai') AND key = engine
     ),
     CONSTRAINT ck_ai_provider_auth_mode CHECK (
         auth_mode = 'api_key'
@@ -98,21 +100,17 @@ CREATE TABLE IF NOT EXISTS ai_provider_profiles (
         (engine <> 'openai' OR base_url = 'https://api.openai.com/v1')
         AND (engine <> 'deepseek' OR base_url = 'https://api.deepseek.com')
         AND (engine <> 'volcengine' OR base_url ~ '^https://ark\.[a-z0-9-]+\.volces\.com/api(/(coding|plan))?/v3$')
-    ),
-    CONSTRAINT ck_ai_provider_role_exclusive CHECK (
-        NOT (is_active AND is_fallback)
     )
 );
-
-ALTER TABLE ai_provider_profiles
-    ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT FALSE;
 
 UPDATE ai_provider_profiles
 SET base_url = 'https://api.deepseek.com'
 WHERE engine = 'deepseek' AND base_url IN ('https://api.deepseek.com/', 'https://api.deepseek.com/v1');
 
 DELETE FROM ai_provider_profiles
-WHERE engine NOT IN ('volcengine', 'deepseek', 'openai')
+WHERE key NOT IN ('volcengine', 'deepseek', 'openai')
+    OR engine NOT IN ('volcengine', 'deepseek', 'openai')
+    OR key <> engine
     OR auth_mode IS DISTINCT FROM 'api_key'
     OR base_url IS NULL
     OR credential_ciphertext IS NULL
@@ -121,15 +119,23 @@ WHERE engine NOT IN ('volcengine', 'deepseek', 'openai')
     OR (engine = 'deepseek' AND base_url <> 'https://api.deepseek.com')
     OR (engine = 'volcengine' AND base_url !~ '^https://ark\.[a-z0-9-]+\.volces\.com/api(/(coding|plan))?/v3$');
 
-UPDATE ai_provider_profiles
-SET is_fallback = FALSE
-WHERE is_active AND is_fallback;
+DROP INDEX IF EXISTS uq_ai_provider_fallback;
+ALTER TABLE ai_provider_profiles
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_role_exclusive;
+ALTER TABLE ai_provider_profiles
+    DROP COLUMN IF EXISTS is_fallback;
 
 ALTER TABLE ai_provider_profiles
     DROP CONSTRAINT IF EXISTS ck_ai_provider_engine;
 ALTER TABLE ai_provider_profiles
     ADD CONSTRAINT ck_ai_provider_engine CHECK (
         engine IN ('volcengine', 'deepseek', 'openai')
+    );
+ALTER TABLE ai_provider_profiles
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_canonical_key;
+ALTER TABLE ai_provider_profiles
+    ADD CONSTRAINT ck_ai_provider_canonical_key CHECK (
+        key IN ('volcengine', 'deepseek', 'openai') AND key = engine
     );
 ALTER TABLE ai_provider_profiles
     DROP CONSTRAINT IF EXISTS ck_ai_provider_auth_mode;
@@ -159,19 +165,10 @@ ALTER TABLE ai_provider_profiles
         AND (engine <> 'deepseek' OR base_url = 'https://api.deepseek.com')
         AND (engine <> 'volcengine' OR base_url ~ '^https://ark\.[a-z0-9-]+\.volces\.com/api(/(coding|plan))?/v3$')
     );
-ALTER TABLE ai_provider_profiles
-    DROP CONSTRAINT IF EXISTS ck_ai_provider_role_exclusive;
-ALTER TABLE ai_provider_profiles
-    ADD CONSTRAINT ck_ai_provider_role_exclusive CHECK (
-        NOT (is_active AND is_fallback)
-    );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_provider_active
     ON ai_provider_profiles (is_active)
     WHERE is_active;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_provider_fallback
-    ON ai_provider_profiles (is_fallback)
-    WHERE is_fallback;
 
 CREATE TABLE IF NOT EXISTS provider_catalog_entries (
     key VARCHAR(32) PRIMARY KEY,

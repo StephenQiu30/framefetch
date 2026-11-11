@@ -16,6 +16,12 @@ from app.services.ai_provider_models import (
 
 StructuredOutputMode = Literal["json_schema", "json_object"]
 
+SERVICE_DISPLAY_NAMES: dict[AiProviderEngine, str] = {
+    AiProviderEngine.VOLCENGINE: "火山引擎方舟",
+    AiProviderEngine.DEEPSEEK: "DeepSeek",
+    AiProviderEngine.OPENAI: "OpenAI",
+}
+
 _ARK_HOST = re.compile(r"^ark\.[a-z0-9-]+\.volces\.com$")
 _ARK_ALLOWED_PATHS = ("/api/v3", "/api/coding/v3", "/api/plan/v3")
 
@@ -53,7 +59,7 @@ OFFICIAL_PROVIDER_PRESETS: tuple[OfficialProviderPreset, ...] = (
     OfficialProviderPreset(
         id="volcengine-ark-v3",
         engine=AiProviderEngine.VOLCENGINE,
-        display_name="火山引擎方舟（按量付费 V3）",
+        display_name="按量付费 V3",
         base_url="https://ark.cn-beijing.volces.com/api/v3",
         auth_mode=AiProviderAuthMode.API_KEY,
         default_model="doubao-seed-2-0-lite",
@@ -92,7 +98,7 @@ OFFICIAL_PROVIDER_PRESETS: tuple[OfficialProviderPreset, ...] = (
     OfficialProviderPreset(
         id="volcengine-coding-v3",
         engine=AiProviderEngine.VOLCENGINE,
-        display_name="火山引擎方舟（Coding Plan V3）",
+        display_name="Coding Plan V3",
         base_url="https://ark.cn-beijing.volces.com/api/coding/v3",
         auth_mode=AiProviderAuthMode.API_KEY,
         default_model="ark-code-latest",
@@ -122,7 +128,7 @@ OFFICIAL_PROVIDER_PRESETS: tuple[OfficialProviderPreset, ...] = (
     OfficialProviderPreset(
         id="volcengine-agent-v3",
         engine=AiProviderEngine.VOLCENGINE,
-        display_name="火山引擎方舟（Agent Plan V3）",
+        display_name="Agent Plan V3",
         base_url="https://ark.cn-beijing.volces.com/api/plan/v3",
         auth_mode=AiProviderAuthMode.API_KEY,
         default_model="doubao-seed-2-0-lite",
@@ -151,7 +157,7 @@ OFFICIAL_PROVIDER_PRESETS: tuple[OfficialProviderPreset, ...] = (
     OfficialProviderPreset(
         id="deepseek-official",
         engine=AiProviderEngine.DEEPSEEK,
-        display_name="DeepSeek 官方",
+        display_name="官方直连",
         base_url="https://api.deepseek.com",
         auth_mode=AiProviderAuthMode.API_KEY,
         default_model="deepseek-chat",
@@ -185,7 +191,7 @@ OFFICIAL_PROVIDER_PRESETS: tuple[OfficialProviderPreset, ...] = (
     OfficialProviderPreset(
         id="openai-official",
         engine=AiProviderEngine.OPENAI,
-        display_name="OpenAI 官方",
+        display_name="官方直连",
         base_url="https://api.openai.com/v1",
         auth_mode=AiProviderAuthMode.API_KEY,
         default_model="gpt-4.1-mini",
@@ -227,6 +233,15 @@ OFFICIAL_PROVIDER_PRESETS: tuple[OfficialProviderPreset, ...] = (
         ),
     ),
 )
+
+_PRESETS_BY_ID: dict[str, OfficialProviderPreset] = {
+    preset.id: preset for preset in OFFICIAL_PROVIDER_PRESETS
+}
+
+_PRESETS_BY_ENGINE: dict[AiProviderEngine, tuple[OfficialProviderPreset, ...]] = {
+    engine: tuple(p for p in OFFICIAL_PROVIDER_PRESETS if p.engine is engine)
+    for engine in AiProviderEngine
+}
 
 _PRESETS_BY_ENGINE_AND_PATH: dict[
     tuple[AiProviderEngine, str], OfficialProviderPreset
@@ -312,6 +327,41 @@ def normalize_official_base_url(engine: AiProviderEngine, value: str | None) -> 
         return urlunsplit(("https", netloc, "/v1", "", ""))
 
     raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+
+
+def service_display_name(engine: AiProviderEngine) -> str:
+    return SERVICE_DISPLAY_NAMES[engine]
+
+
+def presets_for_engine(engine: AiProviderEngine) -> tuple[OfficialProviderPreset, ...]:
+    return _PRESETS_BY_ENGINE[engine]
+
+
+def default_preset_for_engine(engine: AiProviderEngine) -> OfficialProviderPreset:
+    return _PRESETS_BY_ENGINE[engine][0]
+
+
+def preset_by_id(preset_id: str) -> OfficialProviderPreset | None:
+    return _PRESETS_BY_ID.get(preset_id.strip())
+
+
+def resolve_preset(
+    engine: AiProviderEngine,
+    *,
+    preset_id: str | None = None,
+    base_url: str | None = None,
+) -> OfficialProviderPreset:
+    if preset_id is not None:
+        preset = preset_by_id(preset_id)
+        if preset is None or preset.engine is not engine:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+        return preset
+    if base_url is not None:
+        matched = preset_for_profile(engine, base_url)
+        if matched is None:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+        return matched
+    return default_preset_for_engine(engine)
 
 
 def preset_for_profile(
