@@ -72,7 +72,6 @@ class ErrorCode(StrEnum):
     REFRESH_IN_PROGRESS = "refresh_in_progress"
     REQUEST_TIMEOUT = "request_timeout"
     REQUEST_TOO_LARGE = "request_too_large"
-    RESERVED_AI_PROVIDER_MUTATION = "reserved_ai_provider_mutation"
     RESOURCE_EXPIRED = "resource_expired"
     SELF_ADMIN_CHANGE = "self_admin_change"
     SERVICE_UNAVAILABLE = "service_unavailable"

@@ -52,11 +52,11 @@
 
 ### 可以只导入自己的视频和剧本吗？
 
-可以。支持本地 MP4，以及 DOCX、可提取文字的 PDF、TXT、Markdown、Fountain 文档。管理与阅读导入素材无需调用模型；需要分析时再配置 AI Worker。具体操作见[首次使用](#首次使用)。
+可以。支持本地 MP4，以及 DOCX、可提取文字的 PDF、TXT、Markdown、Fountain 文档。管理与阅读导入素材无需调用模型；需要分析时在管理后台配置官方 AI 渠道并保持 `analysis-worker` 容器启用。具体操作见[首次使用](#首次使用)。
 
 ### Framefetch 免费开源吗？需要云服务吗？
 
-源代码采用 [MIT License](LICENSE)，可以自行部署、修改和分发。部署者承担服务器、存储和所选模型的费用；项目没有官方 SaaS。模型配置与宿主 AI Worker 的运行方式见[AI 分析配置](#启用-ai-分析)。
+源代码采用 [MIT License](LICENSE)，可以自行部署、修改和分发。部署者承担服务器、存储和所选官方模型 API 的费用；项目没有官方 SaaS。容器化 `analysis-worker` 与官方渠道配置见[AI 分析配置](#启用-ai-分析)。
 
 ### 视频下载支持范围如何确认？
 
@@ -110,7 +110,7 @@ uv run --project backend python -m app.workers.bootstrap_admin \
 
 1. 登录后，在首页选择「剧本文档」，上传自己的 DOCX、PDF、TXT、Markdown 或 Fountain 文件。
 2. 在「剧本文档」列表核对导入状态；打开文档详情阅读正文与场景。下载记录、文档和管理列表会按屏幕宽度调整，窄屏将辅助信息并入记录摘要。
-3. 需要分析时，再按下文启用宿主 AI Worker；在素材详情选择 Skill、输出语言与提示词，完成后核对报告依据并导出 MD／DOCX。
+3. 需要分析时，保持 `ANALYSIS_ENABLED=true` 并在 Web 管理后台「AI 渠道」配置三大官方模型渠道（火山引擎方舟、DeepSeek 或 OpenAI）；在素材详情选择 Skill、输出语言与提示词，完成后核对报告依据并导出 MD／DOCX。
 
 仅查看和管理导入素材不需要调用模型；平台链接下载的身份与网络条件见[使用范围](#使用范围与部署要求)。
 
@@ -119,7 +119,7 @@ uv run --project backend python -m app.workers.bootstrap_admin \
 
 ### 复用已有 Temporal 服务
 
-解析与 Skill 分析连接宿主机已运行的 Temporal。`docker-compose.yml` 只启动业务服务；容器 Worker 通过 `TEMPORAL_HOST`／`TEMPORAL_PORT` 连接已有服务，默认 `host.docker.internal:7233`。CLI 与宿主 AI Worker 使用 `TEMPORAL_ADDRESS`，默认 `127.0.0.1:7233`。已有部署使用其他地址时设置对应连接参数，工作进程首次连接时幂等创建 `TEMPORAL_NAMESPACE`（默认 `framefetch`）。
+解析与 Skill 分析连接宿主机已运行的 Temporal。`docker-compose.yml` 中的 `worker` 与 `analysis-worker` 容器均通过 `TEMPORAL_HOST`／`TEMPORAL_PORT` 连接已有服务，默认 `host.docker.internal:7233`。已有部署使用其他地址时设置对应连接参数，工作进程首次连接时幂等创建 `TEMPORAL_NAMESPACE`（默认 `framefetch`）。
 
 更新前停止 API 接单并排空解析任务，备份现有业务库，再配套发布 API、worker 和 `migrate` 容器。更新使用 `up --build`，不能只 `start` 旧版已退出的迁移容器。回退也需先排空新执行并恢复匹配的结构备份，不允许两套解析执行者并存。
 
@@ -225,7 +225,7 @@ curl --fail http://127.0.0.1:8111/health/ready
 curl --fail --head http://127.0.0.1:8101/
 ```
 
-生产环境的 `config`、`ps`、`logs`、`down` 等操作也使用同一组 `--env-file` 与两个 `-f` 参数。`docker-compose-prod.yml` 是覆盖层，不能单独启动；宿主 AI Worker 也必须显式读取 `.env.prod`。
+生产环境的 `config`、`ps`、`logs`、`down` 等操作也使用同一组 `--env-file` 与两个 `-f` 参数。`docker-compose-prod.yml` 是覆盖层，不能单独启动；容器化的 `analysis-worker` 与其他业务服务共同从 `--env-file .env.prod` 解析配置。
 
 在全新 Linux 服务器上准备缺失的基础服务时，先等待常驻服务健康，再执行一次性初始化；初始化失败时命令返回非零状态，不把已完成的一次性容器作为常驻服务等待：
 
@@ -246,28 +246,13 @@ docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps
 </details>
 
 <details>
-<summary>启用宿主 AI Worker</summary>
+<summary>配置官方 AI 渠道</summary>
 
 ### 启用 AI 分析
 
-AI Worker 独立运行，不包含在业务 Compose 中。默认线路可以复用宿主机已登录的 Codex App Server；管理员也可在 Web 中配置受支持的模型 Provider。宿主机 Agent 的统一管理入口为：
+`analysis-worker` 已纳入 Docker Compose（`SERVICE_ROLE=analysis-worker`），不再依赖宿主机 CLI 或 OAuth 目录挂载。保持 `.env` / `.env.prod` 中 `ANALYSIS_ENABLED=true` 后，管理员可在 Web 管理后台「AI 渠道」配置并测试火山引擎方舟、DeepSeek、OpenAI 官方 API Key，并按需指定主线路与单跳备用兜底线路。
 
-```bash
-cd backend
-uv sync --frozen --dev
-uv run python -m app.workers.analysis.agent_cli doctor
-uv run python -m app.workers.analysis.agent_cli install
-uv run python -m app.workers.analysis.agent_cli status
-```
-
-生产业务使用 `.env.prod` 时，宿主机 Agent 必须读取同一环境文件：
-
-```bash
-uv run python -m app.workers.analysis.agent_cli doctor --env-file ../.env.prod
-uv run python -m app.workers.analysis.agent_cli install --env-file ../.env.prod
-```
-
-不要把 Codex/Claude OAuth 目录复制或挂载进容器。启用第三方模型前，请使用已获授权样本完成一次真实分析验收，并确认模型服务条款和组织数据策略。
+启用外部模型前，请使用已获授权样本完成一次真实分析验收，并确认模型服务条款和组织数据策略。
 
 </details>
 
@@ -342,7 +327,7 @@ README 描述当前主分支；固定版本的安装、升级步骤和验证范�
 
 ## 架构
 
-Web、Electron 和 Flutter App 共享同一 FastAPI 服务。客户端负责输入、交互与结果呈现；服务端负责身份、业务状态、媒体和文档处理、存储与报告，宿主 AI Worker 执行模型分析。
+Web、Electron 和 Flutter App 共享同一 FastAPI 服务。客户端负责输入、交互与结果呈现；服务端负责身份、业务状态、媒体和文档处理、存储与报告，容器化的 `analysis-worker` 通过官方 API 执行模型分析。
 
 ```mermaid
 flowchart LR
@@ -362,8 +347,8 @@ flowchart LR
   Runner --> Proxy[受控出口]
   Download --> Storage[(MinIO)]
   Documents --> Storage
-  Temporal --> HostAI[宿主 AI Worker]
-  HostAI --> Storage
+  Temporal --> AnalysisWorker[容器化 analysis-worker]
+  AnalysisWorker --> Storage
   API -. WebSocket .-> Browser
 ```
 
@@ -375,12 +360,12 @@ flowchart LR
 | Temporal、RabbitMQ                                      | Temporal 编排解析与 Skill；RabbitMQ 处理下载、导入、报告发布和实时事件；长任务不阻塞 HTTP |
 | yt-dlp、FFmpeg／ffprobe、Playwright、隔离 Runner        | 适配平台差异、观察与处理媒体、核对完整文件；隔离媒体处理与请求进程                        |
 | MinIO、受限分片上传、短时授权地址                       | 存储原件、视频与报告，支持大文件传输和授权取回                                            |
-| Codex App Server、Claude CLI、HTTP 模型适配器           | 复用自备模型或已有宿主登录；方法与结果结构保持独立                                        |
+| 火山引擎方舟、DeepSeek、OpenAI 官方 Chat Completions API | 基于加密 API Key 直连推理，结合模型能力门控、进程内工具环与单跳备用兜底                    |
 | Flutter、Riverpod、Dio、media_kit                       | 原生移动输入、任务状态、播放、报告和系统分享；刷新凭据使用系统安全存储                    |
 | Electron、React、受控原生能力                           | 原生桌面窗口、受控的文件操作与统一 Server 接入                                            |
-| Redis、Docker Compose、独立宿主 AI Worker               | 限流和短期运行状态，业务服务部署与恢复，媒体/AI 职责和凭据边界清晰                        |
+| Redis、Docker Compose、独立 `analysis-worker` 容器      | 限流和短期运行状态，业务服务部署与恢复，媒体/AI 职责和凭据边界清晰                        |
 
-本机 Compose 复用已运行的 PostgreSQL、RabbitMQ、Redis、MinIO 和 Temporal；AI Worker 独立在宿主机运行。目录与生成契约规则见 [PROJECT.md](PROJECT.md)，完整设计见 [文档索引](docs/design/README.md)。
+本机 Compose 复用已运行的 PostgreSQL、RabbitMQ、Redis、MinIO 和 Temporal，统一拉起 `api`、`worker`、`analysis-worker`、`frontend` 与 `session-runner`。目录与生成契约规则见 [PROJECT.md](PROJECT.md)，完整设计见 [文档索引](docs/design/README.md)。
 
 </details>
 

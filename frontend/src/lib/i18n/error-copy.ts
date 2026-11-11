@@ -19,12 +19,12 @@ const englishErrorMessages: Record<string, string> = {
     'The original video is no longer available. Download it again before analyzing.',
   analysis_cli_failed: 'AI analysis failed. Try again later.',
   analysis_cli_not_authenticated:
-    'The AI analysis service is not signed in. Sign in and try again.',
+    'The AI service credential is missing or invalid. Check the API key in AI provider settings.',
   analysis_cli_timeout: 'AI analysis timed out. Try again later.',
   analysis_cli_unavailable:
-    'The AI analysis tool is temporarily unavailable. Check the service and try again.',
+    'The AI analysis service or worker is temporarily unavailable. Check the service and try again.',
   analysis_cli_unsupported:
-    'This AI analysis tool version is not supported. Update it and try again.',
+    'The configured AI model or Skill does not support this analysis task. Check model capabilities and try again.',
   analysis_media_invalid:
     'This video cannot be analyzed. Download it again and retry.',
   analysis_provider_rate_limited:
@@ -132,7 +132,7 @@ const englishErrorMessages: Record<string, string> = {
   request_timeout: 'The request timed out. Try again later.',
   request_too_large: 'The submission is too large. Reduce it and try again.',
   reserved_ai_provider_mutation:
-    'The local Codex provider is the system fallback. Only its display name and model can be changed.',
+    'This reserved AI provider configuration does not allow that change.',
   resource_expired:
     'The original media parse is no longer valid. Parse the link again.',
   self_admin_change:

@@ -19,6 +19,7 @@ class ApiAdapterConfig:
     max_image_bytes: int
     workspace_poll_seconds: float
     terminate_grace_seconds: float
+    max_tool_steps: int = 16
 
     def __post_init__(self) -> None:
         limits = (
@@ -31,6 +32,7 @@ class ApiAdapterConfig:
             self.max_image_bytes,
             self.workspace_poll_seconds,
             self.terminate_grace_seconds,
+            self.max_tool_steps,
         )
         if (
             not self.model.strip()

@@ -84,7 +84,7 @@ backend/
     └── workers/
         ├── main.py           worker 进程入口
         ├── outbox/ download/ imports/ report/ dlq/
-        ├── analysis/         宿主 AI Worker
+        ├── analysis/         AI 分析 Worker（analysis-worker 容器入口）
         ├── identity/         cookie-source 与扩展安装命令
         └── runner/           媒体执行进程；engine/ 阶梯内核，plugins/ 可信 yt-dlp 插件
 ```

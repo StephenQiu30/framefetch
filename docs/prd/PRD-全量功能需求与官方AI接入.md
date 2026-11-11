@@ -15,7 +15,7 @@
 | 多平台媒体解析与平台身份 | 已实现（海外平台下载受独立海外出口与真实登录态约束） | [解析意图](../design/06-解析意图.md)、[解析引擎](../design/14-解析引擎.md)、[平台身份](../design/15-平台身份.md)、[云端插件协作](PRD-云端插件协作.md) |
 | 视频下载校验与自动去水印 | 已实现 | [平台与 Provider](../design/07-平台与Provider.md)、[视频去水印调研与需求](PRD-视频去水印.md)、[视频去水印设计](../design/16-视频去水印.md) |
 | 本地媒体与剧本文档导入 | 已实现 | [内容导入](../design/08-内容导入.md) |
-| AI Skill 分析与报告导出 | 部分实现（宿主 CLI + OpenRouter 基线可运行；官方三渠道直连与全 Skill 工具化为待实施） | [AI 分析](../design/09-AI分析.md)、[报告导出](../design/10-报告导出.md)、[影视 Skill 接入](PRD-影视Skill接入.md)、[内置 Skill 能力整合](PRD-内置Skill能力整合.md) |
+| AI Skill 分析与报告导出 | 已实现（官方三渠道直连、全 8 Skill 进程内工具环与 `analysis-worker` 容器化已实现；真实官方 API Key 上游实测待环境凭证就绪后验收） | [AI 分析](../design/09-AI分析.md)、[报告导出](../design/10-报告导出.md)、[影视 Skill 接入](PRD-影视Skill接入.md)、[内置 Skill 能力整合](PRD-内置Skill能力整合.md) |
 | Web / 桌面 / 移动三端协同 | 已实现 | [Web 体验](../design/11-Web体验.md)、[接口契约](../design/03-接口契约.md) |
 
 ## 2. 参与人与端侧载体
@@ -78,17 +78,17 @@
 
 | 编号 | 需求项 | 规格与产品规则 | 状态 |
 | --- | --- | --- | --- |
-| FR-AI-01 | 全量 Skill 与输入适配矩阵 | 内置 8 个 Skill 分属视频、剧本与通用文档排版链路，支持 `zh-CN` / `en-US` 双语与用户微调附加提示词（见下表） | 部分实现 |
+| FR-AI-01 | 全量 Skill 与输入适配矩阵 | 内置 8 个 Skill 分属视频、剧本与通用文档排版链路，全部通过进程内受控工具环执行，支持 `zh-CN` / `en-US` 双语与用户微调附加提示词（见下表） | 已实现 |
 | FR-AI-02 | 多形态报告渲染与交付 | 输出契约分为 `structured-report`、`video-article`（含 Baoyu 视觉图文 HTML 沙箱呈现）、`screenplay-analysis`；持久化生成 `report.md`、`report.docx`（16 MiB 体积预算内可嵌帧）、`report.html` 与分镜 `report.zip`；支持从已发布版本回看原始创作来源（`/content/analyses/{id}/source|versions`）；App 使用全原生阅读器渲染，不嵌入 WebView | 已实现 |
 | FR-AI-03 | 任务重放、并发锁定与计费保护 | 分析经 Temporal `ff-skill` 编排；步骤日志 `analysis_step_results` 持久化已完成模型调用输出，替补重试或中断恢复时避免重复扣费重发已完成步骤；通过资源锁防止来源视频或文档被并发删除 | 已实现 |
 
 | Skill 标识 | 输入类型 | 资源包来源 | 结果契约 | 当前直接 API 支持状态 |
 | --- | --- | --- | --- | --- |
-| `video-review` | 视频 | 内置模块（内联提示词） | `structured-report` | 已实现（仅被动预抽帧） |
-| `video-breakdown` | 视频 | 内置模块（内联提示词） | `structured-report` | 已实现（仅被动预抽帧） |
-| `video-shots` | 视频 | `framefetch-server-upstream` | `structured-report` + 分镜 ZIP | 待实施（当前 Direct API 拒绝对接上游资源包） |
-| `video-to-article` | 视频 | `framefetch-server-upstream` | `video-article` + Baoyu HTML | 待实施（当前 Direct API 拒绝对接上游资源包） |
-| `screenplay-analysis` | 剧本文档 | `framefetch-server-upstream` | `screenplay-analysis` | 待实施（当前仅支持 CLI Executor） |
+| `video-review` | 视频 | 内置模块（内联提示词） | `structured-report` | 已实现（官方直连 + 进程内工具环） |
+| `video-breakdown` | 视频 | 内置模块（内联提示词） | `structured-report` | 已实现（官方直连 + 进程内工具环） |
+| `video-shots` | 视频 | `framefetch-server-upstream` | `structured-report` + 分镜 ZIP | 已实现（官方直连 + `read_skill_resource` / 按需抽帧） |
+| `video-to-article` | 视频 | `framefetch-server-upstream` | `video-article` + Baoyu HTML | 已实现（官方直连 + `read_skill_resource` / 按需抽帧） |
+| `screenplay-analysis` | 剧本文档 | `framefetch-server-upstream` | `screenplay-analysis` | 已实现（官方直连 + 进程内工具环） |
 | `article-format` | 视频 / 剧本文档 | 内置模块（内联提示词） | `structured-report` | 已实现 |
 | `wechat-format` | 视频 / 剧本文档 | 内置模块（内联提示词） | `structured-report` | 已实现 |
 | `xhs-format` | 视频 / 剧本文档 | 内置模块（内联提示词） | `structured-report` | 已实现 |
@@ -101,17 +101,15 @@
 | FR-SEO-01 | 公开页与可控索引 | 默认 `SITE_INDEXABLE=false`（`noindex`）；开启时公开 `/llms.txt`、`robots.txt`、`sitemap.xml` 与匿名可读首页/指南/关于/自托管说明页 | 已实现 |
 | FR-ADMIN-01 | 管理后台与审计日志 | 管理员可管理用户状态、平台目录与运行时自检、AI 服务档案、下载与分析看板、孤立/过期文件清理以及全局写操作与任务状态变更日志（`operation_logs`）；所有管理查询严格分页、限流且不回显密钥与输入明文 | 已实现 |
 
-## 4. AI 服务与官方直连专项需求（待实施）
+## 4. AI 服务与官方直连专项需求
 
-### 4.1 架构收口目标：全面取消宿主机本地 AI CLI 服务
+### 4.1 架构收口原则：纯容器化服务与官方 API 直连
 
-当前部署形态将 AI 执行拆分在宿主机 `analysis-agent` 进程中，通过 `local-codex` / `claude` CLI 子进程与宿主机登录态或中转 OpenRouter/LangChain 运行。该模式在生产可用性与体验上存在明确缺陷：宿主机状态漂移、多套异构适配器维护复杂、CLI 沙箱外挂与工作区轮询脆弱、Direct API 无法执行含上游资源包的核心影视 Skill，且与全容器化部署背道而驰。
+Framefetch 的 AI 分析链路采用服务端容器化直连架构，不再运行宿主机 `analysis-agent` 常驻 CLI 进程或使用中转聚合网关：
 
-**目标产品决策**：
-
-1. **退出宿主机本地 AI 常驻服务**：全面下线 `analysis-agent` 宿主机 CLI 安装/守护命令（`install`/`uninstall`/`doctor`/`status`）、`codex` / `claude` 二进制依赖、`HOST_LOGIN` 宿主登录鉴权模式以及 `openrouter` 聚合接入，移除 `langchain-deepseek` 与 `langchain-core` 依赖。
-2. **容器化服务端执行**：AI 分析执行 Worker（`analysis-worker`）纳入 `docker-compose.yml` 与 `docker-compose-prod.yml` 标准服务编排，与 `api` / `worker` 共享镜像基础与环境变量体系，仅在内部持有执行所需凭据。
-3. **保留必要宿主机边车的精确边界**：仅依赖真实桌面浏览器/OS 密钥链的 `cookie-source`（Chrome 身份扩展边车）与可选依赖宿主机硬件加速的 `watermark` GPU Worker 保持宿主机运行形态，AI 分析不再驻留宿主机。
+1. **无宿主机本地 AI 常驻服务**：不保留 `analysis-agent` 宿主机 CLI 安装/守护命令、`codex` / `claude` 外部 CLI 二进制依赖、`HOST_LOGIN` 宿主登录态与 `openrouter` 聚合路由，亦不引入 `langchain-deepseek` / `langchain-core` 框架依赖。
+2. **容器化服务端执行**：AI 分析执行 Worker（`analysis-worker`）作为 `docker-compose.yml` 与 `docker-compose-prod.yml` 标准服务运行，与 `api` / `worker` 共享镜像基础与环境变量体系，仅在内部持有执行所需凭据。
+3. **保留必要宿主机边车的精确边界**：仅依赖真实桌面浏览器/OS 密钥链的 `cookie-source`（Chrome 身份扩展边车）与可选依赖宿主机硬件加速的 `watermark` GPU Worker 保持宿主机运行形态，AI 分析完全隔离在服务端容器内。
 
 ### 4.2 官方三渠道与端点规范
 

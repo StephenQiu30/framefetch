@@ -10,9 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.db import as_utc
 from app.models import AiProviderProfileRow
-from app.services.ai_providers import (
+from app.services.ai_provider_models import (
     AiProviderAuthMode,
     AiProviderEngine,
+    AiProviderError,
+    AiProviderErrorCode,
     AiProviderProfile,
     DuplicateAiProviderKeyError,
 )
@@ -28,6 +30,7 @@ class SqlAlchemyAiProviderRepository:
                 await session.scalars(
                     select(AiProviderProfileRow).order_by(
                         AiProviderProfileRow.is_active.desc(),
+                        AiProviderProfileRow.is_fallback.desc(),
                         AiProviderProfileRow.created_at,
                         AiProviderProfileRow.key,
                     )
@@ -45,6 +48,15 @@ class SqlAlchemyAiProviderRepository:
             row = await session.scalar(
                 select(AiProviderProfileRow).where(
                     AiProviderProfileRow.is_active.is_(True)
+                )
+            )
+        return _to_domain(row) if row is not None else None
+
+    async def get_fallback_profile(self) -> AiProviderProfile | None:
+        async with self._sessions() as session:
+            row = await session.scalar(
+                select(AiProviderProfileRow).where(
+                    AiProviderProfileRow.is_fallback.is_(True)
                 )
             )
         return _to_domain(row) if row is not None else None
@@ -72,6 +84,7 @@ class SqlAlchemyAiProviderRepository:
             credential_ciphertext=credential_ciphertext,
             credential_key_id=credential_key_id,
             is_active=False,
+            is_fallback=False,
             created_at=now,
             updated_at=now,
         )
@@ -138,9 +151,47 @@ class SqlAlchemyAiProviderRepository:
             row = await session.scalar(
                 update(AiProviderProfileRow)
                 .where(AiProviderProfileRow.key == key)
-                .values(is_active=True, updated_at=now)
+                .values(is_active=True, is_fallback=False, updated_at=now)
                 .returning(AiProviderProfileRow)
             )
+        return _to_domain(row) if row is not None else None
+
+    async def set_fallback_profile(
+        self, key: str, *, now: datetime
+    ) -> AiProviderProfile | None:
+        async with self._sessions.begin() as session:
+            current = await session.get(AiProviderProfileRow, key)
+            if current is None:
+                return None
+            if current.is_active:
+                raise AiProviderError(AiProviderErrorCode.CONFLICT)
+            await session.execute(
+                update(AiProviderProfileRow)
+                .where(AiProviderProfileRow.is_fallback.is_(True))
+                .values(is_fallback=False, updated_at=now)
+            )
+            row = await session.scalar(
+                update(AiProviderProfileRow)
+                .where(AiProviderProfileRow.key == key)
+                .values(is_fallback=True, updated_at=now)
+                .returning(AiProviderProfileRow)
+            )
+        return _to_domain(row) if row is not None else None
+
+    async def clear_fallback_profile(
+        self, key: str, *, now: datetime
+    ) -> AiProviderProfile | None:
+        async with self._sessions.begin() as session:
+            row = await session.get(AiProviderProfileRow, key)
+            if row is None:
+                return None
+            if row.is_fallback:
+                row = await session.scalar(
+                    update(AiProviderProfileRow)
+                    .where(AiProviderProfileRow.key == key)
+                    .values(is_fallback=False, updated_at=now)
+                    .returning(AiProviderProfileRow)
+                )
         return _to_domain(row) if row is not None else None
 
     async def delete_profile(self, key: str) -> bool:
@@ -163,6 +214,7 @@ def _to_domain(row: AiProviderProfileRow) -> AiProviderProfile:
         credential_ciphertext=row.credential_ciphertext,
         credential_key_id=row.credential_key_id,
         is_active=row.is_active,
+        is_fallback=row.is_fallback,
         created_at=as_utc(row.created_at),
         updated_at=as_utc(row.updated_at),
     )

@@ -1,9 +1,9 @@
 from dataclasses import replace
 from pathlib import Path
 
-from app.integrations.ai_cli.prompt import analysis_prompt
+from app.integrations.ai_api.prompt import analysis_prompt
 from app.services.analysis.rules.enums import AnalysisResultContract
-from tests.unit.integrations.ai_cli.helpers import request
+from tests.unit.integrations.ai_api.helpers import request
 
 
 def test_custom_prompt_is_bounded_by_trusted_instructions(tmp_path: Path) -> None:

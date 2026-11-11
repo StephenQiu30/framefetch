@@ -108,6 +108,7 @@ class AnalysisJobSnapshot:
     document_id: UUID | None = None
     input_kind: str = AnalysisInputKind.VIDEO.value
     result_contract: str = AnalysisResultContract.VIDEO_VISUAL_ANALYSIS.value
+    cancel_requested_at: datetime | None = None
 
     content_source: ContentSourceSet | None = field(default=None, repr=False)
     skill_inputs: dict[str, object] | None = field(default=None, repr=False)

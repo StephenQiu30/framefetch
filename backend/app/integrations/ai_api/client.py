@@ -1,51 +1,57 @@
+"""High-level helpers for building and invoking OfficialChatTransport."""
+
 from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Mapping
-from typing import Any, Protocol, cast
+from typing import Any, Protocol
 
-from langchain_core.exceptions import OutputParserException
-from langchain_core.messages import HumanMessage
-from langchain_deepseek import ChatDeepSeek
-from openai import (
-    APIConnectionError,
-    APIStatusError,
-    APITimeoutError,
-    AuthenticationError,
-    RateLimitError,
-)
-from pydantic import SecretStr
+import httpx
 
+from app.integrations.ai_api.chat import ChatTurnResponse, OfficialChatTransport
 from app.integrations.ai_api.config import ApiAdapterConfig
-from app.integrations.ai_cli.errors import AnalysisCliError
-
-
-class StructuredInvoker(Protocol):
-    async def ainvoke(self, value: object) -> object: ...
+from app.services.ai_provider_models import AiProviderEngine
 
 
 class StructuredModel(Protocol):
-    def with_structured_output(
+    async def complete_turn(
         self,
-        schema: dict[str, Any],
         *,
-        method: str,
-        include_raw: bool,
-    ) -> StructuredInvoker: ...
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | None = None,
+        response_schema: dict[str, Any] | None = None,
+        timeout_seconds: float | None = None,
+        cancel_event: asyncio.Event | None = None,
+    ) -> ChatTurnResponse: ...
+
+    async def complete_structured(
+        self,
+        *,
+        messages: list[dict[str, Any]],
+        schema: dict[str, Any],
+        timeout_seconds: float | None = None,
+        maximum_result_bytes: int | None = None,
+        cancel_event: asyncio.Event | None = None,
+    ) -> dict[str, Any]: ...
 
 
-def build_model(config: ApiAdapterConfig, api_key: str) -> StructuredModel:
-    model = ChatDeepSeek.model_validate(
-        {
-            "model": config.model,
-            "api_key": SecretStr(api_key),
-            "base_url": config.base_url,
-            "timeout": config.timeout_seconds,
-            "max_retries": 0,
-        }
+def build_model(
+    config: ApiAdapterConfig,
+    api_key: str,
+    *,
+    engine: AiProviderEngine,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> OfficialChatTransport:
+    return OfficialChatTransport(
+        engine=engine,
+        base_url=config.base_url,
+        model=config.model,
+        api_key=api_key,
+        timeout_seconds=config.timeout_seconds,
+        maximum_bytes=config.max_stdout_bytes,
+        transport=transport,
     )
-    return cast(StructuredModel, model)
 
 
 async def invoke_structured(
@@ -56,6 +62,7 @@ async def invoke_structured(
     content: list[dict[str, Any]] | None,
     timeout_seconds: float,
     maximum_result_bytes: int,
+    cancel_event: asyncio.Event | None = None,
 ) -> dict[str, Any]:
     schema_json = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
     message_content = (
@@ -63,60 +70,14 @@ async def invoke_structured(
         if content
         else [{"type": "text", "text": prompt}]
     )
-    message_content[0]["text"] = (
-        f"{message_content[0]['text']}\nJSON Schema：\n{schema_json}\n"
-    )
-    try:
-        runnable = model.with_structured_output(
-            schema, method="json_mode", include_raw=False
-        )
-        async with asyncio.timeout(timeout_seconds):
-            langchain_content = cast(list[str | dict[Any, Any]], message_content)
-            value = await runnable.ainvoke([HumanMessage(content=langchain_content)])
-    except AuthenticationError as exc:
-        raise AnalysisCliError(
-            "analysis_cli_not_authenticated", no_model_execution=True
-        ) from exc
-    except RateLimitError as exc:
-        raise AnalysisCliError(
-            "analysis_provider_rate_limited", no_model_execution=True
-        ) from exc
-    except (APITimeoutError, TimeoutError) as exc:
-        raise AnalysisCliError("analysis_cli_timeout") from exc
-    except APIStatusError as exc:
-        raise _status_error(exc) from exc
-    except APIConnectionError as exc:
-        raise AnalysisCliError("analysis_cli_failed") from exc
-    except OutputParserException as exc:
-        raise AnalysisCliError("invalid_model_output", outcome_known=True) from exc
-    except NotImplementedError as exc:
-        raise AnalysisCliError(
-            "analysis_cli_unsupported", no_model_execution=True
-        ) from exc
-    if not isinstance(value, Mapping):
-        raise AnalysisCliError("invalid_model_output", outcome_known=True)
-    result = dict(value)
-    if len(json.dumps(result, ensure_ascii=False).encode()) > maximum_result_bytes:
-        raise AnalysisCliError("analysis_resource_limit", outcome_known=True)
-    return result
-
-
-def _status_error(error: APIStatusError) -> AnalysisCliError:
-    detail = str(error).casefold()
-    if error.status_code in {401, 403}:
-        return AnalysisCliError(
-            "analysis_cli_not_authenticated", no_model_execution=True
-        )
-    if error.status_code == 429:
-        return AnalysisCliError(
-            "analysis_provider_rate_limited", no_model_execution=True
-        )
-    if error.status_code == 402 or any(
-        marker in detail for marker in ("quota", "balance", "credit")
-    ):
-        return AnalysisCliError(
-            "analysis_provider_usage_limited", no_model_execution=True
-        )
-    return AnalysisCliError(
-        "analysis_cli_failed", no_model_execution=error.status_code in {400, 404, 422}
+    message_content[0] = {
+        **message_content[0],
+        "text": f"{message_content[0]['text']}\nJSON Schema：\n{schema_json}\n",
+    }
+    return await model.complete_structured(
+        messages=[{"role": "user", "content": message_content}],
+        schema=schema,
+        timeout_seconds=timeout_seconds,
+        maximum_result_bytes=maximum_result_bytes,
+        cancel_event=cancel_event,
     )

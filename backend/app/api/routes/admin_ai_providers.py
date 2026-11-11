@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import asdict
 from typing import Annotated
 from urllib.parse import quote
 
@@ -9,16 +8,16 @@ from fastapi import APIRouter, Depends, Response, status
 from app.api.deps import get_ai_provider_service, get_current_admin
 from app.api.responses import ApiResponseRoute
 from app.schemas.ai_providers import (
-    AiModelListResponse,
-    AiModelResponse,
+    AiProviderConnectionTestResponse,
+    AiProviderPresetListResponse,
+    AiProviderPresetResponse,
     AiProviderProfileListResponse,
     AiProviderProfileResponse,
     CreateAiProviderProfileRequest,
+    TestAiProviderConnectionRequest,
     UpdateAiProviderProfileRequest,
 )
-from app.services.ai_providers import (
-    AiProviderService,
-)
+from app.services.ai_providers import AiProviderService
 from app.services.auth.models import CurrentUser
 
 router = APIRouter(
@@ -46,18 +45,41 @@ async def list_ai_provider_profiles(
 
 
 @router.get(
-    "/models/openrouter",
-    operation_id="listOpenRouterModels",
-    response_model=AiModelListResponse,
-    summary="查询 OpenRouter 公开模型能力",
+    "/presets",
+    operation_id="listAiProviderPresets",
+    response_model=AiProviderPresetListResponse,
+    summary="查询官方 AI 渠道预设与能力目录",
 )
-async def list_openrouter_models(
+async def list_ai_provider_presets(
     admin: Admin, providers: Providers
-) -> AiModelListResponse:
-    models = await providers.list_models(admin)
-    return AiModelListResponse(
-        items=tuple(AiModelResponse.model_validate(asdict(model)) for model in models)
+) -> AiProviderPresetListResponse:
+    presets = await providers.list_presets(admin)
+    return AiProviderPresetListResponse(
+        items=tuple(AiProviderPresetResponse.from_domain(item) for item in presets)
     )
+
+
+@router.post(
+    "/test",
+    operation_id="testAiProviderConnection",
+    response_model=AiProviderConnectionTestResponse,
+    summary="测试官方 AI 渠道连通性与模型能力",
+)
+async def test_ai_provider_connection(
+    body: TestAiProviderConnectionRequest,
+    admin: Admin,
+    providers: Providers,
+) -> AiProviderConnectionTestResponse:
+    result = await providers.test_connection(
+        admin,
+        provider_key=body.provider_key,
+        engine=body.engine,
+        auth_mode=body.auth_mode,
+        base_url=body.base_url,
+        model=body.model,
+        api_key=body.api_key.get_secret_value() if body.api_key else None,
+    )
+    return AiProviderConnectionTestResponse.from_domain(result)
 
 
 @router.post(
@@ -125,6 +147,36 @@ async def activate_ai_provider_profile(
     providers: Providers,
 ) -> AiProviderProfileResponse:
     item = await providers.activate_profile(admin, provider_key)
+    return AiProviderProfileResponse.from_domain(item)
+
+
+@router.post(
+    "/{provider_key}/fallback",
+    operation_id="setFallbackAiProviderProfile",
+    response_model=AiProviderProfileResponse,
+    summary="设为备用兜底 AI Provider",
+)
+async def set_fallback_ai_provider_profile(
+    provider_key: str,
+    admin: Admin,
+    providers: Providers,
+) -> AiProviderProfileResponse:
+    item = await providers.set_fallback_profile(admin, provider_key)
+    return AiProviderProfileResponse.from_domain(item)
+
+
+@router.delete(
+    "/{provider_key}/fallback",
+    operation_id="clearFallbackAiProviderProfile",
+    response_model=AiProviderProfileResponse,
+    summary="取消备用兜底 AI Provider",
+)
+async def clear_fallback_ai_provider_profile(
+    provider_key: str,
+    admin: Admin,
+    providers: Providers,
+) -> AiProviderProfileResponse:
+    item = await providers.clear_fallback_profile(admin, provider_key)
     return AiProviderProfileResponse.from_domain(item)
 
 

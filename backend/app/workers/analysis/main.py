@@ -1,4 +1,4 @@
-"""Internal worker process launched by the canonical analysis Agent CLI."""
+"""Containerized Temporal worker process for official AI API skill execution."""
 
 from __future__ import annotations
 
@@ -30,10 +30,6 @@ from app.services.analysis_execution.screenplay_executor import (
 from app.services.analysis_execution.video_executor import VideoAnalysisExecutor
 from app.services.analysis_execution.video_observations import (
     configure_video_observation_logging,
-)
-from app.workers.analysis.agent_lock import (
-    AnalysisAgentAlreadyRunning,
-    analysis_agent_process_lock,
 )
 from app.workers.analysis.artifacts import LocalAnalysisArtifactLoader
 from app.workers.analysis.heartbeat import AnalysisWorkerHeartbeat
@@ -233,11 +229,7 @@ async def _run_skill_worker(
 
 
 def main(settings: Settings | None = None) -> None:
-    try:
-        with analysis_agent_process_lock():
-            asyncio.run(run(settings))
-    except AnalysisAgentAlreadyRunning as exc:
-        raise SystemExit(str(exc)) from None
+    asyncio.run(run(settings))
 
 
 if __name__ == "__main__":

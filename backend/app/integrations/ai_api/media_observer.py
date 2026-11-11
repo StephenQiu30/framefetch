@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from app.integrations.ai_cli.observation_receipts import record_observation
+from app.integrations.ai_api.observation_receipts import record_observation
 
 
 class VideoObserver:

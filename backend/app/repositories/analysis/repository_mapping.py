@@ -53,6 +53,9 @@ def analysis_job_snapshot(
         document_id=row.document_id,
         input_kind=row.input_kind,
         result_contract=row.result_contract,
+        cancel_requested_at=None
+        if row.cancel_requested_at is None
+        else as_utc(row.cancel_requested_at),
     )
 
 

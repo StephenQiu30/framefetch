@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from app.integrations.ai_cli.errors import AnalysisCliError
+from app.integrations.ai_api.errors import AnalysisCliError
 from app.services.analysis_execution.models import VideoAnalysisRequest
 
 _IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
@@ -38,7 +38,6 @@ class JobFiles:
     root: Path
     schema: Path
     result: Path
-    claude_settings: Path
 
 
 def prepare_job_files(
@@ -91,14 +90,12 @@ def prepare_job_files(
         schema_path = root / "policy" / "output-schema.json"
         _write_json(schema_path, schema)
         _write_text(root / "policy" / "prompt.txt", prompt)
-        settings = root / "policy" / "claude-settings.json"
-        _write_json(settings, _claude_policy(root))
         from app.services.analysis.skills.upstream_catalog import (
             prepare_resource_policy,
         )
 
         prepare_resource_policy(root, request.skill_instructions)
-        return JobFiles(root, schema_path, root / "output" / "result.json", settings)
+        return JobFiles(root, schema_path, root / "output" / "result.json")
     except OSError as exc:
         raise AnalysisCliError("analysis_media_invalid") from exc
 
@@ -185,19 +182,3 @@ def _write_json(path: Path, value: object) -> None:
 def _write_text(path: Path, value: str) -> None:
     path.write_text(value, encoding="utf-8")
     path.chmod(0o600)
-
-
-def _claude_policy(root: Path) -> dict[str, Any]:
-    return {
-        "sandbox": {
-            "enabled": True,
-            "failIfUnavailable": True,
-            "autoAllowBashIfSandboxed": False,
-            "allowUnsandboxedCommands": False,
-            "filesystem": {
-                "denyRead": ["~/"],
-                "allowRead": [str(root)],
-            },
-            "network": {"strictAllowlist": True, "allowedDomains": []},
-        }
-    }

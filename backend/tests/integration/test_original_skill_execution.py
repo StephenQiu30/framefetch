@@ -562,3 +562,177 @@ async def test_unknown_step_blocks_atomic_retry_and_late_receipt(postgres_engine
             await session.scalar(select(func.count()).select_from(AnalysisRunRow)) == 1
         )
         assert (await session.get(AnalysisRunRow, view.run_id)).model_calls_used == 1
+
+
+async def test_postgres_failover_persists_executed_route_across_run_steps_and_result(
+    postgres_engine, tmp_path, monkeypatch
+):
+    from app.integrations.ai_api.errors import AnalysisCliError
+    from app.models import AnalysisResultRow
+    from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
+    from app.workers.analysis import skill_activities
+    from app.workers.analysis.failover import ExecutionRoute, FailoverAnalyzer
+
+    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
+    sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
+    repository = SqlAlchemyAnalysisRepository(sessions)
+    storage = Storage()
+    text = (
+        "第一章 取件\n林澈想取父亲的信。\n\n第二章 共同拆"
+        "信\n林遥说兄妹需共同写地址。é🙂"
+    )
+    identifier, _ = await seed_document(sessions, storage, text)
+    view = await creator(repository)(
+        identifier,
+        OWNER,
+        "novel",
+        "screenplay-analysis",
+        "zh-CN",
+        quota=UserQuota(exempt=True),
+    )
+    fallback_generator = Generator(text)
+
+    class PrimaryRateLimited:
+        async def analyze_screenplay(self, request):
+            del request
+            raise AnalysisCliError(
+                "analysis_provider_rate_limited", no_model_execution=True
+            )
+
+        async def synthesize_screenplay_analysis(self, request):
+            raise AssertionError("short source is one call")
+
+    primary_route = ExecutionRoute(
+        analyzer=PrimaryRateLimited(),
+        provider="openai-main",
+        model="gpt-4o",
+        cli_version="official-openai/1.0",
+        binding_sha256="1" * 64,
+        supports_vision=True,
+    )
+    fallback_route = ExecutionRoute(
+        analyzer=fallback_generator,
+        provider="deepseek-backup",
+        model="deepseek-chat",
+        cli_version="official-deepseek/1.0",
+        binding_sha256="2" * 64,
+        supports_vision=False,
+    )
+
+    class FailoverResolver:
+        async def resolve(self) -> AnalyzerSelection:
+            router = FailoverAnalyzer(primary_route, fallback=fallback_route)
+            return AnalyzerSelection(
+                analyzer=router,
+                provider=primary_route.provider,
+                model=primary_route.model,
+                cli_version=primary_route.cli_version,
+                binding_sha256="3" * 64,
+                supports_vision=True,
+                fallback_route=fallback_route.info(),
+                route_tracker=router.executed_route,
+                route_sync=router.sync_executed_route,
+            )
+
+    loader = LocalScreenplayArtifactLoader(
+        storage,
+        workspace_root=tmp_path,
+        bucket="video-artifacts",
+        max_source_bytes=2 * 1024**2,
+    )
+    persistence = AnalysisExecutionPersistence(
+        repository, SqlAlchemyDownloadRepository(sessions)
+    )
+    executor = ScreenplayAnalysisExecutor(
+        repository=persistence,
+        loader=loader,
+        resolver=ConfiguredScreenplayAnalyzerResolver(FailoverResolver()),
+        clock=lambda: datetime.now(UTC),
+        max_single_call_characters=120000,
+    )
+    now = datetime.now(UTC)
+    claimed = await repository.claim_run(
+        view.id, view.run_id, view.run_no, "worker-a", now, timedelta(seconds=60)
+    )
+    assert claimed is not None
+    monitor = AnalysisLeaseMonitor(
+        repository=persistence,
+        job_id=view.id,
+        run_id=view.run_id,
+        owner="worker-a",
+        attempt=claimed.attempt,
+        clock=lambda: datetime.now(UTC),
+        lease_for=timedelta(seconds=60),
+        interval=5,
+    )
+    output = await executor.execute(claimed, monitor)
+    assert output.provider == "deepseek-backup"
+    assert output.model == "deepseek-chat"
+    assert len(fallback_generator.requests) == 1
+
+    # Replaying on a fresh claim skips the completed paid step and keeps fallback.
+    reclaimed = await repository.claim_run(
+        view.id,
+        view.run_id,
+        view.run_no,
+        "worker-b",
+        datetime.now(UTC),
+        timedelta(seconds=60),
+    )
+    assert reclaimed is not None
+    replay_monitor = AnalysisLeaseMonitor(
+        repository=persistence,
+        job_id=view.id,
+        run_id=view.run_id,
+        owner="worker-b",
+        attempt=reclaimed.attempt,
+        clock=lambda: datetime.now(UTC),
+        lease_for=timedelta(seconds=60),
+        interval=5,
+    )
+    replayed = await executor.execute(reclaimed, replay_monitor)
+    assert replayed.provider == "deepseek-backup"
+    assert replayed.model == "deepseek-chat"
+    assert len(fallback_generator.requests) == 1
+
+    from app.services.analysis.models import AnalysisPublish
+    from app.services.analysis.rules.enums import AnalysisStage
+
+    await replay_monitor.advance(AnalysisStage.VALIDATING, 90)
+    latest = await repository.get_job(view.id)
+    assert latest is not None
+    await repository.publish_result(
+        AnalysisPublish(
+            job_id=view.id,
+            run_id=view.run_id,
+            result=replayed.result,
+            lease_owner="worker-b",
+            expected_version=latest.version,
+            provider=replayed.provider,
+            model=replayed.model,
+            cli_version=replayed.cli_version,
+            now=datetime.now(UTC),
+        )
+    )
+
+    async with sessions() as session:
+        run = await session.get(AnalysisRunRow, view.run_id)
+        step = await session.scalar(
+            select(AnalysisStepResultRow).where(
+                AnalysisStepResultRow.run_id == view.run_id
+            )
+        )
+        result_row = await session.scalar(
+            select(AnalysisResultRow).where(AnalysisResultRow.job_id == view.id)
+        )
+        assert run is not None
+        assert run.provider == "deepseek-backup"
+        assert run.model == "deepseek-chat"
+        assert run.cli_version == "official-deepseek/1.0"
+        assert step is not None
+        assert step.payload["execution"]["provider"] == "deepseek-backup"
+        assert step.payload["execution"]["model"] == "deepseek-chat"
+        assert step.payload["execution"]["binding_sha256"] == "2" * 64
+        assert result_row is not None
+        assert result_row.provider == "deepseek-backup"
+        assert result_row.model == "deepseek-chat"

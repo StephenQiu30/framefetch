@@ -221,10 +221,17 @@ class AnalysisExecutionPersistence:
         now: datetime,
         owner: str,
         attempt: int,
+        execution: dict[str, object] | None = None,
     ) -> None:
         with _translate_errors():
             await self._analysis.complete_step(
-                run_id, step_key, payload, now=now, owner=owner, attempt=attempt
+                run_id,
+                step_key,
+                payload,
+                now=now,
+                owner=owner,
+                attempt=attempt,
+                execution=execution,
             )
 
     async def abandon_step(

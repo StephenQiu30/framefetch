@@ -5,234 +5,425 @@ import json
 
 import httpx
 import pytest
-from app.integrations.ai_api.catalog import OpenRouterModelCatalog
-from app.integrations.ai_api.chat import ChatCompletionsModel
-from app.integrations.ai_cli.errors import AnalysisCliError
-from langchain_core.messages import HumanMessage
+from app.integrations.ai_api.chat import OfficialChatTransport
+from app.integrations.ai_api.client import invoke_structured
+from app.integrations.ai_api.errors import AnalysisCliError
+from app.services.ai_provider_models import AiProviderEngine
 
 SCHEMA = {
     "type": "object",
-    "properties": {"ok": {"type": "boolean"}},
-    "required": ["ok"],
+    "properties": {"ok": {"type": "boolean"}, "summary": {"type": "string"}},
+    "required": ["ok", "summary"],
     "additionalProperties": False,
 }
 
 
-def catalog_payload(*, image: bool = True, structured: bool = True) -> dict:
+def completion(
+    content: str = '{"ok": true, "summary": "done"}',
+    *,
+    finish_reason: str = "stop",
+) -> dict[str, object]:
     return {
-        "data": [
-            {
-                "id": "vendor/model",
-                "name": "Model",
-                "context_length": 10000,
-                "architecture": {
-                    "input_modalities": ["text", "image"] if image else ["text"],
-                    "output_modalities": ["text"],
-                },
-                "supported_parameters": ["structured_outputs"] if structured else [],
-            }
-        ]
+        "choices": [{"finish_reason": finish_reason, "message": {"content": content}}]
     }
-
-
-def completion() -> dict:
-    return {
-        "choices": [{"finish_reason": "stop", "message": {"content": '{"ok":true}'}}]
-    }
-
-
-async def call(model: ChatCompletionsModel, *, image: bool = False) -> object:
-    content = [{"type": "text", "text": "Analyze"}]
-    if image:
-        content.append(
-            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AA=="}}
-        )
-    return await model.with_structured_output(
-        SCHEMA, method="json_mode", include_raw=False
-    ).ainvoke([HumanMessage(content=content)])
-
-
-@pytest.mark.asyncio
-async def test_openrouter_routes_only_to_capable_endpoints_without_fallback() -> None:
-    requests = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        if request.url.path.endswith("/models"):
-            assert "authorization" not in request.headers
-            return httpx.Response(200, json=catalog_payload())
-        payload = json.loads(request.content)
-        assert payload["model"] == "vendor/model"
-        assert payload["provider"] == {
-            "require_parameters": True,
-            "allow_fallbacks": False,
-        }
-        assert payload["response_format"]["json_schema"]["schema"] == SCHEMA
-        assert payload["response_format"]["json_schema"]["strict"] is True
-        assert request.headers["authorization"] == "Bearer controlled-secret"
-        return httpx.Response(200, json=completion())
-
-    transport = httpx.MockTransport(handler)
-    model = ChatCompletionsModel(
-        base_url="https://openrouter.ai/api/v1",
-        model="vendor/model",
-        api_key="controlled-secret",
-        timeout_seconds=2,
-        maximum_bytes=4096,
-        catalog=OpenRouterModelCatalog(transport=transport),
-        transport=transport,
-    )
-    assert await call(model, image=True) == {"ok": True}
-    assert len(requests) == 2
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("image,structured", [(False, True), (True, False)])
-async def test_incapable_model_is_rejected_before_paid_request(
-    image: bool, structured: bool
-) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path.endswith("/models")
-        return httpx.Response(
-            200, json=catalog_payload(image=image, structured=structured)
-        )
-
-    transport = httpx.MockTransport(handler)
-    model = ChatCompletionsModel(
-        base_url="https://openrouter.ai/api/v1",
-        model="vendor/model",
-        api_key="secret",
-        timeout_seconds=2,
-        maximum_bytes=4096,
-        catalog=OpenRouterModelCatalog(transport=transport),
-        transport=transport,
-    )
-    with pytest.raises(AnalysisCliError, match="analysis_cli_unsupported"):
-        await call(model, image=True)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "status,code",
-    [
-        (401, "analysis_cli_not_authenticated"),
-        (402, "analysis_provider_usage_limited"),
-        (429, "analysis_provider_rate_limited"),
-        (503, "analysis_cli_failed"),
-    ],
+    ("base_url", "expected_url"),
+    (
+        (
+            "https://ark.cn-beijing.volces.com/api/v3",
+            "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+        ),
+        (
+            "https://ark.cn-beijing.volces.com/api/coding/v3",
+            "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions",
+        ),
+        (
+            "https://ark.cn-beijing.volces.com/api/plan/v3",
+            "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+        ),
+    ),
 )
-async def test_errors_are_sanitized_and_not_retried(status: int, code: str) -> None:
-    requests = []
+async def test_volcengine_three_endpoints_preserve_v3_without_v1_suffix(
+    base_url: str,
+    expected_url: str,
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        payload = json.loads(request.content)
+        assert request.headers["authorization"] == "Bearer ark-secret"
+        assert "provider" not in payload
+        assert payload["response_format"] == {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "framefetch_analysis",
+                "strict": True,
+                "schema": SCHEMA,
+            },
+        }
+        return httpx.Response(200, json=completion())
+
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.VOLCENGINE,
+        base_url=base_url,
+        model="doubao-seed-2-0-lite",
+        api_key="ark-secret",
+        timeout_seconds=5,
+        maximum_bytes=8192,
+        transport=httpx.MockTransport(handler),
+    )
+
+    result = await invoke_structured(
+        transport,
+        prompt="Analyze video.",
+        schema=SCHEMA,
+        content=None,
+        timeout_seconds=5,
+        maximum_result_bytes=8192,
+    )
+
+    assert result == {"ok": True, "summary": "done"}
+    assert len(seen) == 1
+    assert str(seen[0].url) == expected_url
+
+
+@pytest.mark.asyncio
+async def test_openai_uses_json_schema_strict_and_supports_tool_call_roundtrip() -> (
+    None
+):
+    seen_payloads: list[dict[str, object]] = []
+    call_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        assert str(request.url) == "https://api.openai.com/v1/chat/completions"
+        payload = json.loads(request.content)
+        seen_payloads.append(payload)
+        if call_count == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "tool_calls",
+                            "message": {
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "id": "call_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": "probe_video",
+                                            "arguments": "{}",
+                                        },
+                                    }
+                                ],
+                            },
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(200, json=completion())
+
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+        api_key="oai-secret",
+        timeout_seconds=5,
+        maximum_bytes=8192,
+        transport=httpx.MockTransport(handler),
+    )
+
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "probe_video",
+                "description": "Probe metadata",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": False,
+                },
+            },
+        }
+    ]
+    turn1 = await transport.complete_turn(
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Inspect video"},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": "data:image/jpeg;base64,AA=="},
+                    },
+                ],
+            }
+        ],
+        tools=tools,
+        response_schema=SCHEMA,
+    )
+    assert len(turn1.tool_calls) == 1
+    assert turn1.tool_calls[0].id == "call_1"
+    assert turn1.tool_calls[0].name == "probe_video"
+
+    turn2 = await transport.complete_turn(
+        messages=[
+            {"role": "user", "content": "Inspect video"},
+            turn1.raw_message,
+            {
+                "role": "tool",
+                "tool_call_id": "call_1",
+                "content": '{"duration_ms":1000}',
+            },
+        ],
+        tools=tools,
+        response_schema=SCHEMA,
+    )
+    assert json.loads(turn2.content or "") == {"ok": True, "summary": "done"}
+    assert seen_payloads[0]["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "framefetch_analysis",
+            "strict": True,
+            "schema": SCHEMA,
+        },
+    }
+    assert seen_payloads[0]["tools"] == tools
+
+
+@pytest.mark.asyncio
+async def test_deepseek_uses_json_object_prompt_guidance_and_single_repair_turn() -> (
+    None
+):
+    calls: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == "https://api.deepseek.com/chat/completions"
+        payload = json.loads(request.content)
+        calls.append(payload)
+        assert payload["response_format"] == {"type": "json_object"}
+        if len(calls) == 1:
+            # Missing required "summary" -> triggers 1 repair retry.
+            return httpx.Response(200, json=completion('{"ok": true}'))
+        return httpx.Response(
+            200, json=completion('{"ok": true, "summary": "repaired"}')
+        )
+
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.DEEPSEEK,
+        base_url="https://api.deepseek.com",
+        model="deepseek-chat",
+        api_key="ds-secret",
+        timeout_seconds=5,
+        maximum_bytes=8192,
+        transport=httpx.MockTransport(handler),
+    )
+
+    result = await invoke_structured(
+        transport,
+        prompt="Analyze text.",
+        schema=SCHEMA,
+        content=None,
+        timeout_seconds=5,
+        maximum_result_bytes=8192,
+    )
+
+    assert result == {"ok": True, "summary": "repaired"}
+    assert len(calls) == 2
+    first_messages = calls[0]["messages"]
+    assert isinstance(first_messages, list)
+    assert "json" in json.dumps(first_messages).casefold()
+    second_messages = calls[1]["messages"]
+    assert isinstance(second_messages, list)
+    assert len(second_messages) == len(first_messages) + 2
+
+    # If the repaired output is still schema-invalid, fail without a 3rd call.
+    always_invalid = OfficialChatTransport(
+        engine=AiProviderEngine.DEEPSEEK,
+        base_url="https://api.deepseek.com",
+        model="deepseek-chat",
+        api_key="ds-secret",
+        timeout_seconds=5,
+        maximum_bytes=8192,
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json=completion('{"ok": "wrong-type"}'))
+        ),
+    )
+    with pytest.raises(AnalysisCliError, match="invalid_model_output") as caught:
+        await invoke_structured(
+            always_invalid,
+            prompt="Analyze.",
+            schema=SCHEMA,
+            content=None,
+            timeout_seconds=5,
+            maximum_result_bytes=8192,
+        )
+    assert caught.value.no_model_execution is False
+    assert caught.value.outcome_known is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "code", "no_exec"),
+    (
+        (401, "analysis_cli_not_authenticated", True),
+        (403, "analysis_cli_not_authenticated", True),
+        (402, "analysis_provider_usage_limited", True),
+        (429, "analysis_provider_rate_limited", True),
+        (500, "analysis_cli_failed", True),
+        (503, "analysis_cli_failed", True),
+    ),
+)
+async def test_http_errors_preserve_no_model_execution_and_sanitize_secrets(
+    status: int, code: str, no_exec: bool
+) -> None:
+    requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(
-            status, json={"error": {"message": "secret upstream payload"}}
-        )
+        return httpx.Response(status, json={"error": {"message": "ds-secret leaked"}})
 
-    model = ChatCompletionsModel(
-        base_url="https://api.example.com/v1",
-        model="model",
-        api_key="secret",
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+        api_key="ds-secret",
         timeout_seconds=2,
         maximum_bytes=4096,
         transport=httpx.MockTransport(handler),
     )
     with pytest.raises(AnalysisCliError, match=code) as caught:
-        await call(model)
-    assert "secret" not in str(caught.value)
+        await invoke_structured(
+            transport,
+            prompt="Hi",
+            schema=SCHEMA,
+            content=None,
+            timeout_seconds=2,
+            maximum_result_bytes=4096,
+        )
+    assert caught.value.no_model_execution is no_exec
+    assert "ds-secret" not in str(caught.value)
     assert caught.value.__cause__ is None
     assert len(requests) == 1
 
 
 @pytest.mark.asyncio
-async def test_generic_api_uses_json_object_and_never_sends_router_extensions() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1/chat/completions"
-        payload = json.loads(request.content)
-        assert payload["response_format"] == {"type": "json_object"}
-        assert "provider" not in payload
-        return httpx.Response(200, json=completion())
+async def test_connect_vs_read_timeout_and_disconnect_flags() -> None:
+    def connect_fail(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
 
-    model = ChatCompletionsModel(
-        base_url="https://api.example.com/v1",
-        model="model",
+    connect_transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
         api_key="secret",
         timeout_seconds=2,
         maximum_bytes=4096,
-        transport=httpx.MockTransport(handler),
+        transport=httpx.MockTransport(connect_fail),
     )
-    assert await call(model) == {"ok": True}
+    with pytest.raises(AnalysisCliError, match="analysis_cli_failed") as conn_err:
+        await invoke_structured(
+            connect_transport,
+            prompt="Hi",
+            schema=SCHEMA,
+            content=None,
+            timeout_seconds=2,
+            maximum_result_bytes=4096,
+        )
+    assert conn_err.value.no_model_execution is True
+
+    async def slow_handler(_: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(1)
+        return httpx.Response(200, json=completion())
+
+    timeout_transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+        api_key="secret",
+        timeout_seconds=0.01,
+        maximum_bytes=4096,
+        transport=httpx.MockTransport(slow_handler),
+    )
+    with pytest.raises(AnalysisCliError, match="analysis_cli_timeout") as timeout_err:
+        await invoke_structured(
+            timeout_transport,
+            prompt="Hi",
+            schema=SCHEMA,
+            content=None,
+            timeout_seconds=0.01,
+            maximum_result_bytes=4096,
+        )
+    assert timeout_err.value.no_model_execution is False
+    assert timeout_err.value.outcome_known is False
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "body", [b"x" * 4097, b'{"choices":[]}', b'{"error":{"code":429}}', b"not json"]
+    "body",
+    (
+        b"x" * 4097,
+        b'{"choices":[]}',
+        b'{"error":{"code":429}}',
+        b"not json",
+        b'{"choices":[{"finish_reason":"length","message":{"content":"{}"}}]}',
+    ),
 )
-async def test_bounded_or_invalid_upstream_output_fails(body: bytes) -> None:
-    model = ChatCompletionsModel(
-        base_url="https://api.example.com/v1",
-        model="model",
+async def test_bounded_or_invalid_upstream_output_marks_outcome_known(
+    body: bytes,
+) -> None:
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
         api_key="secret",
         timeout_seconds=2,
         maximum_bytes=4096,
         transport=httpx.MockTransport(lambda _: httpx.Response(200, content=body)),
     )
-    with pytest.raises(AnalysisCliError):
-        await call(model)
+    with pytest.raises(AnalysisCliError) as err:
+        await invoke_structured(
+            transport,
+            prompt="Hi",
+            schema=SCHEMA,
+            content=None,
+            timeout_seconds=2,
+            maximum_result_bytes=4096,
+        )
+    assert err.value.outcome_known or err.value.no_model_execution
 
 
 @pytest.mark.asyncio
-async def test_cancellation_propagates() -> None:
-    async def handler(_: httpx.Request) -> httpx.Response:
-        raise asyncio.CancelledError
-
-    model = ChatCompletionsModel(
-        base_url="https://api.example.com/v1",
-        model="model",
+async def test_cancellation_and_redirect_safety() -> None:
+    cancel_event = asyncio.Event()
+    cancel_event.set()
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
         api_key="secret",
         timeout_seconds=2,
         maximum_bytes=4096,
-        transport=httpx.MockTransport(handler),
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                307, headers={"Location": "https://other.example/steal"}
+            )
+        ),
     )
     with pytest.raises(asyncio.CancelledError):
-        await call(model)
-
-
-@pytest.mark.asyncio
-async def test_redirect_never_forwards_credentials() -> None:
-    calls = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
-        return httpx.Response(307, headers={"Location": "https://other.example/steal"})
-
-    model = ChatCompletionsModel(
-        base_url="https://api.example.com/v1",
-        model="model",
-        api_key="secret",
-        timeout_seconds=2,
-        maximum_bytes=4096,
-        transport=httpx.MockTransport(handler),
-    )
+        await transport.complete_turn(
+            messages=[{"role": "user", "content": "Hi"}],
+            cancel_event=cancel_event,
+        )
+    cancel_event.clear()
     with pytest.raises(AnalysisCliError):
-        await call(model)
-    assert len(calls) == 1
-
-
-@pytest.mark.asyncio
-async def test_total_timeout_is_bounded() -> None:
-    async def handler(_: httpx.Request) -> httpx.Response:
-        await asyncio.sleep(1)
-        return httpx.Response(200, json=completion())
-
-    model = ChatCompletionsModel(
-        base_url="https://api.example.com/v1",
-        model="model",
-        api_key="secret",
-        timeout_seconds=0.01,
-        maximum_bytes=4096,
-        transport=httpx.MockTransport(handler),
-    )
-    with pytest.raises(AnalysisCliError, match="analysis_cli_timeout"):
-        await call(model)
+        await transport.complete_turn(messages=[{"role": "user", "content": "Hi"}])

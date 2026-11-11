@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.integrations.ai_cli.errors import AnalysisCliError
-from app.integrations.ai_cli.workspace import JobFiles
+from app.integrations.ai_api.errors import AnalysisCliError
+from app.integrations.ai_api.workspace import JobFiles
 from app.services.analysis.skills.upstream_catalog import prepare_resource_policy
 from app.services.analysis_execution.models import ScreenplayAnalysisRequest
 
@@ -64,9 +64,7 @@ def prepare_screenplay_call_files(
         schema_path = root / "policy" / "output-schema.json"
         _write_json(schema_path, schema)
         _write_text(root / "policy" / "prompt.txt", prompt)
-        settings = root / "policy" / "claude-settings.json"
-        _write_json(settings, _claude_policy(root))
-        return JobFiles(root, schema_path, root / "output" / "result.json", settings)
+        return JobFiles(root, schema_path, root / "output" / "result.json")
     except OSError as exc:
         raise AnalysisCliError("invalid_analysis_workspace") from exc
 
@@ -78,30 +76,3 @@ def _write_json(path: Path, value: object) -> None:
 def _write_text(path: Path, value: str) -> None:
     path.write_text(value, encoding="utf-8")
     path.chmod(0o600)
-
-
-def _claude_policy(root: Path) -> dict[str, Any]:
-    return {
-        "sandbox": {
-            "enabled": True,
-            "failIfUnavailable": True,
-            "autoAllowBashIfSandboxed": False,
-            "allowUnsandboxedCommands": False,
-            "filesystem": {
-                "denyRead": ["~/"],
-                "allowRead": [str(root / "input")],
-            },
-            "network": {"strictAllowlist": True, "allowedDomains": []},
-        },
-        "permissions": {
-            "deny": [
-                "Bash",
-                "Read",
-                "Write",
-                "Edit",
-                "WebFetch",
-                "WebSearch",
-                "Agent",
-            ]
-        },
-    }

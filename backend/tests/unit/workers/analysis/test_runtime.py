@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 from datetime import UTC, datetime
@@ -8,8 +9,7 @@ from pathlib import Path
 import pytest
 from app.core.config import Settings
 from app.integrations.ai_api.analyzer import ApiAnalyzer
-from app.integrations.ai_cli.codex import CodexAppServerVideoAnalyzer
-from app.integrations.ai_cli.preflight import CliCapabilities
+from app.integrations.ai_api.errors import AnalysisCliError
 from app.services.ai_providers import (
     AiProviderAuthMode,
     AiProviderEngine,
@@ -22,303 +22,431 @@ from app.workers.analysis.providers import (
 )
 
 
+def _profile(
+    *,
+    key: str = "deepseek-main",
+    engine: AiProviderEngine = AiProviderEngine.DEEPSEEK,
+    base_url: str = "https://api.deepseek.com",
+    model: str = "deepseek-chat",
+    is_active: bool = True,
+    is_fallback: bool = False,
+    ciphertext: bytes = b"ciphertext",
+    updated_at: datetime | None = None,
+) -> AiProviderProfile:
+    now = updated_at or datetime(2026, 9, 17, tzinfo=UTC)
+    return AiProviderProfile(
+        key=key,
+        display_name=key,
+        engine=engine,
+        auth_mode=AiProviderAuthMode.API_KEY,
+        base_url=base_url,
+        model=model,
+        credential_ciphertext=ciphertext,
+        credential_key_id="fernet-test",
+        is_active=is_active,
+        is_fallback=is_fallback,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+class _Cipher:
+    def decrypt(self, provider_key: str, ciphertext: bytes, key_id: str) -> str:
+        assert provider_key and key_id == "fernet-test"
+        return ciphertext.decode()
+
+
 def test_worker_discards_api_key_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-be-used")
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "must-not-be-used")
+    monkeypatch.setenv("ARK_API_KEY", "must-not-be-used")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "must-not-be-used")
 
     environment = authentication_environment()
 
-    assert "OPENAI_API_KEY" not in environment
-    assert "ANTHROPIC_AUTH_TOKEN" not in environment
+    for forbidden in (
+        "OPENAI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "ARK_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+    ):
+        assert forbidden not in environment
     assert "HOME" in environment
     if sys.platform == "win32":
         assert environment["SYSTEMROOT"] == os.environ["SYSTEMROOT"]
-        if "WINDIR" in os.environ:
-            assert environment["WINDIR"] == os.environ["WINDIR"]
 
 
+@pytest.mark.parametrize(
+    ("engine", "base_url", "model", "expected_vision"),
+    [
+        (AiProviderEngine.DEEPSEEK, "https://api.deepseek.com", "deepseek-chat", False),
+        (
+            AiProviderEngine.VOLCENGINE,
+            "https://ark.cn-beijing.volces.com/api/v3",
+            "doubao-seed-1-6-vision-250815",
+            True,
+        ),
+        (
+            AiProviderEngine.VOLCENGINE,
+            "https://ark.cn-beijing.volces.com/api/coding/v3",
+            "ark-code-latest",
+            False,
+        ),
+        (AiProviderEngine.OPENAI, "https://api.openai.com/v1", "gpt-4o", True),
+    ],
+)
 @pytest.mark.asyncio
-async def test_local_codex_runtime_is_selected_from_the_database_profile(
+async def test_official_profiles_build_api_analyzer_and_vision_capability(
+    engine: AiProviderEngine,
+    base_url: str,
+    model: str,
+    expected_vision: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = datetime(2026, 8, 29, tzinfo=UTC)
-    calls: list[tuple[str, bool]] = []
-
-    def successful_preflight(
-        provider: str, *args: object, **kwargs: object
-    ) -> CliCapabilities:
-        del args
-        calls.append((provider, bool(kwargs["verify_authentication"])))
-        return CliCapabilities(
-            provider=provider,
-            binary=Path(sys.executable),
-            version="controlled",
-            ffmpeg=Path(sys.executable),
-            ffprobe=Path(sys.executable),
-        )
+    profile = _profile(engine=engine, base_url=base_url, model=model)
 
     class Repository:
         async def get_active_profile(self) -> AiProviderProfile:
-            return AiProviderProfile(
-                key="local-codex",
-                display_name="本机 Codex",
-                engine=AiProviderEngine.CODEX,
-                auth_mode=AiProviderAuthMode.HOST_LOGIN,
-                base_url=None,
-                model="gpt-database-model",
-                credential_ciphertext=None,
-                credential_key_id=None,
-                is_active=True,
-                created_at=now,
-                updated_at=now,
-            )
+            return profile
 
-    monkeypatch.setattr(profile_runtime, "preflight", successful_preflight)
-    resolver = ConfiguredAnalyzerResolver(
-        Settings(app_env="test", analysis_enabled=True, _env_file=None),
-        Repository(),  # type: ignore[arg-type]
-        object(),  # type: ignore[arg-type]
-    )
+        async def get_fallback_profile(self) -> AiProviderProfile | None:
+            return None
 
-    selection = await resolver.resolve()
-
-    assert isinstance(selection.analyzer, CodexAppServerVideoAnalyzer)
-    assert (selection.provider, selection.model) == (
-        "local-codex",
-        "gpt-database-model",
-    )
-    assert calls == [("codex", True)]
-
-
-@pytest.mark.asyncio
-async def test_active_api_provider_is_injected_only_into_selected_cli_adapter(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[bool] = []
-
-    def successful_preflight(*args: object, **kwargs: object) -> CliCapabilities:
-        del args
-        calls.append(bool(kwargs["verify_authentication"]))
-        return CliCapabilities(
-            provider="codex",
-            binary=Path(sys.executable),
-            version="controlled",
-            ffmpeg=Path(sys.executable),
-            ffprobe=Path(sys.executable),
-        )
-
-    class Repository:
-        async def get_active_profile(self) -> AiProviderProfile:
-            return AiProviderProfile(
-                key="custom",
-                display_name="Custom Provider",
-                engine=AiProviderEngine.CODEX,
-                auth_mode=AiProviderAuthMode.API_KEY,
-                base_url="https://api.example.com/v1",
-                model="gpt-custom",
-                credential_ciphertext=b"ciphertext",
-                credential_key_id="fernet-test",
-                is_active=True,
-                created_at=datetime(2026, 8, 13, tzinfo=UTC),
-                updated_at=datetime(2026, 8, 13, tzinfo=UTC),
-            )
-
-    class Cipher:
-        def decrypt(self, provider_key: str, ciphertext: bytes, key_id: str) -> str:
-            assert (provider_key, ciphertext, key_id) == (
-                "custom",
-                b"ciphertext",
-                "fernet-test",
-            )
-            return "secret-value"
-
-    monkeypatch.setattr(profile_runtime, "preflight", successful_preflight)
-    resolver = ConfiguredAnalyzerResolver(
-        Settings(app_env="test", analysis_enabled=True, _env_file=None),
-        Repository(),  # type: ignore[arg-type]
-        Cipher(),  # type: ignore[arg-type]
-    )
-
-    selection = await resolver.resolve()
-    again = await resolver.resolve()
-
-    assert selection is again
-    assert selection.provider == "custom"
-    config = selection.analyzer._config  # type: ignore[attr-defined]
-    assert dict(config.extra_environment) == {
-        "VIDEO_ANALYSIS_PROVIDER_KEY": "secret-value"
-    }
-    assert any("api.example.com" in value for value in config.provider_arguments)
-    assert all("secret-value" not in value for value in config.provider_arguments)
-    assert calls == [False]
-
-
-@pytest.mark.asyncio
-async def test_updated_active_profile_rebuilds_adapter_for_next_task(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[str] = []
-    updated_at = datetime(2026, 8, 13, tzinfo=UTC)
-
-    def successful_preflight(*args: object, **kwargs: object) -> CliCapabilities:
-        del args, kwargs
-        calls.append("preflight")
-        return CliCapabilities(
-            provider="codex",
-            binary=Path(sys.executable),
-            version="controlled",
-            ffmpeg=Path(sys.executable),
-            ffprobe=Path(sys.executable),
-        )
-
-    class Repository:
-        model = "model-a"
-        secret = b"cipher-a"
-        changed_at = updated_at
-
-        async def get_active_profile(self) -> AiProviderProfile:
-            return AiProviderProfile(
-                key="custom",
-                display_name="Custom Provider",
-                engine=AiProviderEngine.CODEX,
-                auth_mode=AiProviderAuthMode.API_KEY,
-                base_url="https://api.example.com/v1",
-                model=self.model,
-                credential_ciphertext=self.secret,
-                credential_key_id="fernet-test",
-                is_active=True,
-                created_at=updated_at,
-                updated_at=self.changed_at,
-            )
-
-    class Cipher:
-        def decrypt(self, provider_key: str, ciphertext: bytes, key_id: str) -> str:
-            assert provider_key == "custom" and key_id == "fernet-test"
-            return ciphertext.decode()
-
-    repository = Repository()
-    monkeypatch.setattr(profile_runtime, "preflight", successful_preflight)
-    resolver = ConfiguredAnalyzerResolver(
-        Settings(app_env="test", analysis_enabled=True, _env_file=None),
-        repository,  # type: ignore[arg-type]
-        Cipher(),  # type: ignore[arg-type]
-    )
-
-    first = await resolver.resolve()
-    repository.model = "model-b"
-    repository.secret = b"cipher-b"
-    repository.changed_at = datetime(2026, 8, 14, tzinfo=UTC)
-    second = await resolver.resolve()
-
-    assert second is not first
-    assert (first.model, second.model) == ("model-a", "model-b")
-    assert dict(second.analyzer._config.extra_environment) == {  # type: ignore[attr-defined]
-        "VIDEO_ANALYSIS_PROVIDER_KEY": "cipher-b"
-    }
-    assert calls == ["preflight", "preflight"]
-
-
-@pytest.mark.asyncio
-async def test_deepseek_profile_uses_web_secret_and_media_tools_without_cli_login(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    now = datetime(2026, 8, 29, tzinfo=UTC)
-
-    class Repository:
-        async def get_active_profile(self) -> AiProviderProfile:
-            return AiProviderProfile(
-                key="deepseek-main",
-                display_name="DeepSeek 主线路",
-                engine=AiProviderEngine.DEEPSEEK,
-                auth_mode=AiProviderAuthMode.API_KEY,
-                base_url="https://api.deepseek.com",
-                model="deepseek-v4-flash-vision-exp",
-                credential_ciphertext=b"ciphertext",
-                credential_key_id="fernet-test",
-                is_active=True,
-                created_at=now,
-                updated_at=now,
-            )
-
-    class Cipher:
-        def decrypt(self, provider_key: str, ciphertext: bytes, key_id: str) -> str:
-            assert (provider_key, ciphertext, key_id) == (
-                "deepseek-main",
-                b"ciphertext",
-                "fernet-test",
-            )
-            return "web-managed-secret"
-
-    media_calls: list[dict[str, object]] = []
-
-    def media_preflight(**kwargs: object) -> tuple[Path, Path]:
-        media_calls.append(kwargs)
-        return Path(sys.executable), Path(sys.executable)
-
-    monkeypatch.setattr(profile_runtime, "media_preflight", media_preflight)
     monkeypatch.setattr(
         profile_runtime,
-        "preflight",
-        lambda *args, **kwargs: pytest.fail(
-            f"DeepSeek must not preflight a host CLI: {args!r} {kwargs!r}"
-        ),
+        "media_preflight",
+        lambda **kwargs: (Path(sys.executable), Path(sys.executable)),
     )
     resolver = ConfiguredAnalyzerResolver(
         Settings(app_env="test", analysis_enabled=True, _env_file=None),
         Repository(),  # type: ignore[arg-type]
-        Cipher(),  # type: ignore[arg-type]
+        _Cipher(),  # type: ignore[arg-type]
     )
 
     selection = await resolver.resolve()
 
     assert isinstance(selection.analyzer, ApiAnalyzer)
-    assert selection.provider == "deepseek-main"
-    assert selection.model == "deepseek-v4-flash-vision-exp"
-    assert selection.cli_version.startswith("langchain-deepseek/")
-    assert len(media_calls) == 1
-    assert "web-managed-secret" not in repr(selection.analyzer._model)  # type: ignore[attr-defined]
+    assert selection.provider == profile.key
+    assert selection.model == model
+    assert selection.supports_vision is expected_vision
+    assert f"official-{engine.value}/" in selection.cli_version
+    assert len(selection.binding_sha256) == 64
 
 
-@pytest.mark.parametrize(
-    "engine", [AiProviderEngine.OPENAI, AiProviderEngine.OPENROUTER]
-)
-def test_direct_api_runtime_never_requires_a_cli(
-    engine: AiProviderEngine, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.asyncio
+async def test_updated_active_or_fallback_profile_rebuilds_runtime(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = datetime(2026, 9, 17, tzinfo=UTC)
-    profile = AiProviderProfile(
-        key="api",
-        display_name="API",
-        engine=engine,
-        auth_mode=AiProviderAuthMode.API_KEY,
-        base_url="https://openrouter.ai/api/v1",
-        model="vendor/model",
-        credential_ciphertext=b"encrypted",
-        credential_key_id="test",
-        is_active=True,
-        created_at=now,
-        updated_at=now,
-    )
+    class Repository:
+        def __init__(self) -> None:
+            self.active = _profile(model="gpt-4o", ciphertext=b"secret-a")
+            self.fallback: AiProviderProfile | None = None
 
-    class Cipher:
-        def decrypt(self, *args: object) -> str:
-            return "controlled-secret"
+        async def get_active_profile(self) -> AiProviderProfile:
+            return self.active
 
-    monkeypatch.setattr(
-        profile_runtime, "preflight", lambda *a, **k: pytest.fail("CLI must not run")
+        async def get_fallback_profile(self) -> AiProviderProfile | None:
+            return self.fallback
+
+    repo = Repository()
+    repo.active = _profile(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+        ciphertext=b"secret-a",
+        updated_at=datetime(2026, 9, 17, tzinfo=UTC),
     )
     monkeypatch.setattr(
         profile_runtime,
         "media_preflight",
-        lambda **k: (Path(sys.executable), Path(sys.executable)),
+        lambda **kwargs: (Path(sys.executable), Path(sys.executable)),
     )
-    runtime = profile_runtime.build_profile_runtime(
-        Settings(app_env="test", _env_file=None), profile, Cipher(), environment={}
-    )  # type: ignore[arg-type]
-    assert isinstance(runtime.analyzer, ApiAnalyzer)
-    assert runtime.model == "vendor/model"
-    assert "chat-completions" in runtime.cli_version
+    resolver = ConfiguredAnalyzerResolver(
+        Settings(app_env="test", analysis_enabled=True, _env_file=None),
+        repo,  # type: ignore[arg-type]
+        _Cipher(),  # type: ignore[arg-type]
+    )
+
+    first = await resolver.resolve()
+    cached = await resolver.resolve()
+    assert first.binding_sha256 == cached.binding_sha256
+
+    repo.fallback = _profile(
+        key="volcengine-backup",
+        engine=AiProviderEngine.VOLCENGINE,
+        base_url="https://ark.cn-beijing.volces.com/api/v3",
+        model="doubao-seed-1-6-vision-250815",
+        is_active=False,
+        is_fallback=True,
+        updated_at=datetime(2026, 9, 18, tzinfo=UTC),
+    )
+    second = await resolver.resolve()
+    assert second.binding_sha256 != first.binding_sha256
+    assert second.fallback_route is not None
+    assert second.fallback_route.provider == "volcengine-backup"
 
 
 def test_runtime_registry_covers_every_declared_engine() -> None:
     assert set(profile_runtime._RUNTIME_FACTORIES) == set(AiProviderEngine)
+
+
+class _StubRouteAnalyzer:
+    supports_skill_images = True
+
+    def __init__(
+        self,
+        outcomes: list[object],
+        *,
+        provider_label: str,
+    ) -> None:
+        self._outcomes = list(outcomes)
+        self._provider_label = provider_label
+        self.calls: int = 0
+
+    async def analyze(
+        self,
+        request: object,
+        *,
+        cancel_event: asyncio.Event | None = None,
+    ) -> object:
+        del request, cancel_event
+        self.calls += 1
+        outcome = self._outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    async def analyze_screenplay(
+        self,
+        request: object,
+        *,
+        cancel_event: asyncio.Event | None = None,
+    ) -> object:
+        return await self.analyze(request, cancel_event=cancel_event)
+
+    async def synthesize_screenplay_analysis(
+        self,
+        request: object,
+        *,
+        cancel_event: asyncio.Event | None = None,
+    ) -> object:
+        return await self.analyze(request, cancel_event=cancel_event)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        AnalysisCliError("analysis_provider_rate_limited", no_model_execution=True),
+        AnalysisCliError("analysis_cli_failed", no_model_execution=True),
+    ],
+)
+@pytest.mark.asyncio
+async def test_failover_switches_once_on_429_or_5xx_and_stays_latched(
+    error: AnalysisCliError,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary_profile = _profile(
+        key="openai-main",
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+    )
+    fallback_profile = _profile(
+        key="volc-backup",
+        engine=AiProviderEngine.VOLCENGINE,
+        base_url="https://ark.cn-beijing.volces.com/api/v3",
+        model="doubao-seed-1-6-vision-250815",
+        is_active=False,
+        is_fallback=True,
+    )
+    primary_stub = _StubRouteAnalyzer([error], provider_label="openai-main")
+    fallback_stub = _StubRouteAnalyzer(
+        [{"step": 1}, {"step": 2}], provider_label="volc-backup"
+    )
+
+    class Repository:
+        async def get_active_profile(self) -> AiProviderProfile:
+            return primary_profile
+
+        async def get_fallback_profile(self) -> AiProviderProfile | None:
+            return fallback_profile
+
+    monkeypatch.setattr(
+        profile_runtime,
+        "media_preflight",
+        lambda **kwargs: (Path(sys.executable), Path(sys.executable)),
+    )
+
+    resolver = ConfiguredAnalyzerResolver(
+        Settings(app_env="test", analysis_enabled=True, _env_file=None),
+        Repository(),  # type: ignore[arg-type]
+        _Cipher(),  # type: ignore[arg-type]
+    )
+
+    # Swap underlying analyzers in built runtimes cleanly via build_profile_runtime
+    def fake_build(settings, profile, cipher, *, environment):
+        del settings, cipher, environment
+        stub = primary_stub if profile.key == "openai-main" else fallback_stub
+        return profile_runtime.AnalyzerRuntime(
+            analyzer=stub,  # type: ignore[arg-type]
+            provider=profile.key,
+            model=profile.model,
+            cli_version="official-test/1.0",
+            supports_vision=True,
+        )
+
+    monkeypatch.setattr(
+        "app.workers.analysis.providers.build_profile_runtime", fake_build
+    )
+
+    selection = await resolver.resolve()
+    assert selection.executed_route().provider == "openai-main"
+
+    first_res = await selection.analyzer.analyze(object())  # type: ignore[arg-type]
+    second_res = await selection.analyzer.analyze(object())  # type: ignore[arg-type]
+
+    assert first_res == {"step": 1}
+    assert second_res == {"step": 2}
+    assert primary_stub.calls == 1
+    assert fallback_stub.calls == 2
+    assert selection.executed_route().provider == "volc-backup"
+    assert selection.executed_route().model == "doubao-seed-1-6-vision-250815"
+
+    # Next job resolution starts cleanly on primary again (never poisoned)
+    primary_stub._outcomes.append({"next": True})
+    next_job_selection = await resolver.resolve()
+    assert next_job_selection.executed_route().provider == "openai-main"
+    assert await next_job_selection.analyzer.analyze(object()) == {"next": True}  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        AnalysisCliError("analysis_cli_not_authenticated", no_model_execution=True),
+        AnalysisCliError("analysis_cli_timeout", no_model_execution=False),
+        AnalysisCliError("invalid_model_output", outcome_known=True),
+    ],
+)
+@pytest.mark.asyncio
+async def test_failover_does_not_switch_on_auth_timeout_or_invalid_output(
+    error: AnalysisCliError,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary_profile = _profile(
+        key="openai-main",
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+    )
+    fallback_profile = _profile(
+        key="volc-backup",
+        engine=AiProviderEngine.VOLCENGINE,
+        base_url="https://ark.cn-beijing.volces.com/api/v3",
+        model="doubao-seed-1-6-vision-250815",
+        is_active=False,
+        is_fallback=True,
+    )
+    primary_stub = _StubRouteAnalyzer([error], provider_label="openai-main")
+    fallback_stub = _StubRouteAnalyzer([{"never": True}], provider_label="volc-backup")
+
+    class Repository:
+        async def get_active_profile(self) -> AiProviderProfile:
+            return primary_profile
+
+        async def get_fallback_profile(self) -> AiProviderProfile | None:
+            return fallback_profile
+
+    def fake_build(settings, profile, cipher, *, environment):
+        del settings, cipher, environment
+        stub = primary_stub if profile.key == "openai-main" else fallback_stub
+        return profile_runtime.AnalyzerRuntime(
+            analyzer=stub,  # type: ignore[arg-type]
+            provider=profile.key,
+            model=profile.model,
+            cli_version="official-test/1.0",
+            supports_vision=True,
+        )
+
+    monkeypatch.setattr(
+        "app.workers.analysis.providers.build_profile_runtime", fake_build
+    )
+    resolver = ConfiguredAnalyzerResolver(
+        Settings(app_env="test", analysis_enabled=True, _env_file=None),
+        Repository(),  # type: ignore[arg-type]
+        _Cipher(),  # type: ignore[arg-type]
+    )
+    selection = await resolver.resolve()
+
+    with pytest.raises(AnalysisCliError) as raised:
+        await selection.analyzer.analyze(object())  # type: ignore[arg-type]
+    assert raised.value.code == error.code
+    assert fallback_stub.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_failover_rejects_text_only_fallback_for_video_tasks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary_profile = _profile(
+        key="openai-main",
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+    )
+    fallback_profile = _profile(
+        key="deepseek-backup",
+        engine=AiProviderEngine.DEEPSEEK,
+        base_url="https://api.deepseek.com",
+        model="deepseek-chat",
+        is_active=False,
+        is_fallback=True,
+    )
+    primary_stub = _StubRouteAnalyzer(
+        [AnalysisCliError("analysis_provider_rate_limited", no_model_execution=True)],
+        provider_label="openai-main",
+    )
+    fallback_stub = _StubRouteAnalyzer(
+        [{"never": True}], provider_label="deepseek-backup"
+    )
+
+    class Repository:
+        async def get_active_profile(self) -> AiProviderProfile:
+            return primary_profile
+
+        async def get_fallback_profile(self) -> AiProviderProfile | None:
+            return fallback_profile
+
+    def fake_build(settings, profile, cipher, *, environment):
+        del settings, cipher, environment
+        is_primary = profile.key == "openai-main"
+        return profile_runtime.AnalyzerRuntime(
+            analyzer=primary_stub if is_primary else fallback_stub,  # type: ignore[arg-type]
+            provider=profile.key,
+            model=profile.model,
+            cli_version="official-test/1.0",
+            supports_vision=is_primary,
+        )
+
+    monkeypatch.setattr(
+        "app.workers.analysis.providers.build_profile_runtime", fake_build
+    )
+    resolver = ConfiguredAnalyzerResolver(
+        Settings(app_env="test", analysis_enabled=True, _env_file=None),
+        Repository(),  # type: ignore[arg-type]
+        _Cipher(),  # type: ignore[arg-type]
+    )
+    selection = await resolver.resolve()
+
+    with pytest.raises(AnalysisCliError) as raised:
+        await selection.analyzer.analyze(object())  # type: ignore[arg-type]
+    assert raised.value.code == "analysis_provider_rate_limited"
+    assert fallback_stub.calls == 0
+
+    # Same text-only fallback IS allowed for text screenplay tasks
+    primary_stub._outcomes.append(
+        AnalysisCliError("analysis_provider_rate_limited", no_model_execution=True)
+    )
+    screenplay_selection = await resolver.resolve()
+    result = await screenplay_selection.analyzer.analyze_screenplay(object())  # type: ignore[arg-type,attr-defined]
+    assert result == {"never": True}
+    assert fallback_stub.calls == 1

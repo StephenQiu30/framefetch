@@ -5,26 +5,42 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-from app.services.ai_model_catalog import (
-    AiModel,
-    AiModelCatalog,
-    ModelCatalogUnavailable,
+from app.services.ai_provider_models import (
+    AiProviderAuthMode as AiProviderAuthMode,
 )
 from app.services.ai_provider_models import (
-    LOCAL_CODEX_PROVIDER_KEY as LOCAL_CODEX_PROVIDER_KEY,
+    AiProviderConnectionTestResult as AiProviderConnectionTestResult,
 )
-from app.services.ai_provider_models import AiProviderAuthMode as AiProviderAuthMode
-from app.services.ai_provider_models import AiProviderEngine as AiProviderEngine
-from app.services.ai_provider_models import AiProviderError as AiProviderError
-from app.services.ai_provider_models import AiProviderErrorCode as AiProviderErrorCode
-from app.services.ai_provider_models import AiProviderProfile as AiProviderProfile
-from app.services.ai_provider_models import AiProviderRepository as AiProviderRepository
+from app.services.ai_provider_models import (
+    AiProviderEngine as AiProviderEngine,
+)
+from app.services.ai_provider_models import (
+    AiProviderError as AiProviderError,
+)
+from app.services.ai_provider_models import (
+    AiProviderErrorCode as AiProviderErrorCode,
+)
+from app.services.ai_provider_models import (
+    AiProviderProbe as AiProviderProbe,
+)
+from app.services.ai_provider_models import (
+    AiProviderProfile as AiProviderProfile,
+)
+from app.services.ai_provider_models import (
+    AiProviderRepository as AiProviderRepository,
+)
 from app.services.ai_provider_models import (
     AiProviderSecretCipher as AiProviderSecretCipher,
 )
-from app.services.ai_provider_models import AnalysisAgentAvailability
+from app.services.ai_provider_models import (
+    AnalysisAgentAvailability,
+)
 from app.services.ai_provider_models import (
     DuplicateAiProviderKeyError as DuplicateAiProviderKeyError,
+)
+from app.services.ai_provider_presets import (
+    OFFICIAL_PROVIDER_PRESETS,
+    OfficialProviderPreset,
 )
 from app.services.ai_provider_validation import require_admin as _require_admin
 from app.services.ai_provider_validation import (
@@ -45,19 +61,19 @@ class AiProviderService:
         *,
         now: Callable[[], datetime],
         availability: AnalysisAgentAvailability | None = None,
-        model_catalog: AiModelCatalog | None = None,
+        probe: AiProviderProbe | None = None,
     ) -> None:
         self._repository = repository
         self._cipher = cipher
         self._now = now
         self._availability = availability
-        self._model_catalog = model_catalog
+        self._probe = probe
 
-    async def list_models(self, actor: CurrentUser) -> tuple[AiModel, ...]:
+    async def list_presets(
+        self, actor: CurrentUser
+    ) -> tuple[OfficialProviderPreset, ...]:
         _require_admin(actor)
-        if self._model_catalog is None:
-            raise ModelCatalogUnavailable()
-        return await self._model_catalog.list_models()
+        return OFFICIAL_PROVIDER_PRESETS
 
     async def list_profiles(self, actor: CurrentUser) -> tuple[AiProviderProfile, ...]:
         _require_admin(actor)
@@ -84,8 +100,6 @@ class AiProviderService:
         api_key: str | None,
     ) -> AiProviderProfile:
         _require_admin(actor)
-        if _validated_key(key) == LOCAL_CODEX_PROVIDER_KEY:
-            raise AiProviderError(AiProviderErrorCode.RESERVED_MUTATION)
         normalized = _validated_profile(
             key=key,
             display_name=display_name,
@@ -96,7 +110,7 @@ class AiProviderService:
             api_key=api_key,
             require_api_key=True,
         )
-        encrypted = self._encrypted(normalized[0], auth_mode, api_key)
+        encrypted = self._encrypted(normalized[0], api_key)
         try:
             return await self._repository.create_profile(
                 key=normalized[0],
@@ -130,31 +144,18 @@ class AiProviderService:
         current = await self._repository.get_profile(normalized_key)
         if current is None:
             raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
-        if normalized_key == LOCAL_CODEX_PROVIDER_KEY:
-            _require_local_codex_shape(
-                current,
-                engine=engine,
-                auth_mode=auth_mode,
-                base_url=base_url,
-                base_url_changed=base_url_changed,
-                api_key=api_key,
-            )
         effective_engine = engine or current.engine
         effective_auth = auth_mode or current.auth_mode
-        effective_base_url = (
-            None
-            if effective_auth is AiProviderAuthMode.HOST_LOGIN
-            else (base_url if base_url_changed else current.base_url)
+        if effective_auth is not AiProviderAuthMode.API_KEY:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+        effective_base_url = base_url if base_url_changed else current.base_url
+        normalized_base_url = _validated_base_url(
+            effective_base_url, engine=effective_engine
         )
         if (
-            effective_auth is AiProviderAuthMode.API_KEY
-            and (
-                effective_engine != current.engine
-                or _validated_base_url(effective_base_url, effective_auth)
-                != current.base_url
-            )
-            and not api_key
-        ):
+            effective_engine != current.engine
+            or normalized_base_url != current.base_url
+        ) and not (api_key and api_key.strip()):
             # Destination changes require a newly supplied credential.
             raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
         effective_name = display_name or current.display_name
@@ -164,14 +165,14 @@ class AiProviderService:
             display_name=effective_name,
             engine=effective_engine,
             auth_mode=effective_auth,
-            base_url=effective_base_url,
+            base_url=normalized_base_url,
             model=effective_model,
             api_key=api_key
             if api_key is not None
             else ("configured" if current.credential_configured else None),
             require_api_key=True,
         )
-        encrypted = self._encrypted(normalized_key, effective_auth, api_key)
+        encrypted = self._encrypted(normalized_key, api_key)
         profile = await self._repository.update_profile(
             normalized_key,
             display_name=(
@@ -179,20 +180,8 @@ class AiProviderService:
             ),
             engine=engine,
             auth_mode=auth_mode,
-            base_url=(
-                _validated_base_url(effective_base_url, effective_auth)
-                if base_url_changed
-                or (
-                    effective_auth is AiProviderAuthMode.HOST_LOGIN
-                    and current.base_url is not None
-                )
-                else None
-            ),
-            base_url_changed=base_url_changed
-            or (
-                effective_auth is AiProviderAuthMode.HOST_LOGIN
-                and current.base_url is not None
-            ),
+            base_url=normalized_base_url if base_url_changed else None,
+            base_url_changed=base_url_changed,
             model=(
                 _validated_model(model, engine=effective_engine)
                 if model is not None
@@ -200,9 +189,7 @@ class AiProviderService:
             ),
             credential_ciphertext=encrypted,
             credential_key_id=self._cipher.key_id if encrypted else None,
-            credential_changed=(
-                api_key is not None or effective_auth is AiProviderAuthMode.HOST_LOGIN
-            ),
+            credential_changed=api_key is not None,
             now=self._now(),
         )
         if profile is None:
@@ -215,10 +202,7 @@ class AiProviderService:
         current = await self._repository.get_profile(normalized_key)
         if current is None:
             raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
-        if (
-            current.auth_mode is AiProviderAuthMode.API_KEY
-            and not current.credential_configured
-        ):
+        if not current.credential_configured:
             raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
         profile = await self._repository.activate_profile(
             normalized_key, now=self._now()
@@ -227,11 +211,123 @@ class AiProviderService:
             raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
         return profile
 
+    async def set_fallback_profile(
+        self, actor: CurrentUser, key: str
+    ) -> AiProviderProfile:
+        _require_admin(actor)
+        normalized_key = _validated_key(key)
+        current = await self._repository.get_profile(normalized_key)
+        if current is None:
+            raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
+        if current.is_active:
+            raise AiProviderError(AiProviderErrorCode.CONFLICT)
+        if not current.credential_configured:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+        profile = await self._repository.set_fallback_profile(
+            normalized_key, now=self._now()
+        )
+        if profile is None:
+            raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
+        return profile
+
+    async def clear_fallback_profile(
+        self, actor: CurrentUser, key: str
+    ) -> AiProviderProfile:
+        _require_admin(actor)
+        normalized_key = _validated_key(key)
+        profile = await self._repository.clear_fallback_profile(
+            normalized_key, now=self._now()
+        )
+        if profile is None:
+            raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
+        return profile
+
+    async def test_connection(
+        self,
+        actor: CurrentUser,
+        *,
+        provider_key: str | None = None,
+        engine: AiProviderEngine | None = None,
+        auth_mode: AiProviderAuthMode | None = None,
+        base_url: str | None = None,
+        model: str | None = None,
+        api_key: str | None = None,
+    ) -> AiProviderConnectionTestResult:
+        _require_admin(actor)
+        if self._probe is None:
+            raise RuntimeError("AI provider connection probe is not configured")
+
+        secret: str
+        if provider_key is not None:
+            normalized_key = _validated_key(provider_key)
+            current = await self._repository.get_profile(normalized_key)
+            if current is None:
+                raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
+            effective_engine = engine or current.engine
+            effective_auth = auth_mode or current.auth_mode
+            if effective_auth is not AiProviderAuthMode.API_KEY:
+                raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+            effective_base_url = _validated_base_url(
+                base_url if base_url is not None else current.base_url,
+                engine=effective_engine,
+            )
+            if (
+                effective_engine != current.engine
+                or effective_base_url != current.base_url
+            ) and not (api_key and api_key.strip()):
+                raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+            effective_model = (
+                _validated_model(model, engine=effective_engine)
+                if model is not None
+                else current.model
+            )
+            if api_key is not None and api_key.strip():
+                secret = api_key.strip()
+            else:
+                if (
+                    current.credential_ciphertext is None
+                    or current.credential_key_id is None
+                ):
+                    raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+                try:
+                    secret = self._cipher.decrypt(
+                        current.key,
+                        current.credential_ciphertext,
+                        current.credential_key_id,
+                    )
+                except ValueError as exc:
+                    raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE) from exc
+        else:
+            if (
+                engine is None
+                or (
+                    auth_mode is not None
+                    and auth_mode is not AiProviderAuthMode.API_KEY
+                )
+                or base_url is None
+                or model is None
+                or api_key is None
+                or not api_key.strip()
+            ):
+                raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+            effective_engine = engine
+            effective_base_url = _validated_base_url(base_url, engine=effective_engine)
+            effective_model = _validated_model(model, engine=effective_engine)
+            secret = api_key.strip()
+
+        if len(secret) > 4096:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
+
+        return await self._probe.probe(
+            engine=effective_engine,
+            base_url=effective_base_url,
+            model=effective_model,
+            api_key=secret,
+        )
+
     async def delete_profile(self, actor: CurrentUser, key: str) -> None:
         _require_admin(actor)
         normalized_key = _validated_key(key)
-        if normalized_key == LOCAL_CODEX_PROVIDER_KEY:
-            raise AiProviderError(AiProviderErrorCode.RESERVED_MUTATION)
         current = await self._repository.get_profile(normalized_key)
         if current is None:
             raise AiProviderError(AiProviderErrorCode.NOT_FOUND)
@@ -243,32 +339,8 @@ class AiProviderService:
     def _encrypted(
         self,
         provider_key: str,
-        auth_mode: AiProviderAuthMode,
         api_key: str | None,
     ) -> bytes | None:
-        if auth_mode is AiProviderAuthMode.HOST_LOGIN or api_key is None:
+        if api_key is None:
             return None
         return self._cipher.encrypt(provider_key, api_key.strip())
-
-
-def _require_local_codex_shape(
-    current: AiProviderProfile,
-    *,
-    engine: AiProviderEngine | None,
-    auth_mode: AiProviderAuthMode | None,
-    base_url: str | None,
-    base_url_changed: bool,
-    api_key: str | None,
-) -> None:
-    effective_engine = engine or current.engine
-    effective_auth = auth_mode or current.auth_mode
-    changes_endpoint = base_url_changed and bool(base_url and base_url.strip())
-    if (
-        effective_engine is not AiProviderEngine.CODEX
-        or effective_auth is not AiProviderAuthMode.HOST_LOGIN
-        or current.base_url is not None
-        or current.credential_configured
-        or changes_endpoint
-        or api_key is not None
-    ):
-        raise AiProviderError(AiProviderErrorCode.RESERVED_MUTATION)

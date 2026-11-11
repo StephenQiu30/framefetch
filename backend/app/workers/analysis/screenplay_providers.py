@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from app.integrations.ai_cli.errors import AnalysisCliError
+from app.integrations.ai_api.errors import AnalysisCliError
 from app.services.analysis_execution.ports import (
     AnalyzerResolver,
     ScreenplayAnalyzer,
@@ -27,4 +27,9 @@ class ConfiguredScreenplayAnalyzerResolver:
             provider=selection.provider,
             model=selection.model,
             cli_version=selection.cli_version,
+            binding_sha256=selection.binding_sha256,
+            supports_vision=selection.supports_vision,
+            fallback_route=selection.fallback_route,
+            route_tracker=selection.route_tracker,
+            route_sync=selection.route_sync,
         )

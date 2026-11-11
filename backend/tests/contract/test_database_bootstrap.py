@@ -178,14 +178,19 @@ def test_current_schema_can_be_applied_repeatedly() -> None:
         in schema
     )
     assert "('hongguo_web', '红果短剧官方分享', 230, TRUE, FALSE)" in schema
-    assert "engine IN ('codex', 'claude', 'deepseek', 'openrouter', 'openai')" in schema
+    assert "engine IN ('volcengine', 'deepseek', 'openai')" in schema
+    assert "auth_mode = 'api_key'" in schema
+    assert "ck_ai_provider_official_endpoint" in schema
+    assert "ck_ai_provider_role_exclusive" in schema
+    assert "uq_ai_provider_fallback" in schema
     assert (
-        "engine NOT IN ('deepseek', 'openrouter', 'openai') OR auth_mode = 'api_key'"
-        in schema
+        "ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT FALSE" in schema
     )
-    assert "'local-codex', '本机 Codex', 'codex', 'host_login'" in schema
-    assert "ck_ai_provider_local_codex_shape" in schema
-    assert "ON CONFLICT (key) DO UPDATE SET" in schema
+    assert "'local-codex'" not in schema
+    assert "DROP CONSTRAINT IF EXISTS ck_ai_provider_local_codex_shape" in schema
+    assert "DROP CONSTRAINT IF EXISTS ck_ai_provider_openrouter_endpoint" in schema
+    assert "ADD CONSTRAINT ck_ai_provider_local_codex_shape" not in schema
+    assert "openrouter.ai" not in schema
     for table in (
         "provider_canary_results",
         "provider_route_cooldowns",
@@ -308,7 +313,7 @@ def test_database_consumers_use_the_configured_postgres_service() -> None:
         "@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/"
     )
 
-    for service in ("api", "worker"):
+    for service in ("api", "worker", "analysis-worker"):
         service_config = _service_block(compose, service)
         assert expected_endpoint in service_config
         assert "host.docker.internal:host-gateway" in service_config
@@ -383,7 +388,11 @@ def test_background_loops_share_one_private_worker_container() -> None:
 
 
 def test_compose_assigns_each_application_container_its_process_entrypoint() -> None:
-    commands = {"api": "app.main", "worker": "app.workers.main"}
+    commands = {
+        "api": "app.main",
+        "worker": "app.workers.main",
+        "analysis-worker": "app.workers.analysis.main",
+    }
 
     for service, module in commands.items():
         service_config = load_compose(COMPOSE_PATH)["services"][service]
@@ -394,7 +403,7 @@ def test_compose_isolates_media_dependencies_and_preserves_api_readiness() -> No
     compose = load_compose(COMPOSE_PATH)
     services = compose["services"]
 
-    for service in ("api", "worker"):
+    for service in ("api", "worker", "analysis-worker"):
         dependencies = services[service].get("depends_on", {})
         assert not (
             {"media-runner", "egress-proxy", *("session-runner",)} & set(dependencies)
@@ -408,8 +417,25 @@ def test_compose_isolates_media_dependencies_and_preserves_api_readiness() -> No
         services["session-runner"]["healthcheck"]["test"]
     )
 
-    for service in ("worker", "session-runner"):
+    for service in ("worker", "analysis-worker", "session-runner"):
         assert services[service]["stop_grace_period"] == "90s"
+
+    analysis_worker = services["analysis-worker"]
+    assert analysis_worker["environment"]["SERVICE_ROLE"] == "analysis-worker"
+    assert analysis_worker["networks"] == ["app_net"]
+    assert "ports" not in analysis_worker
+    for forbidden in ("RABBITMQ_URL", "RUNNER_HMAC_SECRET", "COOKIE_SOURCE_TOKEN"):
+        assert forbidden not in analysis_worker["environment"]
+    assert any(
+        entry.startswith("/tmp/framefetch-analysis:")
+        for entry in analysis_worker.get("tmpfs", [])
+    )
+    prod_analysis = _service_block(
+        (ROOT.parent / "docker-compose-prod.yml").read_text(encoding="utf-8"),
+        "analysis-worker",
+    )
+    assert "ANALYSIS_DATABASE_URL" in prod_analysis
+    assert "URL_ENCRYPTION_KEY" in prod_analysis
 
 
 def test_project_documents_container_and_complete_local_entrypoints() -> None:
@@ -432,10 +458,12 @@ def test_project_documents_container_and_complete_local_entrypoints() -> None:
     assert "run-local-backend.py" not in root_readme
     assert "run-local-backend.py" not in frontend_readme
     assert "restart-project.ps1" not in root_readme
-    for action in ("doctor", "install", "status"):
-        assert (
-            f"uv run python -m app.workers.analysis.agent_cli {action}" in root_readme
-        )
+    assert not (ROOT / "app/workers/analysis/agent_cli.py").exists()
+    assert not (ROOT / "app/workers/analysis/agent_lock.py").exists()
+    assert not (ROOT / "app/workers/analysis/agent_platforms.py").exists()
+    assert not (ROOT / "app/integrations/ai_cli").exists()
+    assert "app.workers.analysis.agent_cli" not in root_readme
+    assert "analysis-worker" in root_readme
 
 
 def test_runtime_dependency_install_is_cached_and_retried() -> None:

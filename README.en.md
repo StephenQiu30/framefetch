@@ -52,11 +52,11 @@ Organize personal video sources, study shots and scenes, read screenplay documen
 
 ### Can I use my own videos and screenplays?
 
-Yes. Import local MP4 files and DOCX, text-based PDF, TXT, Markdown or Fountain documents. Managing and reading imported sources does not invoke a model. Configure the AI Worker when you need analysis; see [First use](#first-use).
+Yes. Import local MP4 files and DOCX, text-based PDF, TXT, Markdown or Fountain documents. Managing and reading imported sources does not invoke a model. Enable official AI providers when you need analysis; see [First use](#first-use).
 
 ### Is Framefetch free and open source? Does it require a cloud service?
 
-The source code uses the [MIT License](LICENSE), allowing self-hosting, modification and redistribution. You cover your infrastructure, storage and chosen model costs; there is no official SaaS. See [AI analysis setup](#optional-ai-worker) for model and host AI Worker configuration.
+The source code uses the [MIT License](LICENSE), allowing self-hosting, modification and redistribution. You cover your infrastructure, storage and chosen model costs; there is no official SaaS. See [AI analysis setup](#optional-ai-worker) for official model and containerized `analysis-worker` configuration.
 
 ### Which video sources can I download?
 
@@ -91,7 +91,7 @@ Open the [Web workspace](http://localhost:8101), [Swagger UI](http://localhost:8
 
 All containerized background loops run in the single `worker` container. Its `RABBITMQ_WORKER_USER` / `RABBITMQ_WORKER_PASS` account needs restricted permissions for current business queues in `RABBITMQ_VHOST`; see [reliability design](docs/design/12-可靠性与运行.md).
 
-The business worker connects to the existing Temporal service through `TEMPORAL_HOST` / `TEMPORAL_PORT`, defaulting to `host.docker.internal:7233`. Host CLI and AI workers use `TEMPORAL_ADDRESS`, defaulting to `127.0.0.1:7233`. The worker initializes `TEMPORAL_NAMESPACE` (default `framefetch`) when needed; the existing service owns its storage and backups.
+The business worker and `analysis-worker` connect to the existing Temporal service through `TEMPORAL_HOST` / `TEMPORAL_PORT`, defaulting to `host.docker.internal:7233`. The worker initializes `TEMPORAL_NAMESPACE` (default `framefetch`) when needed; the existing service owns its storage and backups.
 
 For an empty user table, create the first administrator on the deployment host. The command prompts for a password, refuses to run once any user exists, and does not expose a remote bootstrap endpoint:
 
@@ -104,7 +104,7 @@ uv run --project backend python -m app.workers.bootstrap_admin \
 
 1. Sign in, choose **Screenplay** on the home page, and upload your own DOCX, PDF, TXT, Markdown or Fountain file.
 2. Check the import state in **Documents**, then open its details to read the text and scenes. Download, document and administration lists adapt to screen width; narrow screens move supporting fields into the record summary.
-3. When you need analysis, enable the host AI Worker below. Choose a Skill, output language and prompt from material details, then inspect the report evidence and export MD/DOCX.
+3. When you need analysis, keep `ANALYSIS_ENABLED=true` and configure an official provider (Volcengine Ark, DeepSeek or OpenAI) in Web **Admin -> AI Providers**. Choose a Skill, output language and prompt from material details, then inspect the report evidence and export MD/DOCX.
 
 Reading and managing imported material does not invoke a model. Identity and network requirements for platform downloads are covered under [Scope](#scope-and-deployment-requirements).
 
@@ -155,28 +155,13 @@ Set `ANALYSIS_ENABLED=false` in `.env` when you only need downloads and screenpl
 </details>
 
 <details>
-<summary>Enable the host AI worker</summary>
+<summary>Configure official AI providers</summary>
 
 ### Optional AI worker
 
-The AI worker runs on the host and is intentionally not part of the business Compose topology. The default route can reuse a signed-in Codex App Server; administrators may also configure supported model providers in the web application.
+The `analysis-worker` service runs inside Docker Compose (`SERVICE_ROLE=analysis-worker`) without host CLI binaries or mounted OAuth directories. Administrators configure and verify official API keys (Volcengine Ark, DeepSeek or OpenAI) and optional fallback routing directly in Web **Admin -> AI Providers**.
 
-```bash
-cd backend
-uv sync --frozen --dev
-uv run python -m app.workers.analysis.agent_cli doctor
-uv run python -m app.workers.analysis.agent_cli install
-uv run python -m app.workers.analysis.agent_cli status
-```
-
-When the business services use `.env.prod`, the host agent must read the same file:
-
-```bash
-uv run python -m app.workers.analysis.agent_cli doctor --env-file ../.env.prod
-uv run python -m app.workers.analysis.agent_cli install --env-file ../.env.prod
-```
-
-Do not copy or mount Codex/Claude OAuth directories into containers. Before enabling an external model, complete a real analysis acceptance with authorized material and review the provider's terms and your organization's data policy.
+Before enabling an external model, complete a real analysis acceptance with authorized material and review the provider's terms and your organization's data policy.
 
 </details>
 
@@ -251,7 +236,7 @@ This README describes the current main branch. For a fixed version, use its Rele
 
 ## Architecture
 
-Web, Electron and Flutter share one FastAPI server. Clients handle input, interaction and result presentation; the server handles identity, business state, media/document processing, storage and reports, while the host AI Worker runs model analysis.
+Web, Electron and Flutter share one FastAPI server. Clients handle input, interaction and result presentation; the server handles identity, business state, media/document processing, storage and reports, while the containerized `analysis-worker` runs official AI API skill analysis.
 
 ```mermaid
 flowchart LR
@@ -271,8 +256,8 @@ flowchart LR
   Runner --> Proxy[Controlled Egress]
   Download --> Storage[(MinIO)]
   Documents --> Storage
-  Temporal --> HostAI[Host AI Worker]
-  HostAI --> Storage
+  Temporal --> AnalysisWorker[Containerized analysis-worker]
+  AnalysisWorker --> Storage
   API -. WebSocket .-> Browser
 ```
 
@@ -284,12 +269,12 @@ flowchart LR
 | Temporal, RabbitMQ                                               | Orchestrate inspection/Skills and execute downloads, imports, report publishing and live events outside HTTP    |
 | yt-dlp, FFmpeg/ffprobe, Playwright, isolated Runner              | Adapt platform differences, observe/process media and verify complete files, separate from requests             |
 | MinIO, restricted multipart uploads, short-lived authorized URLs | Store originals, video and reports, transfer large files and authorize retrieval                                |
-| Codex App Server, Claude CLI, HTTP model adapters                | Reuse configured models or existing host login while keeping methods and output structure independent           |
+| Official APIs (Volcengine Ark, DeepSeek, OpenAI)                 | Direct containerized HTTPS inference via encrypted API keys with capability gates and single-hop fallback       |
 | Flutter, Riverpod, Dio, media_kit                                | Native mobile input, job states, playback, reports and system sharing; secure storage holds refresh credentials |
 | Electron, React, controlled native capabilities                  | Native desktop windows, controlled file operations and a shared Server connection                               |
-| Redis, Docker Compose, separate host AI Worker                   | Rate limiting, temporary runtime state, service deployment/recovery and clear media/AI responsibility           |
+| Redis, Docker Compose, isolated `analysis-worker`                | Rate limiting, temporary runtime state, service deployment/recovery and clear media/AI responsibility           |
 
-Local Compose reuses existing PostgreSQL, RabbitMQ, Redis, MinIO and Temporal services; the AI Worker runs separately on the host. See [PROJECT.md](PROJECT.md) for structure/contracts and the [documentation index](docs/design/README.md) for maintained design (Chinese).
+Local Compose reuses existing PostgreSQL, RabbitMQ, Redis, MinIO and Temporal services and runs `api`, `worker`, `analysis-worker`, `frontend` and `session-runner`. See [PROJECT.md](PROJECT.md) for structure/contracts and the [documentation index](docs/design/README.md) for maintained design (Chinese).
 
 </details>
 

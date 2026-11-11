@@ -27,7 +27,7 @@ from app.services.analysis.rules.structured_report import (
 from app.services.analysis_execution.content_models import ContentModelRequest
 from app.services.analysis_execution.models import AnalysisExecutionOutput
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
-from app.services.analysis_execution.ports import AnalyzerResolver
+from app.services.analysis_execution.ports import AnalyzerResolver, call_analyzer
 
 
 @dataclass(frozen=True)
@@ -260,6 +260,10 @@ class DocumentOrganizationExecutor:
         selection = await monitor.run(
             self.resolver.resolve, stage=AnalysisStage.PREPARING, progress=15
         )
+        monitor.bind_route(
+            tracker=getattr(selection, "route_tracker", None),
+            sync=getattr(selection, "route_sync", None),
+        )
         generator = cast(TextPlanGenerator, selection.analyzer)
         schema = json.dumps(OrganizationPlan.model_json_schema(), ensure_ascii=False)
         prompt = "\n\n".join(
@@ -304,20 +308,32 @@ class DocumentOrganizationExecutor:
             workspace, prompt, schema, selection.binding_sha256, "document-organization"
         )
         try:
+            binding: dict[str, object] = {
+                "source_sha256": source.sha256,
+                "method_sha256": job.skill_instructions_sha256,
+                "provider": selection.provider,
+                "model": selection.model,
+                "cli_version": selection.cli_version,
+                "binding_sha256": getattr(selection, "binding_sha256", ""),
+                "schema": json.loads(schema),
+                "language": job.output_language,
+                "max_model_calls": 1,
+            }
+            fallback_route = getattr(selection, "fallback_route", None)
+            if fallback_route is not None:
+                binding["fallback_route"] = fallback_route.as_dict()
             await monitor.bind_execution(
-                {
-                    "source_sha256": source.sha256,
-                    "method_sha256": job.skill_instructions_sha256,
-                    "schema": json.loads(schema),
-                    "language": job.output_language,
-                    "max_model_calls": 1,
-                },
+                binding,
                 deadline_for=timedelta(seconds=self.timeout_seconds),
             )
             result = await monitor.step(
                 "document-organization",
                 request,
-                lambda: generator.generate_content(request),
+                lambda: call_analyzer(
+                    generator.generate_content,
+                    request,
+                    cancel_event=monitor.cancel_event,
+                ),
                 lambda payload: document_from_plan(
                     payload,
                     blocks,
@@ -328,8 +344,9 @@ class DocumentOrganizationExecutor:
                 stage=AnalysisStage.ANALYZING,
                 progress=50,
             )
+            executed = monitor.executed_route(selection)
             return AnalysisExecutionOutput(
-                result, selection.provider, selection.model, selection.cli_version
+                result, executed.provider, executed.model, executed.cli_version
             )
         finally:
             await asyncio.shield(asyncio.to_thread(shutil.rmtree, workspace, True))

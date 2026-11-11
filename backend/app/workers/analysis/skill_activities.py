@@ -38,8 +38,10 @@ class ClaimedSkillExecutor(Protocol):
 
 @dataclass
 class _State:
+    cancel_event: asyncio.Event
     job: AnalysisJobSnapshot | None = None
     monitor: AnalysisLeaseMonitor | None = None
+    closing: bool = False
 
 
 class SkillActivities:
@@ -61,7 +63,8 @@ class SkillActivities:
     @activity.defn(name="run_analysis_skill")
     async def run(self, command: SkillCommand) -> str:
         identifier, run_id = UUID(command.job_id), UUID(command.run_id)
-        state = _State()
+        cancel_event = asyncio.Event()
+        state = _State(cancel_event=cancel_event)
         parent = asyncio.current_task()
         heartbeat: asyncio.Task[None] | None = None
         acquired = False
@@ -112,6 +115,7 @@ class SkillActivities:
                 lease_for=timedelta(seconds=60),
                 interval=5,
                 execution_deadline=execution_deadline,
+                cancel_event=cancel_event,
             )
             async with asyncio.timeout(
                 max(0, (execution_deadline - utc_now()).total_seconds())
@@ -150,19 +154,26 @@ class SkillActivities:
                 )
                 return saved.status
         except asyncio.CancelledError:
+            state.closing = True
+            cancel_event.set()
+            if heartbeat is not None:
+                heartbeat.cancel()
             await asyncio.shield(self._close(command, "worker_lost"))
             raise
         except ValueError:
+            state.closing = True
             return await self._close(
                 command,
                 "invalid_model_output" if state.job is not None else "worker_lost",
             )
         except Exception as error:
+            state.closing = True
             code = classify_analysis_failure(error)
             if code is not None:
                 return await self._close(command, code.value)
             raise ApplicationError("Skill infrastructure unavailable") from None
         finally:
+            cancel_event.set()
             if acquired:
                 self._model_slot.release()
             if heartbeat is not None:
@@ -193,8 +204,11 @@ class SkillActivities:
                         job is None
                         or job.run_id != UUID(command.run_id)
                         or job.status in {"cancelled", "failed", "succeeded"}
+                        or job.cancel_requested_at is not None
                     ):
-                        if parent is not None:
+                        state.cancel_event.set()
+                        await asyncio.sleep(0)
+                        if parent is not None and not state.closing:
                             parent.cancel()
                         return
                     if state.monitor is not None:
@@ -215,7 +229,9 @@ class SkillActivities:
                         sort_keys=True,
                     )
                 )
-                if parent is not None:
+                state.cancel_event.set()
+                await asyncio.sleep(0)
+                if parent is not None and not state.closing:
                     parent.cancel()
                 return
             await asyncio.sleep(_HEARTBEAT_INTERVAL_SECONDS)

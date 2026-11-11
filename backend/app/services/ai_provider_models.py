@@ -1,25 +1,31 @@
-"""Models and ports for administrator-managed AI analysis Providers."""
+"""Domain models, errors, and repository ports for AI analysis providers."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Literal, Protocol
 
-LOCAL_CODEX_PROVIDER_KEY = "local-codex"
+ProbeStatus = Literal[
+    "ok",
+    "models_unsupported_chat_ok",
+    "auth_failed",
+    "model_rejected",
+    "rate_limited",
+    "upstream_error",
+    "timeout",
+    "network_error",
+]
 
 
 class AiProviderEngine(StrEnum):
-    CODEX = "codex"
-    CLAUDE = "claude"
+    VOLCENGINE = "volcengine"
     DEEPSEEK = "deepseek"
-    OPENROUTER = "openrouter"
     OPENAI = "openai"
 
 
 class AiProviderAuthMode(StrEnum):
-    HOST_LOGIN = "host_login"
     API_KEY = "api_key"
 
 
@@ -36,10 +42,31 @@ class AiProviderProfile:
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    is_fallback: bool = False
 
     @property
     def credential_configured(self) -> bool:
-        return self.credential_ciphertext is not None
+        return (
+            self.credential_ciphertext is not None
+            and self.credential_key_id is not None
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class AiProviderConnectionTestResult:
+    ok: bool
+    status: ProbeStatus
+    http_status: int | None
+    preset_id: str | None
+    supports_vision: bool
+    structured_output_mode: Literal["json_schema", "json_object"]
+    models_endpoint_supported: bool
+    chat_endpoint_reachable: bool
+    discovered_models: tuple[str, ...]
+    latency_ms: int | None
+    vision_notice: str
+    capability_notice: str
+    message: str
 
 
 class AiProviderErrorCode(StrEnum):
@@ -48,7 +75,6 @@ class AiProviderErrorCode(StrEnum):
     CONFLICT = "ai_provider_conflict"
     NOT_FOUND = "ai_provider_not_found"
     ACTIVE_DELETE = "active_ai_provider_delete"
-    RESERVED_MUTATION = "reserved_ai_provider_mutation"
 
 
 class AiProviderError(RuntimeError):
@@ -67,9 +93,22 @@ class AiProviderSecretCipher(Protocol):
 
     def encrypt(self, provider_key: str, secret: str) -> bytes: ...
 
+    def decrypt(self, provider_key: str, ciphertext: bytes, key_id: str) -> str: ...
+
 
 class AnalysisAgentAvailability(Protocol):
     async def is_available(self, now: datetime) -> bool: ...
+
+
+class AiProviderProbe(Protocol):
+    async def probe(
+        self,
+        *,
+        engine: AiProviderEngine,
+        base_url: str,
+        model: str,
+        api_key: str,
+    ) -> AiProviderConnectionTestResult: ...
 
 
 class AiProviderRepository(Protocol):
@@ -78,6 +117,8 @@ class AiProviderRepository(Protocol):
     async def get_profile(self, key: str) -> AiProviderProfile | None: ...
 
     async def get_active_profile(self) -> AiProviderProfile | None: ...
+
+    async def get_fallback_profile(self) -> AiProviderProfile | None: ...
 
     async def create_profile(
         self,
@@ -110,6 +151,14 @@ class AiProviderRepository(Protocol):
     ) -> AiProviderProfile | None: ...
 
     async def activate_profile(
+        self, key: str, *, now: datetime
+    ) -> AiProviderProfile | None: ...
+
+    async def set_fallback_profile(
+        self, key: str, *, now: datetime
+    ) -> AiProviderProfile | None: ...
+
+    async def clear_fallback_profile(
         self, key: str, *, now: datetime
     ) -> AiProviderProfile | None: ...
 

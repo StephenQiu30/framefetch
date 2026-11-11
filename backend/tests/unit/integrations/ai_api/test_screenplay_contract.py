@@ -2,11 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
-from app.integrations.ai_cli.screenplay_prompt import screenplay_analysis_prompt
-from app.integrations.ai_cli.screenplay_schema import screenplay_analysis_output_schema
-from app.integrations.ai_cli.screenplay_workspace import prepare_screenplay_job_files
+from app.integrations.ai_api.screenplay_prompt import screenplay_analysis_prompt
+from app.integrations.ai_api.screenplay_schema import screenplay_analysis_output_schema
 from app.services.analysis_execution.models import SCREENPLAY_SINGLE_CALL_SCENE_LIMIT
-from tests.unit.integrations.ai_cli.helpers import screenplay_request
+from tests.unit.integrations.ai_api.helpers import screenplay_request
 
 
 def test_screenplay_schema_is_strict_and_whitelists_source_scenes() -> None:
@@ -75,9 +74,13 @@ def test_screenplay_prompt_treats_embedded_instructions_as_untrusted(
     assert "不要在字段值中嵌套 Markdown、HTML、代码围栏或整段原文" in prompt
 
 
-def test_screenplay_workspace_denies_file_network_and_agent_tools(
+def test_screenplay_workspace_prepares_policy_and_work_directories(
     tmp_path: Path,
 ) -> None:
+    from app.integrations.ai_api.screenplay_workspace import (
+        prepare_screenplay_job_files,
+    )
+
     request = screenplay_request(tmp_path)
     schema = screenplay_analysis_output_schema(
         request.output_language, request.source_scene_ids
@@ -86,15 +89,7 @@ def test_screenplay_workspace_denies_file_network_and_agent_tools(
         request, schema, screenplay_analysis_prompt(request)
     )
 
-    settings = files.claude_settings.read_text(encoding="utf-8")
-    assert '"allowedDomains":[]' in settings
-    for tool in (
-        "Bash",
-        "Read",
-        "Write",
-        "Edit",
-        "WebFetch",
-        "WebSearch",
-        "Agent",
-    ):
-        assert tool in settings
+    assert files.schema.is_file()
+    assert (files.root / "policy" / "prompt.txt").is_file()
+    assert not (files.root / "policy" / "claude-settings.json").exists()
+    assert (files.root / "work" / "chunks").is_dir()

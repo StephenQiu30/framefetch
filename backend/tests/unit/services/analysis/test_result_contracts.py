@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from app.integrations.ai_cli import prompt
+from app.integrations.ai_api import prompt
 from app.repositories.analysis import repository_serialization
 from app.services.analysis import report
 from app.services.analysis.rules import model_schema as schema

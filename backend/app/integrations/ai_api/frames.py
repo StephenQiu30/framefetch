@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.integrations.ai_api.config import ApiAdapterConfig
-from app.integrations.ai_cli.errors import AnalysisCliError
+from app.integrations.ai_api.errors import AnalysisCliError
 from app.workers.runner.process import ProcessSupervisor, ProcessTimeoutError
 
 _FRAME_LIMIT = 64

@@ -1,4 +1,4 @@
-"""Bounded JSON transport shared by public discovery and paid completions."""
+"""Bounded JSON transport shared by official AI API integrations."""
 
 from __future__ import annotations
 
@@ -8,7 +8,36 @@ from typing import Any
 
 import httpx
 
-from app.integrations.ai_cli.errors import AnalysisCliError
+from app.integrations.ai_api.errors import AnalysisCliError
+
+
+async def _await_with_cancel(coro: Any, cancel_event: asyncio.Event | None) -> Any:
+    if cancel_event is None:
+        return await coro
+    if cancel_event.is_set():
+        raise asyncio.CancelledError
+    task = asyncio.create_task(coro)
+    cancel_task = asyncio.create_task(cancel_event.wait())
+    try:
+        done, _ = await asyncio.wait(
+            {task, cancel_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if cancel_task in done and cancel_event.is_set():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            raise asyncio.CancelledError
+        return await task
+    finally:
+        if not cancel_task.done():
+            cancel_task.cancel()
+            try:
+                await cancel_task
+            except asyncio.CancelledError:
+                pass
 
 
 async def request_json(
@@ -20,8 +49,12 @@ async def request_json(
     headers: dict[str, str] | None = None,
     body: dict[str, Any] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    cancel_event: asyncio.Event | None = None,
 ) -> dict[str, Any]:
-    try:
+    if cancel_event is not None and cancel_event.is_set():
+        raise asyncio.CancelledError
+
+    async def _send() -> dict[str, Any]:
         async with asyncio.timeout(timeout_seconds):
             async with httpx.AsyncClient(
                 timeout=timeout_seconds,
@@ -35,37 +68,56 @@ async def request_json(
                         raise status_error(response.status_code)
                     raw = bytearray()
                     async for chunk in response.aiter_bytes():
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise asyncio.CancelledError
                         raw.extend(chunk)
                         if len(raw) > maximum_bytes:
-                            raise AnalysisCliError("analysis_resource_limit")
+                            raise AnalysisCliError(
+                                "analysis_resource_limit", outcome_known=True
+                            )
         value = json.loads(raw)
+        if not isinstance(value, dict):
+            raise AnalysisCliError("invalid_model_output", outcome_known=True)
+        error = value.get("error")
+        if isinstance(error, dict):
+            code = error.get("code")
+            raise status_error(code if isinstance(code, int) else 500)
+        return value
+
+    try:
+        result: dict[str, Any] = await _await_with_cancel(_send(), cancel_event)
+        return result
+    except asyncio.CancelledError:
+        raise
+    except AnalysisCliError:
+        raise
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        raise AnalysisCliError("analysis_cli_failed", no_model_execution=True) from None
     except (httpx.TimeoutException, TimeoutError):
-        raise AnalysisCliError("analysis_cli_timeout") from None
+        raise AnalysisCliError(
+            "analysis_cli_timeout", no_model_execution=False
+        ) from None
     except httpx.HTTPError:
-        raise AnalysisCliError("analysis_cli_failed") from None
+        raise AnalysisCliError("analysis_cli_failed", no_model_execution=True) from None
     except (ValueError, UnicodeError):
         raise AnalysisCliError("invalid_model_output", outcome_known=True) from None
-    if not isinstance(value, dict):
-        raise AnalysisCliError("invalid_model_output", outcome_known=True)
-    error = value.get("error")
-    if isinstance(error, dict):
-        code = error.get("code")
-        raise status_error(code if isinstance(code, int) else 500)
-    return value
 
 
 def status_error(status: int) -> AnalysisCliError:
-    code = {
-        401: "analysis_cli_not_authenticated",
-        403: "analysis_cli_not_authenticated",
-        402: "analysis_provider_usage_limited",
-        429: "analysis_provider_rate_limited",
-        400: "analysis_cli_unsupported",
-        404: "analysis_cli_unsupported",
-        422: "analysis_cli_unsupported",
-    }.get(status, "analysis_cli_failed")
-    # Only an explicit client-side rejection proves that this HTTP request did
-    # not produce a completion. A 5xx or lost connection can follow execution.
-    return AnalysisCliError(
-        code, no_model_execution=status in {400, 401, 402, 403, 404, 422, 429}
-    )
+    if status in {401, 403}:
+        return AnalysisCliError(
+            "analysis_cli_not_authenticated", no_model_execution=True
+        )
+    if status == 402:
+        return AnalysisCliError(
+            "analysis_provider_usage_limited", no_model_execution=True
+        )
+    if status == 429:
+        return AnalysisCliError(
+            "analysis_provider_rate_limited", no_model_execution=True
+        )
+    if status in {400, 404, 422}:
+        return AnalysisCliError("analysis_cli_unsupported", no_model_execution=True)
+    if 500 <= status <= 599:
+        return AnalysisCliError("analysis_cli_failed", no_model_execution=True)
+    return AnalysisCliError("analysis_cli_failed", no_model_execution=False)

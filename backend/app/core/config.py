@@ -329,8 +329,6 @@ class Settings(BaseSettings):
     analysis_workspace_root: Path = Field(
         default_factory=_default_analysis_workspace_root
     )
-    analysis_codex_binary: Path = Path("codex")
-    analysis_claude_binary: Path = Path("claude")
     analysis_ffmpeg_binary: Path = Path("ffmpeg")
     analysis_ffprobe_binary: Path = Path("ffprobe")
     analysis_timeout_seconds: float = Field(default=900, ge=1, le=3600)
@@ -348,7 +346,6 @@ class Settings(BaseSettings):
     analysis_max_image_bytes: int = Field(default=20 * 1024**2, ge=1024)
     analysis_workspace_poll_seconds: float = Field(default=0.25, ge=0.05, le=5)
     analysis_terminate_grace_seconds: float = Field(default=2, ge=0.1, le=30)
-    analysis_claude_max_turns: int = Field(default=40, ge=1, le=100)
     analysis_database_url: str = "postgresql+asyncpg://video:video@localhost:5432/video"
     analysis_minio_endpoint: str = "localhost:19190"
 

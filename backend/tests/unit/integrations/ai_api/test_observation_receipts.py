@@ -9,8 +9,8 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-from app.integrations.ai_cli.media_mcp import VideoObserver
-from app.integrations.ai_cli.observation_receipts import record_observation
+from app.integrations.ai_api.media_observer import VideoObserver
+from app.integrations.ai_api.observation_receipts import record_observation
 from app.services.analysis_execution.video_observations import (
     configure_video_observation_logging,
     log_video_observations,

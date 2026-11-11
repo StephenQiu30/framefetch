@@ -23,6 +23,8 @@ from app.services.analysis_execution.ports import (
     AnalysisExecutionRepository,
     AsyncOperation,
     Clock,
+    ExecutionRouteInfo,
+    accepts_kwarg,
 )
 
 
@@ -39,6 +41,7 @@ class AnalysisLeaseMonitor:
         lease_for: timedelta,
         interval: float,
         execution_deadline: datetime | None = None,
+        cancel_event: asyncio.Event | None = None,
     ) -> None:
         self._repository = repository
         self._job_id = job_id
@@ -49,9 +52,39 @@ class AnalysisLeaseMonitor:
         self._lease_for = lease_for
         self._interval = interval
         self._execution_deadline = execution_deadline
+        self._cancel_event = cancel_event
         self._lock = asyncio.Lock()
         self._stage = AnalysisStage.PREPARING
         self._progress = 0
+        self._route_tracker: Callable[[], ExecutionRouteInfo] | None = None
+        self._route_sync: Callable[[dict[str, object]], None] | None = None
+        self._replayed_route: ExecutionRouteInfo | None = None
+
+    @property
+    def cancel_event(self) -> asyncio.Event | None:
+        return self._cancel_event
+
+    def bind_route(
+        self,
+        *,
+        tracker: Callable[[], ExecutionRouteInfo] | None,
+        sync: Callable[[dict[str, object]], None] | None = None,
+    ) -> None:
+        self._route_tracker = tracker
+        self._route_sync = sync
+
+    def executed_route(self, selection: object) -> ExecutionRouteInfo:
+        if self._replayed_route is not None:
+            return self._replayed_route
+        if self._route_tracker is not None:
+            return self._route_tracker()
+        return ExecutionRouteInfo(
+            provider=str(getattr(selection, "provider", "")),
+            model=str(getattr(selection, "model", "")),
+            cli_version=str(getattr(selection, "cli_version", "")),
+            binding_sha256=str(getattr(selection, "binding_sha256", "")),
+            supports_vision=bool(getattr(selection, "supports_vision", True)),
+        )
 
     async def run[ResultT](
         self,
@@ -69,6 +102,8 @@ class AnalysisLeaseMonitor:
                     return await task
                 await self.advance(stage, progress)
         except BaseException:
+            if self._cancel_event is not None:
+                self._cancel_event.set()
             if not task.done():
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -103,6 +138,17 @@ class AnalysisLeaseMonitor:
         if begun.status is AnalysisStepStatus.FAILED:
             raise AnalysisExecutionError(str(begun.payload))
         if begun.status is AnalysisStepStatus.REPLAY:
+            execution = getattr(begun, "execution", None)
+            if isinstance(execution, dict):
+                self._replayed_route = ExecutionRouteInfo(
+                    provider=str(execution.get("provider", "")),
+                    model=str(execution.get("model", "")),
+                    cli_version=str(execution.get("cli_version", "")),
+                    binding_sha256=str(execution.get("binding_sha256", "")),
+                    supports_vision=bool(execution.get("supports_vision", True)),
+                )
+                if self._route_sync is not None:
+                    self._route_sync(execution)
             await self.advance(stage, progress)
             return parse(begun.payload)
 
@@ -138,14 +184,32 @@ class AnalysisLeaseMonitor:
                 )
                 raise
             raise AnalysisOutcomeUnknown from error
-        await self._repository.complete_step(
-            self._run_id,
-            key,
-            payload,
-            now=self._clock(),
-            owner=self._owner,
-            attempt=self._attempt,
-        )
+        execution_meta: dict[str, object] | None = None
+        if self._route_tracker is not None:
+            route = self._route_tracker()
+            self._replayed_route = route
+            execution_meta = route.as_dict()
+        if execution_meta is not None and accepts_kwarg(
+            self._repository.complete_step, "execution"
+        ):
+            await self._repository.complete_step(
+                self._run_id,
+                key,
+                payload,
+                now=self._clock(),
+                owner=self._owner,
+                attempt=self._attempt,
+                execution=execution_meta,
+            )
+        else:
+            await self._repository.complete_step(
+                self._run_id,
+                key,
+                payload,
+                now=self._clock(),
+                owner=self._owner,
+                attempt=self._attempt,
+            )
         return parse(payload)
 
     def bounded_timeout(self, seconds: float) -> float:

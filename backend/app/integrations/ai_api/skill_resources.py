@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.integrations.ai_cli.errors import AnalysisCliError
 from app.services.analysis.skills.upstream_catalog import (
     MAX_RESOURCE_BYTES,
     RESOURCE_POLICY,
@@ -34,6 +33,8 @@ TOOL = {
 
 
 class SkillResources:
+    """Read-only accessor for frozen upstream Skill Markdown resources."""
+
     def __init__(
         self, workspace: Path, *, catalog: UpstreamCatalog | None = None
     ) -> None:
@@ -87,8 +88,3 @@ class SkillResources:
             return {"content": [{"type": "text", "text": text}]}
         except (OSError, ValueError) as exc:
             return {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
-
-
-def reject_unsupported_resources(instructions: str) -> None:
-    if frozen_packages(instructions):
-        raise AnalysisCliError("analysis_cli_unsupported", no_model_execution=True)

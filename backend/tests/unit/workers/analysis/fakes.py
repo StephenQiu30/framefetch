@@ -194,7 +194,13 @@ class FakeRepository:
         if current[0] == "failed":
             return AnalysisStepBegin(AnalysisStepStatus.FAILED, current[2])
         if current[0] == "succeeded":
-            return AnalysisStepBegin(AnalysisStepStatus.REPLAY, current[2])
+            payload_value = current[2]
+            execution = current[3] if len(current) > 3 else None
+            return AnalysisStepBegin(
+                AnalysisStepStatus.REPLAY,
+                payload_value,
+                execution=execution if isinstance(execution, dict) else None,
+            )
         return AnalysisStepBegin(AnalysisStepStatus.UNKNOWN)
 
     async def complete_step(
@@ -206,10 +212,11 @@ class FakeRepository:
         now: datetime,
         owner: str | None = None,
         attempt: int | None = None,
+        execution: dict[str, object] | None = None,
     ) -> None:
-        status, digest, _ = self.steps[step_key]
+        status, digest = self.steps[step_key][0], self.steps[step_key][1]
         assert status == "started"
-        self.steps[step_key] = ("succeeded", digest, payload)
+        self.steps[step_key] = ("succeeded", digest, payload, execution)
 
     async def abandon_step(self, run_id: UUID, step_key: str, **kwargs: object) -> None:
         if self.steps.get(step_key, ("",))[0] == "started":

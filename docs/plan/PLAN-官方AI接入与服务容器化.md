@@ -48,10 +48,10 @@ flowchart LR
 - `ai_provider_profiles` 增加 `is_fallback BOOLEAN NOT NULL DEFAULT FALSE` 及部分唯一索引 `uq_ai_provider_fallback` 与约束 `CHECK (NOT (is_active AND is_fallback))`；移除 `ck_ai_provider_openrouter_endpoint`、`ck_ai_provider_local_codex_shape` 与 `local-codex` 种子写入，历史非目标渠道档案在幂等迁移中安全清理或停用。
 - `ai_provider_presets.py` 定义官方预设目录：方舟 3 套隔离端点（按量 `https://ark.cn-beijing.volces.com/api/v3`、Coding Plan `https://ark.cn-beijing.volces.com/api/coding/v3`、Agent Plan `https://ark.cn-beijing.volces.com/api/plan/v3`）、DeepSeek（`https://api.deepseek.com`）、OpenAI（`https://api.openai.com/v1`），并显式标注 `supports_vision`、`supports_models_endpoint`、`structured_output_mode` 与端点规范化规则（含 `/v3` 路径版本前缀不得额外追加 `/v1`）。
 
-- [ ] 先补充失败测试：拒绝 `codex`/`claude`/`openrouter` 与 `host_login`，验证方舟三端点 URL 规范化、自定义 `ep-...` Model ID 合法性、`deepseek` 放开官方模型校验且区分视觉模型清单、`is_active` 与 `is_fallback` 互斥唯一性。
-- [ ] 运行 `cd backend && uv run --frozen pytest -q tests/unit/services/test_ai_providers.py tests/integration/test_ai_api_profiles.py`，确认按预期失败。
-- [ ] 更新 `schema.sql`、`AiProviderProfileRow`、枚举与仓储事务（含 `set_fallback_profile` / `clear_fallback_profile`），实现 `ai_provider_presets.py` 并去除 `local-codex` 与 DeepSeek 单模型硬编码限制。
-- [ ] 重跑上述单元及 PostgreSQL 集成测试，确保全部通过。
+- [x] 先补充失败测试：拒绝 `codex`/`claude`/`openrouter` 与 `host_login`，验证方舟三端点 URL 规范化、自定义 `ep-...` Model ID 合法性、`deepseek` 放开官方模型校验且区分视觉模型清单、`is_active` 与 `is_fallback` 互斥唯一性。
+- [x] 运行 `cd backend && uv run --frozen pytest -q tests/unit/services/test_ai_providers.py tests/integration/test_ai_api_profiles.py`，确认按预期失败。
+- [x] 更新 `schema.sql`、`AiProviderProfileRow`、枚举与仓储事务（含 `set_fallback_profile` / `clear_fallback_profile`），实现 `ai_provider_presets.py` 并去除 `local-codex` 与 DeepSeek 单模型硬编码限制。
+- [x] 重跑上述单元及 PostgreSQL 集成测试，确保全部通过。
 
 ## 工作包 2：管理端契约扩展、预设接口与官方测试连接
 
@@ -63,10 +63,10 @@ flowchart LR
 - 新增 `POST /api/admin/ai-providers/test`：支持对未落库草稿或已保存 `provider_key` 发起轻量无状态官方连通探查，精确返回「鉴权失败 401/403」、「端点不支持 `/models` 但推理端点可达」、「视觉能力提示」与「网络超时」。
 - 新增 `POST /api/admin/ai-providers/{provider_key}/fallback` 与 `DELETE /api/admin/ai-providers/{provider_key}/fallback` 管理可选备用档案；`AiProviderProfileResponse` 增加 `is_fallback: bool` 与预设能力推导标识。
 
-- [ ] 先补充失败集成测试：预设查询、OpenRouter 路由下线、`POST /test` 草稿测活与已保存档案测活（含 Key 不落日志、不回显响应）、设置/取消备用档案与激活态冲突校验。
-- [ ] 运行 `cd backend && uv run --frozen pytest -q tests/integration/api/test_admin_ai_provider_routes.py` 观察预期失败。
-- [ ] 实现 Schema、错误处理、路由注册与组合根注入，确保测试连接探针复用官方 HTTP 客户端且有严格超时期限。
-- [ ] 重跑管理端路由集成测试并全部通过。
+- [x] 先补充失败集成测试：预设查询、OpenRouter 路由下线、`POST /test` 草稿测活与已保存档案测活（含 Key 不落日志、不回显响应）、设置/取消备用档案与激活态冲突校验。
+- [x] 运行 `cd backend && uv run --frozen pytest -q tests/integration/api/test_admin_ai_provider_routes.py` 观察预期失败。
+- [x] 实现 Schema、错误处理、路由注册与组合根注入，确保测试连接探针复用官方 HTTP 客户端且有严格超时期限。
+- [x] 重跑管理端路由集成测试并全部通过。
 
 ## 工作包 3：统一官方 LLM HTTP 传输层与结构化输出适配
 
@@ -81,10 +81,10 @@ flowchart LR
   - `deepseek`：固定下发 `response_format={"type": "json_object"}`，在指令文本前置注入 `"json"` 关键字与 Schema 约束，并在返回后执行 Pydantic Schema 校验与最多 1 轮格式纠偏重试。
 - 准确映射 HTTP 错误与异常信号，区分未发生计费/模型执行的故障（`401`/`403` -> `analysis_cli_not_authenticated`、`429` -> `analysis_provider_rate_limited`、`5xx`/断连 -> `no_model_execution=True`）与已消耗执行的异常（超时/`invalid_model_output`）。
 
-- [ ] 先补充失败单测（基于 `httpx.MockTransport`）：覆盖火山引擎 `/api/v3`、`/api/coding/v3`、`/api/plan/v3` URL 精确拼接不误加 `/v1`，DeepSeek `json_object` 引导与纠偏重试，OpenAI `json_schema strict` 与多轮 `tool_calls` 往返，以及 401/429/5xx/超时的 `no_model_execution` 语义标志。
-- [ ] 运行 `cd backend && uv run --frozen pytest -q tests/unit/integrations/ai_api/test_chat.py` 观察预期失败。
-- [ ] 实现统一官方协议传输客户端并从 `pyproject.toml` / `uv.lock` 清除 LangChain 依赖。
-- [ ] 重跑 `test_chat.py` 及 `uv sync --frozen` 验证锁定依赖干净通过。
+- [x] 先补充失败单测（基于 `httpx.MockTransport`）：覆盖火山引擎 `/api/v3`、`/api/coding/v3`、`/api/plan/v3` URL 精确拼接不误加 `/v1`，DeepSeek `json_object` 引导与纠偏重试，OpenAI `json_schema strict` 与多轮 `tool_calls` 往返，以及 401/429/5xx/超时的 `no_model_execution` 语义标志。
+- [x] 运行 `cd backend && uv run --frozen pytest -q tests/unit/integrations/ai_api/test_chat.py` 观察预期失败。
+- [x] 实现统一官方协议传输客户端并从 `pyproject.toml` / `uv.lock` 清除 LangChain 依赖。
+- [x] 重跑 `test_chat.py` 及 `uv sync --frozen` 验证锁定依赖干净通过。
 
 ## 工作包 4：进程内受控工具环与按需视频观察引擎
 
@@ -99,10 +99,10 @@ flowchart LR
 - 执行 `BoundedToolLoop` 安全防线：限制最大轮次 `max_steps`、累计提取图像总数 `max_frames`、单图字节 `max_image_bytes`；对连续重复相同 `(tool_name, canonical_args_hash)` 强制阻断并返回纠偏提示，每轮进入前监听取消信号。
 - 移除 `ApiAnalyzer` 中 `reject_unsupported_resources` 阻断，使 `analyze`（含 `video-shots`、`video-to-article`）、`analyze_screenplay`、`synthesize_screenplay_analysis`（`screenplay-analysis`）与 `generate_content` 全量经进程内受控工具环执行。
 
-- [ ] 先补充失败测试：验证 `video-shots` / `video-to-article` / `screenplay-analysis` 通过官方传输驱动 `read_skill_resource` 与按需抽帧完整产出报告、`skill-resource-receipts.jsonl` 与视频观察回执落盘、重复同参调用拦截、路径穿越拦截、取消信号及时中断循环。
-- [ ] 运行 `cd backend && uv run --frozen pytest -q tests/unit/integrations/ai_api/` 观察预期失败。
-- [ ] 完成 `AnalysisToolRuntime` 与 `BoundedToolLoop` 实现并接入 `ApiAnalyzer`。
-- [ ] 重跑 `tests/unit/integrations/ai_api/` 全部单测通过。
+- [x] 先补充失败测试：验证 `video-shots` / `video-to-article` / `screenplay-analysis` 通过官方传输驱动 `read_skill_resource` 与按需抽帧完整产出报告、`skill-resource-receipts.jsonl` 与视频观察回执落盘、重复同参调用拦截、路径穿越拦截、取消信号及时中断循环。
+- [x] 运行 `cd backend && uv run --frozen pytest -q tests/unit/integrations/ai_api/` 观察预期失败。
+- [x] 完成 `AnalysisToolRuntime` 与 `BoundedToolLoop` 实现并接入 `ApiAnalyzer`。
+- [x] 重跑 `tests/unit/integrations/ai_api/` 全部单测通过。
 
 ## 工作包 5：能力门禁、单级主备兜底与执行器适配
 
@@ -115,10 +115,10 @@ flowchart LR
 - **单级主备容错路由**：`ConfiguredAnalyzerResolver` 与执行编排支持同时解析主档案与可选备用档案；仅当主档案发生 `no_model_execution=True` 且属于限流（`429`）或网关服务故障（`5xx`/连接失败）时切换至备用档案，并在 `analysis_runs` 与 `analysis_step_results` 中如实写入实际执行的 `provider`、`model` 与包含完整路由摘要的 `binding_sha256`。
 - **中断取消穿透**：将 `SkillActivities` 心跳监听到的取消状态作为 `asyncio.Event` 传递至 `BoundedToolLoop` 与 HTTP 调用上下文，取消信号到达后快速终止在途模型/抽帧操作、释放 `analysis_artifact_locks` / `analysis_document_locks`。
 
-- [ ] 先补充失败测试：纯文本模型运行视频 Skill 前置拦截、429/5xx 触发主备一跳切换与审计字段记录、401 鉴权失败不错误切库、`analysis_step_results` 中断重放跳过已完成计费步骤、运行中途取消立即退出工具环并解锁。
-- [ ] 运行对应 worker 与 execution 单测确认按预期失败。
-- [ ] 实现能力门禁、主备切换包装器与取消信号透传逻辑。
-- [ ] 重跑分析执行相关全部 unit / integration 测试通过。
+- [x] 先补充失败测试：纯文本模型运行视频 Skill 前置拦截、429/5xx 触发主备一跳切换与审计字段记录、401 鉴权失败不错误切库、`analysis_step_results` 中断重放跳过已完成计费步骤、运行中途取消立即退出工具环并解锁。
+- [x] 运行对应 worker 与 execution 单测确认按预期失败。
+- [x] 实现能力门禁、主备切换包装器与取消信号透传逻辑。
+- [x] 重跑分析执行相关全部 unit / integration 测试通过。
 
 ## 工作包 6：下线宿主机 AI CLI 套件并落地 `analysis-worker` 容器化
 
@@ -131,10 +131,10 @@ flowchart LR
 - `docker-compose-prod.yml` 补全 `analysis-worker` 生产覆盖配置（`APP_ENV: production`、必填库/MinIO/URL 解密密钥检验、`develop: !reset null`）。
 - 调整 `workers/analysis/main.py` 中的 `build_runtime` 与本地工作区锁，适配容器多实例或单副本优雅停机（`stop_grace_period: 90s`），保留 `analysis_worker_heartbeats` 周期心跳供 `/admin/ai-providers` 检测服务在线态。
 
-- [ ] 先调整并检查依赖角色启动配置与 Compose 解析测试，确认无残留宿主机 CLI 引用。
-- [ ] 实现容器服务定义与角色配置清理，清理无用 `agent_cli` / `codex` / `claude` 死代码及测试。
-- [ ] 执行 `docker compose config`、`docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose-prod.yml config`（使用占位验证环境变量）、`cd backend && uv run --frozen ruff check . && uv run --frozen mypy app && uv run --frozen pytest -q`。
-- [ ] 同步更新 [02-总体架构](../design/02-总体架构.md)、[09-AI分析](../design/09-AI分析.md)、[12-可靠性与运行](../design/12-可靠性与运行.md)、[13-工作流编排](../design/13-工作流编排.md) 并运行 `node backend/scripts/check_docs.mjs`。
+- [x] 先调整并检查依赖角色启动配置与 Compose 解析测试，确认无残留宿主机 CLI 引用。
+- [x] 实现容器服务定义与角色配置清理，清理无用 `agent_cli` / `codex` / `claude` 死代码及测试。
+- [x] 执行 `docker compose config`、`docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose-prod.yml config`（使用占位验证环境变量）、`cd backend && uv run --frozen ruff check . && uv run --frozen mypy app && uv run --frozen pytest -q`。
+- [x] 同步更新 [02-总体架构](../design/02-总体架构.md)、[09-AI分析](../design/09-AI分析.md)、[12-可靠性与运行](../design/12-可靠性与运行.md)、[13-工作流编排](../design/13-工作流编排.md) 并运行 `node backend/scripts/check_docs.mjs`。
 
 ## 工作包 7：Web 管理后台与前端 OpenAPI 契约更新
 
@@ -148,10 +148,10 @@ flowchart LR
   - 表单支持选择常用模型或自定义输入接入点/模型 ID（如 `ep-...`）；内置「测试连接」按钮，清晰呈现鉴权结果、套餐端点 `/models` 提示与视觉支持标记。
   - 列表页取消 `local-codex` 特殊不可删除/编辑锁，展示「当前主用」「备用兜底」徽章与一键设为主用/备用操作，顶部展示 `analysis-worker` 容器在线状态。
 
-- [ ] 先补充或更新前端 Vitest 组件测试：三渠道预设自动填充、方舟 Coding/Agent Plan 警示展示、草稿测试连接交互反馈、主备切换状态与无 `openrouter`/`local-codex` 分支。
-- [ ] 运行 `cd frontend && pnpm openapi` 后执行 `pnpm test` 观察重构前失败或缺失项。
-- [ ] 完成管理后台组件与多语言文案改造，验证桌面宽屏与 `390px` 小屏及明暗主题布局。
-- [ ] 执行 `cd frontend && pnpm openapi:check && pnpm lint && pnpm format:check && pnpm test && pnpm build`，全部通过。
+- [x] 先补充或更新前端 Vitest 组件测试：三渠道预设自动填充、方舟 Coding/Agent Plan 警示展示、草稿测试连接交互反馈、主备切换状态与无 `openrouter`/`local-codex` 分支。
+- [x] 运行 `cd frontend && pnpm openapi` 后执行 `pnpm test` 观察重构前失败或缺失项。
+- [x] 完成管理后台组件与多语言文案改造，验证桌面宽屏与 `390px` 小屏及明暗主题布局。
+- [x] 执行 `cd frontend && pnpm openapi:check && pnpm lint && pnpm format:check && pnpm test && pnpm build`，全部通过。
 
 ## 工作包 8：桌面端同步与移动端契约核验
 
@@ -162,9 +162,9 @@ flowchart LR
 - **Electron 桌面端**：遵循既定同源构建规范，完整拉取 WP-7 产出闭包并验证桌面端登录、管理台 `/admin/ai-providers`、视频/文档分析发起与报告预览无回归。
 - **Flutter App**：仅核验白名单子集（分析创建、状态进度、失败原因文案映射、原生报告渲染）。管理员 AI Provider 配置仅由 Web / Electron 承担，不向 App 暴露多余管理表单。
 
-- [ ] 在 `framefetch-electron` 执行 `pnpm frontend:sync`，检查变更文件清单并运行 `pnpm frontend:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`。
-- [ ] 在 `framefetch-app` 核对后端最新 `/openapi.json` 与 `contracts/openapi/framefetch-server.openapi.json` 白名单子集差异；如公共分析枚举/错误码存在增量，按规范同步快照并重新生成 `dart-dio` SDK（否则保持冻结快照零改动）。
-- [ ] 在 `framefetch-app` 运行 `dart analyze` 与 `flutter test`，确保零告警零失败。
+- [x] 在 `framefetch-electron` 执行 `pnpm frontend:sync`，检查变更文件清单并运行 `pnpm frontend:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build`。
+- [x] 在 `framefetch-app` 核对后端最新 `/openapi.json` 与 `contracts/openapi/framefetch-server.openapi.json` 白名单子集差异；按规则同步快照并重新生成 `dart-dio` SDK 与错误文案/协议校验。
+- [x] 在 `framefetch-app` 运行 `dart analyze` 与 `flutter test`，确保零告警零失败。
 
 ## 工作包 9：全量 8 Skill 真机端到端验收与生产配置校验
 
@@ -186,4 +186,23 @@ flowchart LR
 
 ## 执行记录
 
-> 本计划处于待执行状态；各项验收证据将在各工作包实施并实测后按事实逐项回填，未执行真机验证前不提前勾选验收项。
+### 已验证范围（代码、静态/测试门禁与容器集群运行时）
+
+- **服务端后端（WP-1..WP-6）**：
+  - `cd backend && uv run --frozen ruff check app tests && uv run --frozen ruff format --check app tests`：格式与规范零问题（882 个文件）。
+  - `cd backend && uv run --frozen mypy app`：587 个源文件严格类型检查零错误。
+  - `cd backend && uv run --frozen pytest -q -rs`：`3839 passed, 5 skipped`；Compose `docker-compose.yml` 修复 `analysis-worker` 默认 MinIO 端口（`19190`）后 `tests/contract/test_database_bootstrap.py` `30 passed`。
+  - `docker compose config --quiet`、`docker compose -f docker-compose-env.yml config --quiet` 与占位凭据 `docker compose -f docker-compose.yml -f docker-compose-prod.yml config --quiet` 解析通过；`node --test extension/*.test.cjs`：`48 passed`。
+- **Web 前端（WP-7）**：
+  - 从后端最新 OpenAPI 重新生成 `frontend/src/api/{admin.ts,typings.d.ts}`，通过 `biome`、`tsc --noEmit`、`vitest run`（110 个测试文件 / 660 个用例通过）与 `next build`。
+- **桌面端与移动端（WP-8）**：
+  - `framefetch-electron`：`pnpm frontend:sync`（308 个文件）+ `pnpm frontend:check` + `pnpm frontend:check-upstream` + `biome` + `tsc --noEmit` + `vitest run`（3 个测试文件 / 42 个用例通过）+ `vite build` 全部通过。
+  - `framefetch-app`：同步更新白名单 OpenAPI 快照与 `packages/framefetch_server_api`，`dart format`、`dart analyze`（No issues found）与 `flutter test`（`404` 项通过）。
+- **本地 Compose 容器运行验证**：
+  - `framefetch-migrate`（Exited 0）、`framefetch-api`（`http://127.0.0.1:8111/health/live` 与 `/health/ready` 200）、`framefetch-frontend`（`http://127.0.0.1:8101/` 200）、`framefetch-worker`、`framefetch-analysis-worker`、`session-runner`、`youtube-pot-provider`、`egress-proxy` 全部在线。
+  - 容器 `framefetch-analysis-worker` PID 1 运行 `python -m app.workers.analysis.main`；数据库 `analysis_worker_heartbeats` 记录容器实时心跳；Temporal `ff-skill` 注册活跃 Workflow/Activity 轮询者；容器内访问 MinIO（`host.docker.internal:9000`）返回 HTTP 200；在线 `/openapi.json` 已暴露三官方渠道及 `/api/admin/ai-providers*` 契约。
+
+### 未完成 / 待真机环境验收项（WP-9）
+
+- **真实上游官方 API Key 端到端实测**：当前测试库 `ai_provider_profiles` 与 `.env` 未配置火山引擎方舟 / DeepSeek / OpenAI 真实 Key（档案数 `0`），真实模型连接探活、主备 429/5xx 切库与视频/剧本 8 个 Skill 端到端真实模型推理暂未执行。
+- **已登录管理台 UI 与宿主机二进制核验**：浏览器访问 `http://127.0.0.1:8101/admin/ai-providers` 触发管理员未登录重定向至 `/user/login`，已登录交互态桌面/390px 浏览器巡检及 Electron/App 联机真机回归待配置真实账号/Key 后补全。

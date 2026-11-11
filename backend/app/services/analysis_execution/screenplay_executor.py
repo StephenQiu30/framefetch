@@ -33,6 +33,7 @@ from app.services.analysis_execution.ports import (
     ScreenplayAnalyzerResolver,
     ScreenplayAnalyzerSelection,
     ScreenplayArtifactLoader,
+    call_analyzer,
 )
 from app.services.analysis_execution.screenplay_analysis_plan import (
     plan_screenplay_analysis,
@@ -123,6 +124,10 @@ class ScreenplayAnalysisExecutor:
                 stage=AnalysisStage.ANALYZING,
                 progress=15,
             )
+            monitor.bind_route(
+                tracker=getattr(selection, "route_tracker", None),
+                sync=getattr(selection, "route_sync", None),
+            )
             maximum = _source_character_budget(
                 self._maximum, job.skill_instructions, job.custom_prompt
             )
@@ -143,25 +148,30 @@ class ScreenplayAnalysisExecutor:
                 )
                 + 1
             )
+            binding: dict[str, object] = {
+                "source_sha256": source.sha256,
+                "method_sha256": job.skill_instructions_sha256,
+                "language": job.output_language,
+                "provider": selection.provider,
+                "model": selection.model,
+                "cli_version": selection.cli_version,
+                "binding_sha256": getattr(selection, "binding_sha256", ""),
+                "max_model_calls": planned_calls,
+                "source_units": [
+                    {"id": unit.id, "start": unit.start, "end": unit.end}
+                    for unit in source.scenes
+                ],
+                "source_unit_kind": "scene"
+                if source.scenes[0].id.startswith("scene-")
+                else "text_unit",
+                "offset_unit": "unicode_codepoints",
+                "full_source_characters": len(text),
+            }
+            fallback_route = getattr(selection, "fallback_route", None)
+            if fallback_route is not None:
+                binding["fallback_route"] = fallback_route.as_dict()
             await monitor.bind_execution(
-                {
-                    "source_sha256": source.sha256,
-                    "method_sha256": job.skill_instructions_sha256,
-                    "language": job.output_language,
-                    "provider": selection.provider,
-                    "model": selection.model,
-                    "cli_version": selection.cli_version,
-                    "max_model_calls": planned_calls,
-                    "source_units": [
-                        {"id": unit.id, "start": unit.start, "end": unit.end}
-                        for unit in source.scenes
-                    ],
-                    "source_unit_kind": "scene"
-                    if source.scenes[0].id.startswith("scene-")
-                    else "text_unit",
-                    "offset_unit": "unicode_codepoints",
-                    "full_source_characters": len(text),
-                },
+                binding,
                 deadline_for=timedelta(seconds=self._timeout_seconds),
             )
             if single:
@@ -172,11 +182,12 @@ class ScreenplayAnalysisExecutor:
                 result = await self._chunked(
                     job, source, local, text, selection, monitor, maximum
                 )
+            executed = monitor.executed_route(selection)
             return AnalysisExecutionOutput(
                 result=result,
-                provider=selection.provider,
-                model=selection.model,
-                cli_version=selection.cli_version,
+                provider=executed.provider,
+                model=executed.model,
+                cli_version=executed.cli_version,
             )
         finally:
             if local is not None:
@@ -196,7 +207,11 @@ class ScreenplayAnalysisExecutor:
         return await monitor.step(
             "screenplay",
             request,
-            partial(selection.analyzer.analyze_screenplay, request),
+            lambda: call_analyzer(
+                selection.analyzer.analyze_screenplay,
+                request,
+                cancel_event=monitor.cancel_event,
+            ),
             partial(
                 parse_screenplay_analysis_result,
                 expected_language=job.output_language,
@@ -228,11 +243,21 @@ class ScreenplayAnalysisExecutor:
             chunk_request = build_analysis_request(
                 job, source, local, chunk.text, chunk.scenes
             )
+
+            async def analyze_chunk(
+                chunk_request: object = chunk_request,
+            ) -> object:
+                return await call_analyzer(
+                    selection.analyzer.analyze_screenplay,
+                    chunk_request,
+                    cancel_event=monitor.cancel_event,
+                )
+
             results.append(
                 await monitor.step(
                     f"chunk-{index:03d}",
                     chunk_request,
-                    partial(selection.analyzer.analyze_screenplay, chunk_request),
+                    analyze_chunk,
                     partial(
                         parse_screenplay_analysis_result,
                         expected_language=job.output_language,
@@ -260,8 +285,10 @@ class ScreenplayAnalysisExecutor:
         return await monitor.step(
             "synthesis",
             synthesis_request,
-            partial(
-                selection.analyzer.synthesize_screenplay_analysis, synthesis_request
+            lambda: call_analyzer(
+                selection.analyzer.synthesize_screenplay_analysis,
+                synthesis_request,
+                cancel_event=monitor.cancel_event,
             ),
             lambda summary: parse_screenplay_analysis_result(
                 combined_analysis_payload(summary, chunk_results),

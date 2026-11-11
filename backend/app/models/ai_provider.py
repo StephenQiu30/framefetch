@@ -22,40 +22,40 @@ class AiProviderProfileRow(Base):
     __tablename__ = "ai_provider_profiles"
     __table_args__ = (
         CheckConstraint(
-            "engine IN ('codex', 'claude', 'deepseek', 'openrouter', 'openai')",
+            "engine IN ('volcengine', 'deepseek', 'openai')",
             name="ck_ai_provider_engine",
         ),
         CheckConstraint(
-            "auth_mode IN ('host_login', 'api_key')",
+            "auth_mode = 'api_key'",
             name="ck_ai_provider_auth_mode",
         ),
         CheckConstraint(
-            "(auth_mode = 'host_login' AND base_url IS NULL "
-            "AND credential_ciphertext IS NULL AND credential_key_id IS NULL) OR "
-            "(auth_mode = 'api_key' AND base_url IS NOT NULL "
-            "AND credential_ciphertext IS NOT NULL AND credential_key_id IS NOT NULL)",
+            "base_url IS NOT NULL "
+            "AND credential_ciphertext IS NOT NULL "
+            "AND credential_key_id IS NOT NULL",
             name="ck_ai_provider_auth_shape",
         ),
         CheckConstraint(
-            "key <> 'local-codex' OR (engine = 'codex' "
-            "AND auth_mode = 'host_login' AND base_url IS NULL "
-            "AND credential_ciphertext IS NULL AND credential_key_id IS NULL)",
-            name="ck_ai_provider_local_codex_shape",
+            "(engine <> 'openai' OR base_url = 'https://api.openai.com/v1') "
+            "AND (engine <> 'deepseek' OR base_url = 'https://api.deepseek.com') "
+            "AND (engine <> 'volcengine' OR base_url ~ '^https://ark\\.[a-z0-9-]+\\.volces\\.com/api(/(coding|plan))?/v3$')",
+            name="ck_ai_provider_official_endpoint",
         ),
         CheckConstraint(
-            "engine NOT IN ('deepseek', 'openrouter', 'openai') "
-            "OR auth_mode = 'api_key'",
-            name="ck_ai_provider_deepseek_auth",
-        ),
-        CheckConstraint(
-            "engine <> 'openrouter' OR base_url = 'https://openrouter.ai/api/v1'",
-            name="ck_ai_provider_openrouter_endpoint",
+            "NOT (is_active AND is_fallback)",
+            name="ck_ai_provider_role_exclusive",
         ),
         Index(
             "uq_ai_provider_active",
             "is_active",
             unique=True,
             postgresql_where=text("is_active"),
+        ),
+        Index(
+            "uq_ai_provider_fallback",
+            "is_fallback",
+            unique=True,
+            postgresql_where=text("is_fallback"),
         ),
     )
 
@@ -68,9 +68,10 @@ class AiProviderProfileRow(Base):
     credential_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
     credential_key_id: Mapped[str | None] = mapped_column(String(64))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_fallback: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+        DateTime(timezone=True), nullable=False, default=utc_now
     )

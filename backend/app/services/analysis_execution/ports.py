@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Coroutine
+import asyncio
+import inspect
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -8,6 +10,7 @@ from uuid import UUID
 
 from app.services.analysis.models import AnalysisJobSnapshot
 from app.services.analysis.rules.result_types import AnalysisResult
+from app.services.analysis_execution.errors import AnalysisExecutionError
 from app.services.analysis_execution.models import (
     AnalysisArtifactSource,
     AnalysisScreenplaySource,
@@ -99,6 +102,7 @@ class AnalysisExecutionRepository(Protocol):
         now: datetime,
         owner: str,
         attempt: int,
+        execution: dict[str, object] | None = None,
     ) -> None: ...
 
     async def abandon_step(
@@ -167,12 +171,64 @@ class ScreenplayAnalyzer(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class ExecutionRouteInfo:
+    provider: str
+    model: str
+    cli_version: str
+    binding_sha256: str = ""
+    supports_vision: bool = True
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "cli_version": self.cli_version,
+            "binding_sha256": self.binding_sha256,
+            "supports_vision": self.supports_vision,
+        }
+
+
+def _executed_route_from(
+    *,
+    provider: str,
+    model: str,
+    cli_version: str,
+    binding_sha256: str,
+    supports_vision: bool,
+    route_tracker: Callable[[], ExecutionRouteInfo] | None,
+) -> ExecutionRouteInfo:
+    if route_tracker is not None:
+        return route_tracker()
+    return ExecutionRouteInfo(
+        provider=provider,
+        model=model,
+        cli_version=cli_version,
+        binding_sha256=binding_sha256,
+        supports_vision=supports_vision,
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class AnalyzerSelection:
     analyzer: VideoAnalyzer
     provider: str
     model: str
     cli_version: str
     binding_sha256: str = ""
+    supports_vision: bool = True
+    fallback_route: ExecutionRouteInfo | None = None
+    route_tracker: Callable[[], ExecutionRouteInfo] | None = None
+    route_sync: Callable[[dict[str, object]], None] | None = None
+
+    def executed_route(self) -> ExecutionRouteInfo:
+        return _executed_route_from(
+            provider=self.provider,
+            model=self.model,
+            cli_version=self.cli_version,
+            binding_sha256=self.binding_sha256,
+            supports_vision=self.supports_vision,
+            route_tracker=self.route_tracker,
+        )
 
 
 class AnalyzerResolver(Protocol):
@@ -185,10 +241,63 @@ class ScreenplayAnalyzerSelection:
     provider: str
     model: str
     cli_version: str
+    binding_sha256: str = ""
+    supports_vision: bool = True
+    fallback_route: ExecutionRouteInfo | None = None
+    route_tracker: Callable[[], ExecutionRouteInfo] | None = None
+    route_sync: Callable[[dict[str, object]], None] | None = None
+
+    def executed_route(self) -> ExecutionRouteInfo:
+        return _executed_route_from(
+            provider=self.provider,
+            model=self.model,
+            cli_version=self.cli_version,
+            binding_sha256=self.binding_sha256,
+            supports_vision=self.supports_vision,
+            route_tracker=self.route_tracker,
+        )
 
 
 class ScreenplayAnalyzerResolver(Protocol):
     async def resolve_screenplay(self) -> ScreenplayAnalyzerSelection: ...
+
+
+def require_vision_capability(selection: AnalyzerSelection) -> None:
+    if not selection.supports_vision:
+        raise AnalysisExecutionError(
+            "analysis_cli_unsupported", no_model_execution=True
+        )
+
+
+async def call_analyzer(
+    operation: Callable[..., Awaitable[object]],
+    request: object,
+    *,
+    cancel_event: asyncio.Event | None = None,
+) -> object:
+    if cancel_event is not None and _accepts_kwarg(operation, "cancel_event"):
+        return await operation(request, cancel_event=cancel_event)
+    return await operation(request)
+
+
+def accepts_kwarg(target: Callable[..., object], name: str) -> bool:
+    return _accepts_kwarg(target, name)
+
+
+def _accepts_kwarg(target: Callable[..., object], name: str) -> bool:
+    try:
+        signature = inspect.signature(target)
+    except (TypeError, ValueError):
+        return False
+    for parameter in signature.parameters.values():
+        if parameter.kind is inspect.Parameter.VAR_KEYWORD:
+            return True
+        if parameter.name == name and parameter.kind in {
+            inspect.Parameter.KEYWORD_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        }:
+            return True
+    return False
 
 
 type Clock = Callable[[], datetime]

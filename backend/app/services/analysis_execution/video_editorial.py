@@ -35,7 +35,11 @@ from app.services.analysis_execution.editorial_plan import VideoPlan, stage_meth
 from app.services.analysis_execution.errors import AnalysisSourceUnavailable
 from app.services.analysis_execution.models import VideoAnalysisRequest
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
-from app.services.analysis_execution.ports import AnalyzerSelection
+from app.services.analysis_execution.ports import (
+    AnalyzerSelection,
+    call_analyzer,
+    require_vision_capability,
+)
 
 type EditorialResult = VideoArticleResult | StructuredReportResult
 _TIMEOUT = 600
@@ -68,6 +72,8 @@ async def execute_video_editorial(
         ),
         "review": content_schema(ContentReview),
     }
+    require_vision_capability(selection)
+    monitor.bind_route(tracker=selection.route_tracker, sync=selection.route_sync)
     stamp = (
         selection.binding_sha256
         or hashlib.sha256(
@@ -76,27 +82,30 @@ async def execute_video_editorial(
             ).encode()
         ).hexdigest()
     )
+    binding: dict[str, object] = {
+        "source_sha256": job.input_sha256,
+        "method_sha256": job.skill_instructions_sha256,
+        "provider": selection.provider,
+        "model": selection.model,
+        "cli_version": selection.cli_version,
+        "provider_binding_sha256": stamp,
+        "language": job.output_language,
+        "methods": methods,
+        "schemas": schemas,
+        "max_model_calls": 5,
+        "stage_timeout_seconds": _TIMEOUT,
+        "task_timeout_policy": "shared_run_deadline",
+        "prompt_template": _TEMPLATE,
+        "observation_functions": [
+            "probe_video",
+            "inspect_video_overview",
+            "inspect_video_frame",
+        ],
+    }
+    if selection.fallback_route is not None:
+        binding["fallback_route"] = selection.fallback_route.as_dict()
     await monitor.bind_execution(
-        {
-            "source_sha256": job.input_sha256,
-            "method_sha256": job.skill_instructions_sha256,
-            "provider": selection.provider,
-            "model": selection.model,
-            "cli_version": selection.cli_version,
-            "provider_binding_sha256": stamp,
-            "language": job.output_language,
-            "methods": methods,
-            "schemas": schemas,
-            "max_model_calls": 5,
-            "stage_timeout_seconds": _TIMEOUT,
-            "task_timeout_policy": "shared_run_deadline",
-            "prompt_template": _TEMPLATE,
-            "observation_functions": [
-                "probe_video",
-                "inspect_video_overview",
-                "inspect_video_frame",
-            ],
-        },
+        binding,
         deadline_for=timedelta(seconds=monitor.bounded_timeout(3600)),
     )
 
@@ -120,7 +129,11 @@ async def execute_video_editorial(
 
     async def call(value: VideoAnalysisRequest) -> object:
         async with asyncio.timeout(monitor.bounded_timeout(_TIMEOUT)):
-            return await selection.analyzer.analyze(value)
+            return await call_analyzer(
+                selection.analyzer.analyze,
+                value,
+                cancel_event=monitor.cancel_event,
+            )
 
     def parse_plan(payload: object) -> VideoPlan:
         try:

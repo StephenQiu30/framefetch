@@ -385,11 +385,14 @@ def test_production_worker_requires_every_background_secret() -> None:
         )
 
 
-def test_analysis_settings_only_configure_host_binary_paths() -> None:
+def test_analysis_settings_retire_host_cli_configuration() -> None:
     settings = Settings(app_env="test", _env_file=None)
 
-    assert settings.analysis_codex_binary == Path("codex")
-    assert settings.analysis_claude_binary == Path("claude")
+    assert settings.analysis_ffmpeg_binary == Path("ffmpeg")
+    assert settings.analysis_ffprobe_binary == Path("ffprobe")
+    assert "analysis_codex_binary" not in type(settings).model_fields
+    assert "analysis_claude_binary" not in type(settings).model_fields
+    assert "analysis_claude_max_turns" not in type(settings).model_fields
     assert "analysis_cli_provider" not in type(settings).model_fields
     assert "analysis_codex_model" not in type(settings).model_fields
     assert "analysis_claude_model" not in type(settings).model_fields

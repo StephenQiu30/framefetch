@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from contextlib import suppress
 from dataclasses import replace
-from functools import partial
 
 from app.services.analysis.models import AnalysisJobSnapshot
 from app.services.analysis.rules.enums import AnalysisResultContract, AnalysisStage
@@ -28,6 +27,8 @@ from app.services.analysis_execution.ports import (
     Clock,
     NativeReportStorage,
     VideoAnalyzer,
+    call_analyzer,
+    require_vision_capability,
 )
 from app.services.analysis_execution.video_editorial import execute_video_editorial
 from app.services.analysis_execution.video_observations import log_video_observations
@@ -78,6 +79,10 @@ class VideoAnalysisExecutor:
             selection = await monitor.run(
                 self._resolver.resolve, stage=AnalysisStage.PREPARING, progress=15
             )
+            require_vision_capability(selection)
+            monitor.bind_route(
+                tracker=selection.route_tracker, sync=selection.route_sync
+            )
             media = AnalysisMedia(
                 duration_ms=source.duration_ms,
                 container=source.container,
@@ -120,11 +125,12 @@ class VideoAnalysisExecutor:
                         stage=AnalysisStage.VALIDATING,
                         progress=90,
                     )
+                    executed = monitor.executed_route(selection)
                     return AnalysisExecutionOutput(
                         native_result,
-                        selection.provider,
-                        selection.model,
-                        selection.cli_version,
+                        executed.provider,
+                        executed.model,
+                        executed.cli_version,
                         markdown,
                         (artifact,),
                         self._storage.bucket,
@@ -133,16 +139,21 @@ class VideoAnalysisExecutor:
                 editorial = await execute_video_editorial(
                     job, request, selection, monitor, media
                 )
+                executed = monitor.executed_route(selection)
                 return AnalysisExecutionOutput(
                     editorial,
-                    selection.provider,
-                    selection.model,
-                    selection.cli_version,
+                    executed.provider,
+                    executed.model,
+                    executed.cli_version,
                 )
             result = await monitor.step(
                 "video",
                 request,
-                partial(selection.analyzer.analyze, request),
+                lambda: call_analyzer(
+                    selection.analyzer.analyze,
+                    request,
+                    cancel_event=monitor.cancel_event,
+                ),
                 lambda payload: parse_analysis_result(
                     payload,
                     media,
@@ -152,11 +163,12 @@ class VideoAnalysisExecutor:
                 stage=AnalysisStage.ANALYZING,
                 progress=70,
             )
+            executed = monitor.executed_route(selection)
             return AnalysisExecutionOutput(
                 result=result,
-                provider=selection.provider,
-                model=selection.model,
-                cli_version=selection.cli_version,
+                provider=executed.provider,
+                model=executed.model,
+                cli_version=executed.cli_version,
             )
         finally:
             if local is not None:

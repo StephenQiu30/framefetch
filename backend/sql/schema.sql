@@ -80,98 +80,98 @@ CREATE TABLE IF NOT EXISTS ai_provider_profiles (
     credential_ciphertext BYTEA,
     credential_key_id VARCHAR(64),
     is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    is_fallback BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT ck_ai_provider_engine CHECK (
-        engine IN ('codex', 'claude', 'deepseek', 'openrouter', 'openai')
+        engine IN ('volcengine', 'deepseek', 'openai')
     ),
     CONSTRAINT ck_ai_provider_auth_mode CHECK (
-        auth_mode IN ('host_login', 'api_key')
+        auth_mode = 'api_key'
     ),
     CONSTRAINT ck_ai_provider_auth_shape CHECK (
-        (
-            auth_mode = 'host_login'
-            AND base_url IS NULL
-            AND credential_ciphertext IS NULL
-            AND credential_key_id IS NULL
-        ) OR (
-            auth_mode = 'api_key'
-            AND base_url IS NOT NULL
-            AND credential_ciphertext IS NOT NULL
-            AND credential_key_id IS NOT NULL
-        )
+        base_url IS NOT NULL
+        AND credential_ciphertext IS NOT NULL
+        AND credential_key_id IS NOT NULL
     ),
-    CONSTRAINT ck_ai_provider_local_codex_shape CHECK (
-        key <> 'local-codex' OR (
-            engine = 'codex'
-            AND auth_mode = 'host_login'
-            AND base_url IS NULL
-            AND credential_ciphertext IS NULL
-            AND credential_key_id IS NULL
-        )
+    CONSTRAINT ck_ai_provider_official_endpoint CHECK (
+        (engine <> 'openai' OR base_url = 'https://api.openai.com/v1')
+        AND (engine <> 'deepseek' OR base_url = 'https://api.deepseek.com')
+        AND (engine <> 'volcengine' OR base_url ~ '^https://ark\.[a-z0-9-]+\.volces\.com/api(/(coding|plan))?/v3$')
+    ),
+    CONSTRAINT ck_ai_provider_role_exclusive CHECK (
+        NOT (is_active AND is_fallback)
     )
 );
+
+ALTER TABLE ai_provider_profiles
+    ADD COLUMN IF NOT EXISTS is_fallback BOOLEAN NOT NULL DEFAULT FALSE;
+
+UPDATE ai_provider_profiles
+SET base_url = 'https://api.deepseek.com'
+WHERE engine = 'deepseek' AND base_url IN ('https://api.deepseek.com/', 'https://api.deepseek.com/v1');
+
+DELETE FROM ai_provider_profiles
+WHERE engine NOT IN ('volcengine', 'deepseek', 'openai')
+    OR auth_mode IS DISTINCT FROM 'api_key'
+    OR base_url IS NULL
+    OR credential_ciphertext IS NULL
+    OR credential_key_id IS NULL
+    OR (engine = 'openai' AND base_url <> 'https://api.openai.com/v1')
+    OR (engine = 'deepseek' AND base_url <> 'https://api.deepseek.com')
+    OR (engine = 'volcengine' AND base_url !~ '^https://ark\.[a-z0-9-]+\.volces\.com/api(/(coding|plan))?/v3$');
+
+UPDATE ai_provider_profiles
+SET is_fallback = FALSE
+WHERE is_active AND is_fallback;
 
 ALTER TABLE ai_provider_profiles
     DROP CONSTRAINT IF EXISTS ck_ai_provider_engine;
 ALTER TABLE ai_provider_profiles
     ADD CONSTRAINT ck_ai_provider_engine CHECK (
-        engine IN ('codex', 'claude', 'deepseek', 'openrouter', 'openai')
+        engine IN ('volcengine', 'deepseek', 'openai')
     );
+ALTER TABLE ai_provider_profiles
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_auth_mode;
+ALTER TABLE ai_provider_profiles
+    ADD CONSTRAINT ck_ai_provider_auth_mode CHECK (
+        auth_mode = 'api_key'
+    );
+ALTER TABLE ai_provider_profiles
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_auth_shape;
+ALTER TABLE ai_provider_profiles
+    ADD CONSTRAINT ck_ai_provider_auth_shape CHECK (
+        base_url IS NOT NULL
+        AND credential_ciphertext IS NOT NULL
+        AND credential_key_id IS NOT NULL
+    );
+ALTER TABLE ai_provider_profiles
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_local_codex_shape;
 ALTER TABLE ai_provider_profiles
     DROP CONSTRAINT IF EXISTS ck_ai_provider_deepseek_auth;
 ALTER TABLE ai_provider_profiles
-    ADD CONSTRAINT ck_ai_provider_deepseek_auth CHECK (
-        engine NOT IN ('deepseek', 'openrouter', 'openai') OR auth_mode = 'api_key'
-    );
-
-ALTER TABLE ai_provider_profiles
     DROP CONSTRAINT IF EXISTS ck_ai_provider_openrouter_endpoint;
 ALTER TABLE ai_provider_profiles
-    ADD CONSTRAINT ck_ai_provider_openrouter_endpoint CHECK (
-        engine <> 'openrouter' OR base_url = 'https://openrouter.ai/api/v1'
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_official_endpoint;
+ALTER TABLE ai_provider_profiles
+    ADD CONSTRAINT ck_ai_provider_official_endpoint CHECK (
+        (engine <> 'openai' OR base_url = 'https://api.openai.com/v1')
+        AND (engine <> 'deepseek' OR base_url = 'https://api.deepseek.com')
+        AND (engine <> 'volcengine' OR base_url ~ '^https://ark\.[a-z0-9-]+\.volces\.com/api(/(coding|plan))?/v3$')
+    );
+ALTER TABLE ai_provider_profiles
+    DROP CONSTRAINT IF EXISTS ck_ai_provider_role_exclusive;
+ALTER TABLE ai_provider_profiles
+    ADD CONSTRAINT ck_ai_provider_role_exclusive CHECK (
+        NOT (is_active AND is_fallback)
     );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_provider_active
     ON ai_provider_profiles (is_active)
     WHERE is_active;
-
-INSERT INTO ai_provider_profiles (
-    key, display_name, engine, auth_mode, base_url, model,
-    credential_ciphertext, credential_key_id, is_active
-) VALUES (
-    'local-codex', '本机 Codex', 'codex', 'host_login', NULL,
-    'gpt-5.6-sol', NULL, NULL,
-    NOT EXISTS (SELECT 1 FROM ai_provider_profiles WHERE is_active)
-)
-ON CONFLICT (key) DO UPDATE SET
-    engine = 'codex',
-    auth_mode = 'host_login',
-    base_url = NULL,
-    credential_ciphertext = NULL,
-    credential_key_id = NULL,
-    is_active = ai_provider_profiles.is_active
-        OR NOT EXISTS (SELECT 1 FROM ai_provider_profiles WHERE is_active),
-    updated_at = CURRENT_TIMESTAMP
-WHERE ai_provider_profiles.engine IS DISTINCT FROM 'codex'
-    OR ai_provider_profiles.auth_mode IS DISTINCT FROM 'host_login'
-    OR ai_provider_profiles.base_url IS NOT NULL
-    OR ai_provider_profiles.credential_ciphertext IS NOT NULL
-    OR ai_provider_profiles.credential_key_id IS NOT NULL
-    OR NOT EXISTS (SELECT 1 FROM ai_provider_profiles WHERE is_active);
-
-ALTER TABLE ai_provider_profiles
-    DROP CONSTRAINT IF EXISTS ck_ai_provider_local_codex_shape;
-ALTER TABLE ai_provider_profiles
-    ADD CONSTRAINT ck_ai_provider_local_codex_shape CHECK (
-        key <> 'local-codex' OR (
-            engine = 'codex'
-            AND auth_mode = 'host_login'
-            AND base_url IS NULL
-            AND credential_ciphertext IS NULL
-            AND credential_key_id IS NULL
-        )
-    );
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_provider_fallback
+    ON ai_provider_profiles (is_fallback)
+    WHERE is_fallback;
 
 CREATE TABLE IF NOT EXISTS provider_catalog_entries (
     key VARCHAR(32) PRIMARY KEY,

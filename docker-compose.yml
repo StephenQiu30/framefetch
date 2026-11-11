@@ -194,6 +194,46 @@ services:
     command: [python, -m, app.workers.main]
     develop: *backend-watch
     image: framefetch:local
+
+  analysis-worker:
+    build: *backend-build
+    image: framefetch:local
+    container_name: framefetch-analysis-worker
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      APP_ENV: ${APP_ENV:-development}
+      SERVICE_ROLE: analysis-worker
+      ANALYSIS_ENABLED: ${ANALYSIS_ENABLED:-false}
+      SCREENPLAY_ANALYSIS_ENABLED: ${SCREENPLAY_ANALYSIS_ENABLED:-false}
+      TEMPORAL_ADDRESS: ${TEMPORAL_HOST:-host.docker.internal}:${TEMPORAL_PORT:-7233}
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-framefetch}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
+      ANALYSIS_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
+      MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
+      ANALYSIS_MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
+      MINIO_BUCKET: ${MINIO_BUCKET:-video-artifacts}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-video-access}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-video-secret-change-me}
+      MINIO_INTERNAL_SECURE: ${MINIO_INTERNAL_SECURE:-false}
+      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:-ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE=}
+      ANALYSIS_FFMPEG_BINARY: ${ANALYSIS_FFMPEG_BINARY:-ffmpeg}
+      ANALYSIS_FFPROBE_BINARY: ${ANALYSIS_FFPROBE_BINARY:-ffprobe}
+      ANALYSIS_WORKSPACE_ROOT: /tmp/framefetch-analysis
+      ANALYSIS_MAX_SCREENPLAY_BYTES: ${ANALYSIS_MAX_SCREENPLAY_BYTES:-2097152}
+      ANALYSIS_SCREENPLAY_SINGLE_CALL_CHARACTERS: ${ANALYSIS_SCREENPLAY_SINGLE_CALL_CHARACTERS:-120000}
+      ANALYSIS_WORKER_HEARTBEAT_SECONDS: ${ANALYSIS_WORKER_HEARTBEAT_SECONDS:-10}
+    extra_hosts: ['host.docker.internal:host-gateway']
+    networks: [app_net]
+    tmpfs:
+      - /tmp/framefetch-analysis:rw,noexec,nosuid,uid=10001,gid=10001,mode=0700,size=4g
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: [python, -m, app.workers.analysis.main]
+    develop: *backend-watch
   egress-proxy:
     image: ubuntu/squid:6.6-24.04_edge@sha256:8a3baed477e2c282ab8aa5edad442f69873246964f225c5c2ae8364b6610963c
     container_name: egress-proxy

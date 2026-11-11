@@ -1,1 +1,0 @@
-"""CLI analysis adapter tests."""

@@ -25,6 +25,7 @@ class AnalysisStepStatus(StrEnum):
 class AnalysisStepBegin:
     status: AnalysisStepStatus
     payload: object | None = field(default=None, repr=False)
+    execution: dict[str, object] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)

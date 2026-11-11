@@ -4,7 +4,7 @@ import copy
 from pathlib import Path
 
 import pytest
-from app.integrations.ai_cli.prompt import analysis_prompt
+from app.integrations.ai_api.prompt import analysis_prompt
 from app.repositories.analysis.repository_serialization import (
     analysis_result_document,
     analysis_result_from_document,

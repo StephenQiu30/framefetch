@@ -94,10 +94,13 @@ describe('request errors', () => {
       'duration_limit_exceeded',
       '该平台支持下载，但当前内容超出单次处理的安全边界。',
     ],
-    ['analysis_cli_not_authenticated', 'AI 分析服务未登录，请完成登录后重试。'],
     [
-      'reserved_ai_provider_mutation',
-      '本机 Codex 是系统兜底线路，只能修改显示名称和模型。',
+      'analysis_cli_not_authenticated',
+      'AI 服务凭据无效或已失效，请在 AI 服务配置中检查 API Key。',
+    ],
+    [
+      'analysis_cli_unsupported',
+      '当前 AI 模型或 Skill 配置不支持此分析任务，请检查模型能力后重试。',
     ],
   ])('localizes the stable %s error', (code, expected) => {
     expect(

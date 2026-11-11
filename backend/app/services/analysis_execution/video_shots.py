@@ -6,7 +6,6 @@ import hashlib
 import json
 from dataclasses import replace
 from datetime import timedelta
-from functools import partial
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -25,7 +24,11 @@ from app.services.analysis.rules.structured_report import (
 from app.services.analysis_execution.models import VideoAnalysisRequest
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
 from app.services.analysis_execution.native_video import MeasuredVideo, native_reports
-from app.services.analysis_execution.ports import AnalyzerSelection
+from app.services.analysis_execution.ports import (
+    AnalyzerSelection,
+    call_analyzer,
+    require_vision_capability,
+)
 
 
 class ShotAnnotation(ContentModel):
@@ -97,26 +100,29 @@ async def annotate_shots(
     media: AnalysisMedia,
     measured: MeasuredVideo,
 ) -> tuple[StructuredReportResult, str, bytes]:
+    require_vision_capability(selection)
     if not getattr(selection.analyzer, "supports_skill_images", False):
         from app.services.analysis_execution.errors import AnalysisExecutionError
 
         raise AnalysisExecutionError(
             "analysis_cli_unsupported", no_model_execution=True
         )
+    monitor.bind_route(tracker=selection.route_tracker, sync=selection.route_sync)
     shots = measured.document["shots"]
     schema = content_schema(ShotAnnotations)
-    await monitor.bind_execution(
-        {
-            "method_sha256": job.skill_instructions_sha256,
-            "source_sha256": job.input_sha256,
-            "measurement": measured.document,
-            "provider": selection.provider,
-            "model": selection.model,
-            "schema": schema,
-            "max_model_calls": (len(shots) + 23) // 24,
-        },
-        deadline_for=timedelta(seconds=3600),
-    )
+    binding: dict[str, object] = {
+        "method_sha256": job.skill_instructions_sha256,
+        "source_sha256": job.input_sha256,
+        "measurement": measured.document,
+        "provider": selection.provider,
+        "model": selection.model,
+        "binding_sha256": selection.binding_sha256,
+        "schema": schema,
+        "max_model_calls": (len(shots) + 23) // 24,
+    }
+    if selection.fallback_route is not None:
+        binding["fallback_route"] = selection.fallback_route.as_dict()
+    await monitor.bind_execution(binding, deadline_for=timedelta(seconds=3600))
     for start in range(0, len(shots), 24):
         batch = shots[start : start + 24]
         page = start // 24 + 1
@@ -150,10 +156,17 @@ async def annotate_shots(
                 raise ValueError("annotation shot IDs differ from measured batch")
             return result
 
+        async def analyze_batch(batch_request: VideoAnalysisRequest = value) -> object:
+            return await call_analyzer(
+                selection.analyzer.analyze,
+                batch_request,
+                cancel_event=monitor.cancel_event,
+            )
+
         annotations = await monitor.step(
             f"shots-{page:03}",
             value,
-            partial(selection.analyzer.analyze, value),
+            analyze_batch,
             parse,
             stage=AnalysisStage.ANALYZING,
             progress=min(85, 25 + start * 60 // len(shots)),

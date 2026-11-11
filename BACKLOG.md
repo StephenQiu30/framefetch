@@ -15,3 +15,5 @@
 - [Skill 执行](docs/design/13-工作流编排.md#skill-执行)：供应商可查询幂等回执与实际恢复证据。
 
 - [影视 Skill 接入](docs/plan/PLAN-影视Skill接入.md)：完整上游包、三个分析主线、三端与内容验收；翻译／Codex 配图独立交付。
+
+- [官方 AI 接入与服务容器化](docs/plan/PLAN-官方AI接入与服务容器化.md)：WP-1 至 WP-8 代码、契约与 Compose 容器化已实现并验证；待接入真实官方 API Key 后完成 WP-9 在线 UI 与 8 Skill 端到端实测。

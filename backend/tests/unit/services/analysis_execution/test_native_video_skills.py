@@ -2,7 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from app.integrations.ai_cli.workspace import prepare_job_files
+from app.integrations.ai_api.workspace import prepare_job_files
 from app.services.analysis.rules.enums import AnalysisInputKind
 from app.services.analysis.skills.registry import BUILTIN_ANALYSIS_SKILLS
 from app.services.analysis.skills.upstream_catalog import (
@@ -77,7 +77,7 @@ def test_image_digest_is_bound_but_attempt_paths_are_not():
 
 
 def test_image_integrity_is_checked_before_model_start(tmp_path):
-    from app.integrations.ai_cli.errors import AnalysisCliError
+    from app.integrations.ai_api.errors import AnalysisCliError
 
     root = tmp_path / "job"
     (root / "input").mkdir(parents=True)

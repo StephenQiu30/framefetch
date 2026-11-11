@@ -54,6 +54,15 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in .env.prod}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in .env.prod}
     develop: !reset null
+  analysis-worker:
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-framefetch}:${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in .env.prod}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-framefetch}
+      ANALYSIS_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-framefetch}:${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in .env.prod}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-framefetch}
+      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:?Configure URL_ENCRYPTION_KEY in .env.prod}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in .env.prod}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in .env.prod}
+    develop: !reset null
   session-runner:
     environment:
       APP_ENV: production

@@ -1,24 +1,27 @@
 from __future__ import annotations
 
 import os
-import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from app.integrations.ai_cli.config import CliAdapterConfig
-from app.integrations.ai_cli.errors import AnalysisCliError
-from app.integrations.ai_cli.workspace import _validate_workspace, prepare_job_files
+from app.integrations.ai_api.errors import AnalysisCliError
+from app.integrations.ai_api.workspace import _validate_workspace, prepare_job_files
 from app.services.analysis.rules.model_schema import analysis_output_schema
-from tests.unit.integrations.ai_cli.helpers import request
+from tests.unit.integrations.ai_api.helpers import request
 
 
-def config() -> CliAdapterConfig:
-    return CliAdapterConfig(
-        binary=Path(sys.executable),
-        model="controlled-model",
-        ffmpeg=Path(sys.executable),
-        ffprobe=Path(sys.executable),
-    )
+@dataclass(frozen=True, slots=True)
+class _PolicyConfig:
+    max_workspace_bytes: int = 256 * 1024**2
+    max_workspace_files: int = 64
+    max_frames: int = 24
+    max_image_bytes: int = 20 * 1024**2
+    workspace_poll_seconds: float = 0.25
+
+
+def config() -> _PolicyConfig:
+    return _PolicyConfig()
 
 
 def prepared_workspace(tmp_path: Path) -> Path:

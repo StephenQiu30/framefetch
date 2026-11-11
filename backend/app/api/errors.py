@@ -16,7 +16,6 @@ from starlette.exceptions import HTTPException
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.schemas.response import ErrorResponse
-from app.services.ai_model_catalog import ModelCatalogUnavailable
 from app.services.ai_provider_models import AiProviderError, AiProviderErrorCode
 from app.services.analysis.errors import (
     AnalysisApplicationError,
@@ -515,7 +514,7 @@ def _provider_error(error: AiProviderError) -> AppError:
         AiProviderErrorCode.CONFLICT: (
             409,
             "AI Provider conflict",
-            "An AI Provider profile with this key already exists.",
+            "The AI Provider profile conflicts with an existing key or active role.",
         ),
         AiProviderErrorCode.NOT_FOUND: (
             404,
@@ -526,11 +525,6 @@ def _provider_error(error: AiProviderError) -> AppError:
             409,
             "Active AI Provider cannot be deleted",
             "Activate another AI Provider before deleting this profile.",
-        ),
-        AiProviderErrorCode.RESERVED_MUTATION: (
-            409,
-            "Built-in AI Provider is protected",
-            "The local Codex fallback only allows display name and model changes.",
         ),
     }
     status_code, title, detail = mapping[error.code]
@@ -581,13 +575,6 @@ async def business_error_handler(request: Request, error: Exception) -> JSONResp
             code=ErrorCode.REFRESH_IN_PROGRESS,
             title="Session refresh in progress",
             detail="Another request has already refreshed this session.",
-        )
-    elif isinstance(error, ModelCatalogUnavailable):
-        mapped = AppError(
-            status=503,
-            code=ErrorCode.AI_MODEL_CATALOG_UNAVAILABLE,
-            title="Model catalog unavailable",
-            detail="The model catalog is temporarily unavailable.",
         )
     elif isinstance(error, ApplicationError):
         mapped = application_error(error)
@@ -659,7 +646,6 @@ def register_exception_handlers(app: FastAPI) -> None:
         ProviderCatalogError,
         StorageFileError,
         SessionRotationConflict,
-        ModelCatalogUnavailable,
     ):
         app.add_exception_handler(error_type, business_error_handler)
     app.add_exception_handler(AppError, app_error_handler)

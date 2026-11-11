@@ -4,12 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
-from app.integrations.ai_cli.codex_mcp import skill_resource_arguments
-from app.integrations.ai_cli.errors import AnalysisCliError
-from app.integrations.ai_cli.skill_resources import (
+from app.integrations.ai_api.skill_resources import (
     MAX_READS,
     SkillResources,
 )
+from app.integrations.ai_api.tools import AnalysisToolRuntime
 from app.services.analysis.rules.enums import AnalysisInputKind
 from app.services.analysis.skills.registry import BUILTIN_ANALYSIS_SKILLS
 from app.services.analysis.skills.upstream_catalog import (
@@ -78,7 +77,7 @@ def test_mutated_resource_after_initialization_is_rejected(tmp_path):
     )["isError"]
 
 
-def test_policy_freezes_package_and_cli_exposes_only_read_tool(tmp_path):
+def test_policy_freezes_package_and_runtime_exposes_only_read_tool(tmp_path):
     (tmp_path / "policy").mkdir()
     skill = BUILTIN_ANALYSIS_SKILLS.get(
         "screenplay-analysis", AnalysisInputKind.SCREENPLAY
@@ -87,11 +86,14 @@ def test_policy_freezes_package_and_cli_exposes_only_read_tool(tmp_path):
     prepare_resource_policy(tmp_path, skill.instructions)
     tool = SkillResources(tmp_path)
     assert set(tool.packages) == {"screenwriting", "drama"}
-    args = skill_resource_arguments(tmp_path)
-    assert 'mcp_servers.skill_resources.enabled_tools=["read_skill_resource"]' in args
+    runtime = AnalysisToolRuntime(workspace=tmp_path)
+    assert [spec["function"]["name"] for spec in runtime.openai_tools()] == [
+        "read_skill_resource"
+    ]
     prepare_resource_policy(tmp_path, "Historical method without upstream package")
     assert not (tmp_path / RESOURCE_POLICY).exists()
-    assert skill_resource_arguments(tmp_path) == ()
+    empty_runtime = AnalysisToolRuntime(workspace=tmp_path)
+    assert not empty_runtime.has_tools()
 
 
 def test_unknown_package_version_is_rejected_before_model_call(tmp_path):
@@ -105,27 +107,3 @@ def test_unknown_package_version_is_rejected_before_model_call(tmp_path):
         prepare_resource_policy(tmp_path, snapshot)
     assert error.value.no_model_execution
     assert not (tmp_path / RESOURCE_POLICY).exists()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["api", "claude"])
-async def test_unsupported_adapters_reject_upstream_before_inference(tmp_path, kind):
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
-
-    from app.integrations.ai_api.analyzer import ApiAnalyzer
-    from app.integrations.ai_cli.claude_screenplay import ClaudeCliScreenplayAnalyzer
-
-    cls = ApiAnalyzer if kind == "api" else ClaudeCliScreenplayAnalyzer
-    analyzer = object.__new__(cls)
-    analyzer._invoke = AsyncMock()
-    skill = BUILTIN_ANALYSIS_SKILLS.get(
-        "screenplay-analysis", AnalysisInputKind.SCREENPLAY
-    )
-    request = SimpleNamespace(skill_instructions=skill.instructions)
-    operation = analyzer.analyze_screenplay if kind == "api" else analyzer.analyze
-    with pytest.raises(AnalysisCliError) as error:
-        await operation(request)
-    assert error.value.no_model_execution
-    assert error.value.code == "analysis_cli_unsupported"
-    analyzer._invoke.assert_not_called()
