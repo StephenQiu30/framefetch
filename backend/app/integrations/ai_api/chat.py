@@ -284,7 +284,10 @@ class OfficialChatTransport:
             transport=self._transport,
             cancel_event=cancel_event,
         )
-        return _parse_turn_response(payload)
+        turn = _parse_turn_response(payload)
+        if turn.tool_calls and not tools:
+            raise AnalysisCliError("invalid_model_output", outcome_known=True)
+        return turn
 
     async def complete_structured(
         self,
@@ -385,9 +388,10 @@ def _parse_turn_response(payload: dict[str, Any]) -> ChatTurnResponse:
     content_raw = message.get("content")
     content = content_raw if isinstance(content_raw, str) else None
 
-    if finish_reason == "tool_calls" and not tool_calls:
-        raise AnalysisCliError("invalid_model_output", outcome_known=True)
-    if not tool_calls and finish_reason not in {"stop", None}:
+    # A truncated batch may still contain syntactically valid functions.
+    # Validate the entire turn before any tool can observe the workspace.
+    expected_reasons = {"tool_calls"} if tool_calls else {"stop", None}
+    if finish_reason not in expected_reasons:
         raise AnalysisCliError("invalid_model_output", outcome_known=True)
 
     return ChatTurnResponse(
@@ -404,20 +408,23 @@ def _parse_tool_calls(raw: object) -> tuple[ToolCallRequest, ...]:
     if not isinstance(raw, list):
         raise AnalysisCliError("invalid_model_output", outcome_known=True)
     calls: list[ToolCallRequest] = []
+    ids: set[str] = set()
     for item in raw:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or item.get("type") != "function":
             raise AnalysisCliError("invalid_model_output", outcome_known=True)
         call_id = item.get("id")
         fn = item.get("function")
         if (
             not isinstance(call_id, str)
             or not call_id.strip()
+            or call_id in ids
             or not isinstance(fn, dict)
             or not isinstance(fn.get("name"), str)
             or not fn["name"].strip()
             or not isinstance(fn.get("arguments"), str)
         ):
             raise AnalysisCliError("invalid_model_output", outcome_known=True)
+        ids.add(call_id)
         calls.append(
             ToolCallRequest(
                 id=call_id,

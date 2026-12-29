@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+from unittest.mock import Mock
 
 import httpx
 import pytest
 from app.integrations.ai_api.chat import OfficialChatTransport
 from app.integrations.ai_api.client import invoke_structured
 from app.integrations.ai_api.errors import AnalysisCliError
+from app.integrations.ai_api.tool_loop import BoundedToolLoop
+from app.integrations.ai_api.tools import AnalysisToolRuntime
 from app.services.ai_provider_models import AiProviderEngine
 
 SCHEMA = {
@@ -400,6 +403,65 @@ async def test_bounded_or_invalid_upstream_output_marks_outcome_known(
             maximum_result_bytes=4096,
         )
     assert err.value.outcome_known or err.value.no_model_execution
+
+
+@pytest.mark.parametrize(
+    ("reason", "second", "enabled"),
+    [
+        ("length", None, True),
+        ("content_filter", None, True),
+        ("stop", None, True),
+        (None, None, True),
+        ("tool_calls", {"id": "call_1"}, True),
+        ("tool_calls", {"id": " "}, True),
+        ("tool_calls", {"type": "custom"}, True),
+        ("tool_calls", {"function": {"name": " ", "arguments": "{}"}}, True),
+        ("tool_calls", {"function": {"name": "probe_video", "arguments": {}}}, True),
+        ("tool_calls", None, False),
+    ],
+)
+async def test_incomplete_or_ambiguous_tool_batches_never_reach_dispatch(
+    reason: str | None, second: dict[str, object] | None, enabled: bool
+) -> None:
+    call: dict[str, object] = {
+        "id": "call_1",
+        "type": "function",
+        "function": {"name": "probe_video", "arguments": "{}"},
+    }
+    calls = [call]
+    if second is not None:
+        # The first call is valid. No tool may see it if the next one is malformed.
+        calls.append({**call, "id": "call_2", **second})
+    choice = {
+        "finish_reason": reason,
+        "message": {"role": "assistant", "tool_calls": calls},
+    }
+    transport = OfficialChatTransport(
+        engine=AiProviderEngine.OPENAI,
+        base_url="https://api.openai.com/v1",
+        model="gpt-4o",
+        api_key="",
+        timeout_seconds=2,
+        maximum_bytes=4096,
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"choices": [choice]})
+        ),
+    )
+    runtime = Mock(spec_set=AnalysisToolRuntime)
+    runtime.openai_tools.return_value = (
+        [{"type": "function", "function": {"name": "probe_video"}}] if enabled else []
+    )
+    with pytest.raises(AnalysisCliError, match="^invalid_model_output$") as error:
+        await BoundedToolLoop().run(
+            model=transport,
+            runtime=runtime,
+            initial_messages=[{"role": "user", "content": "Inspect video"}],
+            schema=SCHEMA,
+            timeout_seconds=2,
+            maximum_result_bytes=4096,
+        )
+    assert error.value.outcome_known
+    runtime.execute.assert_not_called()
 
 
 @pytest.mark.asyncio
