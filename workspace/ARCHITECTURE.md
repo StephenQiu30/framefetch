@@ -9,26 +9,34 @@ description: 从输入到文件和报告，沿业务状态、外部调用与信�
 
 ## 1. 进程与入口
 
-下图按仓库中的进程与配置绘制。虚线表示按条件使用的连接。消息系统和模型密钥的部署条件见[待确认的运行边界](content/11-运维与治理/03-架构治理台账.md#待确认的运行边界)。
+跨模块依赖、资源成本和故障验证见[系统架构审查与重构](content/11-运维与治理/07-系统架构审查与重构.md)。投递和维护的运行证据见[治理台账](content/11-运维与治理/03-架构治理台账.md#跨服务的投递与维护)。
+
+下图按仓库中的进程与配置绘制。虚线表示按条件使用的连接。消息系统和模型密钥的部署条件见[跨进程信任边界](content/11-运维与治理/03-架构治理台账.md#跨进程信任边界)。
 
 ```mermaid
 flowchart TD
   Web["Web / Electron · 8101"] --> API["FastAPI · 8111"]
   App["原生客户端"] --> API
-  API --> DB[("PostgreSQL")]
+  API --> DB[("PostgreSQL · 业务状态与 Outbox")]
   API --> Redis[("Redis")]
-  DB --> Worker["worker · Outbox"]
+  Web -. 签名分片上传 .-> Objects[("MinIO")]
+  API -->|签名与合并| Objects
+  DB <--> Worker["业务 Worker · 投递、导入、报告和下载"]
   Worker <--> MQ["Kafka"]
+  MQ -->|状态通知| API
+  API -. 订阅与补读 .-> Web
   MQ -. 事件观察 .-> Observer["Agent 观察器"]
   Worker --> Runner["session-runner"]
   Runner --> Proxy["egress-proxy"]
   Runner -. 单次身份 .-> Identity["cookie-source"]
   Identity <--> Chrome["Chrome 扩展"]
-  MQ --> AI["analysis-worker"]
-  AI --> Gateway["私有模型网关"]
+  MQ -. 分析请求 .-> AI["analysis-worker"]
+  AI -. 步骤回执与报告发布事件 .-> DB
+  AI -. 受限推理 .-> Gateway["Pi 私有模型网关"]
+  API -. 管理员探测 .-> Gateway
   Gateway --> Model["官方模型 API"]
-  Worker --> Objects[("MinIO")]
-  AI --> Objects
+  Worker -->|校验导入、保存文件与导出报告| Objects
+  AI -. 读取已授权材料 .-> Objects
   Git["Git 原文"] --> Docs["Workspace · 8130"]
 ```
 

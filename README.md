@@ -72,7 +72,9 @@
 
 `docker-compose.yml` 定义共享业务服务和本地开发入口，`docker-compose-prod.yml` 提供生产覆盖，`docker-compose-env.yml` 单独描述基础服务。优先连接已有实例，仅在没有现成服务的环境才按[部署说明](workspace/content/11-运维与治理/01-部署与回退.md)准备依赖。先部署 Server，再让浏览器、Electron 或 App 连接。平台身份由普通 Chrome 扩展提供。
 
-业务 Compose 项目名为 `framefetch`，后端镜像为 `framefetch:local`。`runner_work` 与 `browser_profiles` 默认绑定现有持久卷 `video-server_runner_work`、`video-server_browser_profiles`，保留任务文件与浏览器会话；其他卷名可通过 `RUNNER_WORK_VOLUME_NAME`、`BROWSER_PROFILES_VOLUME_NAME` 指定。数据库、队列、对象存储与鉴权标识保持其现有配置。
+业务 Compose 项目名为 `framefetch`。API 和迁移使用 `framefetch:local`，业务与分析 Worker 使用 `framefetch-worker:local`，会话 Runner 使用 `framefetch-runner:local`。各镜像基于同一提交构建。仅会话 Runner 安装 Chromium。
+
+`runner_work` 与 `browser_profiles` 默认绑定现有持久卷 `video-server_runner_work`、`video-server_browser_profiles`，保留任务文件与浏览器会话。其他卷名可通过 `RUNNER_WORK_VOLUME_NAME`、`BROWSER_PROFILES_VOLUME_NAME` 指定。数据库、队列、对象存储与鉴权标识保持其现有配置。
 
 ### 前置条件
 
@@ -120,7 +122,7 @@ uv run --project backend python -m app.workers.bootstrap_admin \
 
 1. 登录后，在首页选择「剧本文档」，上传自己的 DOCX、PDF、TXT、Markdown 或 Fountain 文件。
 2. 在「剧本文档」列表核对导入状态；打开文档详情阅读正文与场景。下载记录、文档和管理列表会按屏幕宽度调整，窄屏将辅助信息并入记录摘要。
-3. 需要分析时，保持 `ANALYSIS_ENABLED=true` 并在 Web 管理后台「AI 渠道」配置三大官方模型渠道（火山引擎方舟、DeepSeek 或 OpenAI）；在素材详情选择 Skill、输出语言与提示词，完成后核对报告依据并导出 MD／DOCX。
+3. 需要分析时，先完成[官方渠道配置](#启用-ai-分析)，设置 `ANALYSIS_ENABLED=true` 并在 Web 管理后台「AI 渠道」配置三大官方模型渠道（火山引擎方舟、DeepSeek 或 OpenAI）；在素材详情选择 Skill、输出语言与提示词，完成后核对报告依据并导出 MD／DOCX。
 
 仅查看和管理导入素材不需要调用模型；平台链接下载的身份与网络条件见[使用范围](#使用范围与部署要求)。
 
@@ -263,7 +265,7 @@ docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps
 
 ### 启用 AI 分析
 
-`analysis-worker` 在 Docker Compose 中运行，禁止挂载宿主机 CLI 认证目录。启用 `ANALYSIS_ENABLED=true` 后，管理员可在「AI 渠道」中配置并测试火山引擎方舟、DeepSeek 和 OpenAI 的官方 API Key，选择当前启用的服务与模型。启用真实调用前请核对[密钥接触范围与进程职责](workspace/content/11-运维与治理/03-架构治理台账.md#待确认的运行边界)。
+配置独立的 `AI_PROVIDER_ENCRYPTION_KEY` 后再启用 `ANALYSIS_ENABLED=true`。已有渠道先按[密钥切换](workspace/content/07-AI分析/plan/01-官方模型接入实施计划.md#存量部署的密钥切换)核对密文。管理端探测和 `analysis-worker` 均通过 `model-gateway` 的私有套接字访问官方接口，禁止挂载宿主机 CLI 认证目录。启用后，管理员可在「AI 渠道」中配置并测试火山引擎方舟、DeepSeek 和 OpenAI 的官方 API Key，选择当前启用的服务与模型。启用真实调用前请核对[密钥接触范围与进程职责](workspace/content/11-运维与治理/03-架构治理台账.md#跨进程信任边界)。
 
 启用外部模型前，请使用已获授权样本完成一次真实分析验收，并确认模型服务条款和组织数据策略。
 

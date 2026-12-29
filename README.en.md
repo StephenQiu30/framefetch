@@ -70,7 +70,9 @@ Run `docker compose up -d --build --wait workspace` from the repository root. Th
 
 Use `docker-compose.yml` for shared services and local development. Apply `docker-compose-prod.yml` as the production override. The separate `docker-compose-env.yml` describes infrastructure for environments without existing services. Reuse the instances you already run. Deploy the Server first, then connect Web, Electron or mobile clients. Platform identity comes from the extension in your regular Chrome browser.
 
-The business Compose project is named `framefetch`; the backend image is `framefetch:local`. `runner_work` and `browser_profiles` bind to the existing persistent volumes `video-server_runner_work` and `video-server_browser_profiles` by default, preserving task files and browser sessions. Set `RUNNER_WORK_VOLUME_NAME` and `BROWSER_PROFILES_VOLUME_NAME` to use other volumes. Database, queue, object storage and authentication identifiers keep their existing configuration.
+The business Compose project is named `framefetch`. Build all three backend images from the same commit. The API and schema migration use `framefetch:local`. The business and analysis workers use `framefetch-worker:local`. Only the session Runner image `framefetch-runner:local` installs Chromium.
+
+`runner_work` and `browser_profiles` bind to the existing persistent volumes `video-server_runner_work` and `video-server_browser_profiles` by default, preserving task files and browser sessions. Set `RUNNER_WORK_VOLUME_NAME` and `BROWSER_PROFILES_VOLUME_NAME` to use other volumes. Database, queue, object storage and authentication identifiers keep their existing configuration.
 
 ### Requirements
 
@@ -166,7 +168,7 @@ Set `ANALYSIS_ENABLED=false` in `.env` when you only need downloads and screenpl
 
 ### Optional AI worker
 
-The `analysis-worker` service runs inside Docker Compose without access to host CLI credentials. Use **Admin → AI Providers** to configure and verify an official Volcengine Ark, DeepSeek or OpenAI API key. Select one active provider and model. Review [which processes can access the key](workspace/content/11-运维与治理/03-架构治理台账.md#待确认的运行边界) before enabling live requests.
+Set a separate `AI_PROVIDER_ENCRYPTION_KEY` before enabling analysis. [Check existing credentials](workspace/content/07-AI分析/plan/01-官方模型接入实施计划.md#存量部署的密钥切换) before switching keys. Both admin probes and `analysis-worker` use the private Pi gateway over a Unix socket. Keep host CLI credentials out of all containers. Use **Admin → AI Providers** to configure and verify an official Volcengine Ark, DeepSeek or OpenAI API key. Select one active provider and model. Review [which processes can access the key](workspace/content/11-运维与治理/03-架构治理台账.md#跨进程信任边界) before enabling live requests.
 
 Before enabling an external model, complete a real analysis acceptance with authorized material and review the provider's terms and your organization's data policy.
 

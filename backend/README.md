@@ -2,7 +2,9 @@
 
 FastAPI API、下载/分析领域逻辑、异步 Worker、当前态数据库 SQL 和 Python 测试位于本模块。
 
-所有 Python 与 `uv` 命令都应从 `backend/` 执行。数据库当前结构定义在可重复执行的 `sql/schema.sql`；由部署者按需在已有项目数据库中幂等加载；业务启动不创建基础服务，也不重复初始化已有环境。项目不维护迁移历史或旧 schema 兼容路径。本目录 `Dockerfile` 构建 API、Worker 与 Runner 镜像；前端使用 frontend/Dockerfile 独立构建。
+所有 Python 与 `uv` 命令都应从 `backend/` 执行。数据库当前结构定义在可重复执行的 `sql/schema.sql`，由部署者按需在已有项目数据库中幂等加载。业务启动不创建基础服务，也不重复初始化已有环境。项目不维护迁移历史或旧 schema 兼容路径。
+
+本目录 `Dockerfile` 从同一锁文件构建 `runtime`、`media-worker` 和 `session-runner`。开发环境的 `uv sync --frozen --dev` 包含 Runner 测试依赖。独立安装浏览器执行环境时使用 `uv sync --frozen --no-dev --group runner`。只有会话 Runner 需要安装锁定的 Chromium。前端使用独立的 `frontend/Dockerfile`。
 
 ## 解析引擎
 
@@ -137,7 +139,7 @@ API 使用 `runtime.py` 定义类型化的 `ApiServices`，在 `app.state.servic
 
 ## 统一 AI API 接入
 
-Web 管理界面提供火山引擎方舟、DeepSeek 和 OpenAI 官方服务预设。按实际输入类型核对模型能力，视频需支持图像输入。服务探测与真实分析分别验证。密钥只在服务端加密保存，配置和验收见[官方模型接入](../workspace/content/07-AI分析/design/01-官方模型接入设计.md)。
+Web 管理界面提供火山引擎方舟、DeepSeek 和 OpenAI 官方服务预设。按实际输入类型核对模型能力，视频需支持图像输入。服务探测与真实分析分别验证。模型凭据用独立密钥在服务端加密保存，管理端探测和分析请求只经过私有 Pi 网关，配置和验收见[官方模型接入](../workspace/content/07-AI分析/design/01-官方模型接入设计.md)。
 
 Web JSON、二进制和原生协议见[自托管与接口](../workspace/content/01-产品与接口/design/01-自托管与接口设计.md)。业务路由用 `ApiResponseRoute`，修改类型注解后重新导出契约并检查生成客户端。
 
@@ -146,7 +148,7 @@ Web JSON、二进制和原生协议见[自托管与接口](../workspace/content/
 管理视图的访问与统计边界见[工作台设计](../workspace/content/09-Web体验/design/01-工作台与管理设计.md#公开与管理)，故障归类和恢复见[运行手册](../workspace/content/11-运维与治理/04-故障定位与恢复.md)。
 
 
-消息回归需覆盖确认丢失、Worker 重启、重复投递、取消和模型请求中断。单元验证用受控时钟与替身，集成测试仅使用隔离数据库、测试主题和独立消费组。先读[恢复计划](../workspace/content/08-工作流编排/plan/01-任务调度与恢复实施计划.md)和[运行差异](../workspace/content/11-运维与治理/03-架构治理台账.md#待确认的运行边界)，不要中断业务作业或重放未知结果。
+消息回归需覆盖确认丢失、Worker 重启、重复投递、取消和模型请求中断。单元验证用受控时钟与替身，集成测试仅使用隔离数据库、测试主题和独立消费组。先读[恢复计划](../workspace/content/08-工作流编排/plan/01-任务调度与恢复实施计划.md)和[运行边界](../workspace/content/11-运维与治理/03-架构治理台账.md#跨进程信任边界)，不要中断业务作业或重放未知结果。
 
 ## 冷启动矩阵
 
@@ -195,6 +197,16 @@ WPC 不复用 Playwright context，也不操作宿主 Chrome。
 完整文件、冷启动、身份和客户端的证据分别核对，见[平台文件验收](../workspace/content/11-运维与治理/02-平台文件验收.md)。
 
 ## Kafka 投递验证
+
+部署检查与实际消费者共用 `KAFKA_BOOTSTRAP_SERVERS`、`DOWNLOAD_WORKER_THREADS`、`IMPORT_REPORT_WORKERS`，无需配置账户、模型或邮件。以下命令从后端目录执行。
+
+```sh
+python -m app.workers.check_kafka
+python -m app.workers.check_kafka --container kafka-start-local
+python -m app.workers.prepare_kafka_topics
+```
+
+第二条只适用于宿主机上已有的单节点 KRaft 容器，按实际容器名替换。通过 Docker 检查有效日志路径、集群身份和挂载，不需要为应用挂载 Docker Socket。第三条仅让 Broker 校验创建计划。确认目标集群和持久化、取得变更授权后，可执行 `python -m app.workers.prepare_kafka_topics --apply`，只按默认副本策略补齐缺项。创建后重新运行只读检查。已有主题不自动扩分区，数据迁移见[Kafka 连接与回退](../workspace/content/11-运维与治理/06-Kafka连接与回退.md)。
 
 在 backend 目录执行 `uv run --frozen python -m app.workers.check_kafka`，按当前环境检查全部业务主题及其死信主题。命令只读主题和消费组元数据，不输出组名、不创建主题、不加入消费组，也不阻塞 API 启动。退出码 0 表示分区数量和 Leader 满足单个 Worker 进程的配置，且消费组元数据可读。1 表示主题缺失、容量不足、分区不可用或组协调器还在恢复。2 表示配置、权限或连接检查失败。检查范围包括可选分析和去水印主题，下载服务可以独立运行。
 
