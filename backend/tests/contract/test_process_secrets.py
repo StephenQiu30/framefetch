@@ -54,4 +54,4 @@ def test_business_roles_use_explicit_scoped_secret_allowlists():
     worker = services["worker"]["environment"]
     assert "REDIS_URL" not in worker
     assert "AUTH_JWT_SECRET" not in worker
-    assert "RABBITMQ_WORKER_USER" in worker["RABBITMQ_URL"]
+    assert "KAFKA_BOOTSTRAP_SERVERS" in worker

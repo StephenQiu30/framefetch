@@ -26,9 +26,8 @@ from app.services.analysis_execution.screenplay_executor import (
     ScreenplayAnalysisExecutor,
 )
 from app.services.analysis_execution.video_executor import VideoAnalysisExecutor
-from app.workers.analysis import skill_activities
+from app.workers.analysis.command import SkillCommand
 from app.workers.analysis.skill_activities import SkillActivities
-from app.workers.analysis.skill_workflow import SkillCommand
 from tests.unit.workers.analysis.fakes import (
     NOW,
     FakeLoader,
@@ -276,7 +275,6 @@ async def test_replay_skips_completed_step_on_resume(
 async def test_cancel_requested_propagates_cancel_event_and_releases_lock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     queued_job = replace(
         running_job(),
         status="queued",

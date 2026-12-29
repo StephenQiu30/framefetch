@@ -59,9 +59,8 @@ async def test_download_worker_refuses_to_consume_before_schema_migration(
     sweeper = AsyncMock()
     runtime = DownloadWorkerRuntime(
         consumer=cast(Any, consumer),
-        inspection_activities=cast(Any, None),
-        temporal_address="127.0.0.1:1",
-        temporal_namespace="test",
+        inspect=cast(Any, None),
+        cancel=cast(Any, None),
         sweeper=cast(Any, sweeper),
         storage=cast(Any, None),
         runner=cast(Any, None),

@@ -20,7 +20,7 @@ OUTER_APP_LAYERS = (
     "app.workers",
 )
 INFRASTRUCTURE_PACKAGES = (
-    "aio_pika",
+    "aiokafka",
     "fastapi",
     "minio",
     "sqlalchemy",

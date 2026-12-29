@@ -1,8 +1,8 @@
 name: framefetch-env
 
-# Standalone PostgreSQL, RabbitMQ, Redis and MinIO provisioning.
+# Standalone PostgreSQL, Kafka, Redis and MinIO provisioning.
 # Start explicitly only when those services are not already provided.
-# Business services use docker-compose.yml; Temporal is provided separately.
+# Business services use docker-compose.yml.
 
 services:
   postgres:
@@ -23,56 +23,32 @@ services:
       timeout: 5s
       retries: 20
 
-  rabbitmq:
-    image: rabbitmq:3.13-management-alpine
-    container_name: framefetch-env-rabbitmq
-    hostname: rabbitmq
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: "${RABBITMQ_DEFAULT_USER:-video}"
-      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_DEFAULT_PASS:-video}"
-      RABBITMQ_DEFAULT_VHOST: "/"
+  kafka:
+    image: apache/kafka:4.4.0
     ports:
-      - "${INFRA_HOST_BIND:-127.0.0.1}:${HOST_RABBITMQ_PORT:-5673}:5672"
-      - "${INFRA_HOST_BIND:-127.0.0.1}:${HOST_RABBITMQ_MANAGEMENT_PORT:-15673}:15672"
-    volumes:
-      - video_env_rabbitmq_data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  rabbitmq-init:
-    image: rabbitmq:3.13-management-alpine
-    container_name: framefetch-env-rabbitmq-init
-    restart: "no"
+      - "${INFRA_HOST_BIND:-127.0.0.1}:9092:9092"
+      - "${INFRA_HOST_BIND:-127.0.0.1}:29092:29092"
     environment:
-      RABBITMQ_DEFAULT_USER: "${RABBITMQ_DEFAULT_USER:-video}"
-      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_DEFAULT_PASS:-video}"
-      RABBITMQ_VHOST: "${RABBITMQ_VHOST:-video}"
-      RABBITMQ_API_USER: "${RABBITMQ_API_USER:-video-api}"
-      RABBITMQ_API_PASS: "${RABBITMQ_API_PASS:-video-api-secret}"
-      RABBITMQ_WORKER_USER: "${RABBITMQ_WORKER_USER:-video-worker}"
-      RABBITMQ_WORKER_PASS: "${RABBITMQ_WORKER_PASS:-video-worker-secret}"
-      RABBITMQ_DLQ_USER: "${RABBITMQ_DLQ_USER:-video-dlq}"
-      RABBITMQ_DLQ_PASS: "${RABBITMQ_DLQ_PASS:-video-dlq-secret}"
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        admin="rabbitmqadmin --host rabbitmq --port 15672 --username $${RABBITMQ_DEFAULT_USER} --password $${RABBITMQ_DEFAULT_PASS}"
-        until $$admin --vhost=/ list vhosts >/dev/null 2>&1; do sleep 2; done
-        $$admin --vhost=/ declare vhost name="$${RABBITMQ_VHOST}"
-        declare_user() {
-          $$admin --vhost=/ declare user name="$$1" password="$$2" tags=none
-          $$admin --vhost=/ declare permission vhost="$${RABBITMQ_VHOST}" user="$$1" configure='.*' write='.*' read='.*'
-        }
-        declare_user "$${RABBITMQ_API_USER}" "$${RABBITMQ_API_PASS}"
-        declare_user "$${RABBITMQ_WORKER_USER}" "$${RABBITMQ_WORKER_PASS}"
-        declare_user "$${RABBITMQ_DLQ_USER}" "$${RABBITMQ_DLQ_PASS}"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: HOST://:9092,APP://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:9092,APP://host.docker.internal:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,APP:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: APP
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 4
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - video_env_kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, 127.0.0.1:9092, --list]
+      interval: 15s
+      timeout: 10s
+      retries: 10
 
   redis:
     image: redis:8-alpine
@@ -132,6 +108,6 @@ services:
 
 volumes:
   video_env_postgres_data:
-  video_env_rabbitmq_data:
+  video_env_kafka_data:
   video_env_redis_data:
   video_env_minio_data:

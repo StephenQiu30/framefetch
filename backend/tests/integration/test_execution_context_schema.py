@@ -8,6 +8,7 @@ import pytest
 from app.models import ArtifactRow, DownloadJobRow, MediaInspectionRow
 from app.models.download_intent import DownloadIntentRow
 from app.repositories.contracts import ArtifactCreate
+from app.services.download_execution.models import DownloadRequested
 from app.services.provider_failures import FailurePhase, ProviderFailure
 from pydantic import TypeAdapter
 from sqlalchemy import func, select, text, update
@@ -92,7 +93,9 @@ async def saved_chain(engine):
     sessions, intents, downloads, intent, create = await ready(engine)
     job = (await downloads.create_job(create, now=NOW)).job
     context = intent.execution_context
-    claimed = await downloads.claim_job(job.id, "worker", NOW, timedelta(minutes=1))
+    claimed = await downloads.claim_job(
+        DownloadRequested(job.id, 0, 0), "worker", NOW, timedelta(minutes=1)
+    )
     await downloads.record_execution_context(
         job.id, "worker", claimed.attempt, context, NOW
     )

@@ -14,6 +14,7 @@ from app.repositories.downloads.intent_repository import IntentRepository
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
 from app.schemas.downloads import DownloadResponse
 from app.schemas.inspections import InspectionResponse
+from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import DownloadCreate
 from app.services.downloads.fingerprints import HmacRequestFingerprinter
 from app.services.downloads.inspect_media import InspectMedia
@@ -127,7 +128,9 @@ async def test_actual_layer_context_persists_and_is_public(
             now=now,
         )
     ).job
-    lease = await downloads.claim_job(job.id, "worker", now, timedelta(minutes=1))
+    lease = await downloads.claim_job(
+        DownloadRequested(job.id, 0, 0), "worker", now, timedelta(minutes=1)
+    )
     await downloads.record_execution_context(
         job.id, "worker", lease.attempt, context, now
     )

@@ -16,7 +16,7 @@ AUDIT_ID = UUID("33333333-3333-4333-8333-333333333333")
 
 def test_all_declared_dead_letter_queues_can_be_replayed() -> None:
     assert ALLOWED_EVENTS["video.import.dead"] == "content.import.verify.requested"
-    # Skill runs are Temporal workflows; there is no analysis queue to replay into.
+    # Skill runs use separate reconciliation; there is no analysis queue to replay into.
     assert "video.analysis.dead" not in ALLOWED_EVENTS
 
 

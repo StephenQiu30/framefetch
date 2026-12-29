@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from app.integrations.messaging.envelope import EventEnvelope
-from app.integrations.messaging.topology import RabbitMqTopology, declare_durable_queue
+from app.integrations.messaging.kafka import topic_for
 from app.services.download_execution.models import ExecutionDisposition
 from app.workers.download.consumer import process_delivery
+from app.workers.download.message import parse_download_requested
 
 
 class FakeDelivery:
@@ -31,7 +33,7 @@ class FakeHandler:
         self.result = result
         self.error: Exception | None = None
 
-    async def execute(self, job_id):
+    async def execute(self, request):
         if self.error is not None:
             raise self.error
         return self.result
@@ -45,8 +47,17 @@ def body() -> bytes:
         aggregate_id=job_id,
         event_type="download.requested",
         occurred_at=datetime.now(UTC),
-        payload={"job_id": str(job_id), "attempt": 0, "version": 0},
+        payload={"job_id": str(job_id), "attempt": 1, "version": 3},
     ).to_bytes()
+
+
+async def test_consumer_preserves_expected_attempt_and_version_for_atomic_claim():
+    message = FakeDelivery(body())
+    handler = AsyncMock()
+    handler.execute.return_value = ExecutionDisposition.ACK
+    await process_delivery(message, handler)
+    handler.execute.assert_awaited_once_with(parse_download_requested(message.body))
+    assert message.acked == 1
 
 
 @pytest.mark.asyncio
@@ -96,60 +107,15 @@ async def test_consumer_logs_the_delivery_retry_budget(
     assert record.dlq_replay_count == 0
 
 
-class FakeQueue:
-    def __init__(self, bindings: list[tuple[object, str]]) -> None:
-        self.bindings = bindings
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "download.requested",
+        "analysis.report.publish.requested",
+        "content.import.verify.requested",
+    ],
+)
+def test_dead_topic_has_audited_replay(kind):
+    from app.workers.dlq.service import ALLOWED_EVENTS
 
-    async def bind(self, exchange: object, *, routing_key: str) -> None:
-        self.bindings.append((exchange, routing_key))
-
-
-class FakeExchange:
-    pass
-
-
-class FakeChannel:
-    def __init__(self) -> None:
-        self.exchanges: list[tuple[str, object, bool]] = []
-        self.queues: list[tuple[str, bool, dict[str, object]]] = []
-        self.exchange = FakeExchange()
-        self.dead_exchange = FakeExchange()
-        self.bindings: list[tuple[object, str]] = []
-
-    async def declare_exchange(self, name, *, type, durable):
-        self.exchanges.append((name, type, durable))
-        return self.dead_exchange if name.endswith(".dead") else self.exchange
-
-    async def declare_queue(self, name, *, durable, arguments):
-        self.queues.append((name, durable, arguments))
-        return FakeQueue(self.bindings)
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["download", "report", "imports"])
-async def test_business_topology_declares_and_binds_the_dead_letter_queue(kind) -> None:
-    channel = FakeChannel()
-    topology = RabbitMqTopology()
-    binding = getattr(topology, kind)
-
-    await declare_durable_queue(channel, topology, binding)
-
-    assert [name for name, _, _ in channel.exchanges] == [
-        "video.events",
-        "video.events.dead",
-    ]
-    assert channel.queues[0][2] == {
-        "x-message-ttl": 86_400_000,
-        "x-max-length": 10_000,
-        "x-dead-letter-exchange": "video.events.dead",
-        "x-dead-letter-routing-key": binding.dead_routing_key,
-    }
-    assert channel.queues[1] == (
-        binding.dead_queue,
-        True,
-        {"x-max-length": 10_000},
-    )
-    assert channel.bindings == [
-        (channel.exchange, binding.routing_key),
-        (channel.dead_exchange, binding.dead_routing_key),
-    ]
+    assert ALLOWED_EVENTS[topic_for(kind) + ".dead"] == kind

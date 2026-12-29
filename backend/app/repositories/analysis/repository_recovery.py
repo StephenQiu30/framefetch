@@ -1,4 +1,4 @@
-"""Workflow-driven retry and terminal analysis failure transitions."""
+"""Database-driven retry and terminal analysis failure transitions."""
 
 from __future__ import annotations
 
@@ -71,9 +71,15 @@ class AnalysisRecoveryRepository(AnalysisRepositoryBase):
             return analysis_job_snapshot(row)
 
     async def fail_run(
-        self, job_id: UUID, run_id: UUID, *, error_code: str, now: datetime
+        self,
+        job_id: UUID,
+        run_id: UUID,
+        *,
+        error_code: str,
+        now: datetime,
+        expired_only: bool = False,
     ) -> AnalysisJobSnapshot | None:
-        """Close a run whose Workflow can no longer execute it."""
+        """Close a run whose executor is no longer active."""
         async with self._sessions() as session, session.begin():
             row = await session.scalar(
                 select(AnalysisJobRow)
@@ -88,9 +94,18 @@ class AnalysisRecoveryRepository(AnalysisRepositoryBase):
                 "retry_wait",
             }:
                 return analysis_job_snapshot(row)
-            run = await self.active_run(session, row, for_update=True)
-            if row.stage == "publishing":
+            if row.stage == "publishing" or (
+                expired_only
+                and (
+                    row.status != "running"
+                    or (
+                        row.lease_expires_at is not None
+                        and as_utc(row.lease_expires_at) > as_utc(now)
+                    )
+                )
+            ):
                 return analysis_job_snapshot(row)
+            run = await self.active_run(session, row, for_update=True)
             unknown = await session.scalar(
                 select(AnalysisStepResultRow.step_key)
                 .where(

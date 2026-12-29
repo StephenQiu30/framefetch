@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
 from app.repositories.errors import RepositoryNotFound
+from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import DownloadCreate
 from app.services.downloads.inspection_models import FormatCreate, InspectionCreate
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -86,7 +87,9 @@ async def test_cancel_running_job_revokes_worker_lease(repository) -> None:
         ),
         now=now,
     )
-    await repository.claim_job(job_id, "worker", now, timedelta(seconds=60))
+    await repository.claim_job(
+        DownloadRequested(job_id, 0, 0), "worker", now, timedelta(seconds=60)
+    )
     cancelled = await repository.cancel_job(
         job_id, "a" * 64, now + timedelta(seconds=1)
     )

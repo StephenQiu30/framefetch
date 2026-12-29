@@ -1032,7 +1032,7 @@ CREATE TABLE IF NOT EXISTS analysis_retry_operations (
 
 ALTER TABLE analysis_retry_operations ADD COLUMN IF NOT EXISTS request_sha256 VARCHAR(64);
 
--- Model-call journal for SkillWorkflow resume. A row left in 'started' means a
+-- Model-call journal for analysis recovery. A row left in 'started' means a
 -- call may have reached the provider; it is never re-sent automatically.
 CREATE TABLE IF NOT EXISTS analysis_step_results (
     run_id UUID NOT NULL REFERENCES analysis_runs (id) ON DELETE CASCADE,
@@ -1302,7 +1302,7 @@ ALTER TABLE download_intents DROP CONSTRAINT IF EXISTS ck_download_intents_budge
 ALTER TABLE download_intents DROP CONSTRAINT IF EXISTS ck_download_intents_operation;
 ALTER TABLE download_intents DROP CONSTRAINT IF EXISTS ck_download_intents_retry;
 ALTER TABLE download_intents DROP CONSTRAINT IF EXISTS ck_download_intents_status;
--- Obsolete parse executions cannot replay under the new single Activity.
+-- Earlier parse executions lack the current generation and cannot be replayed.
 -- Preserve their records while invalidating the removed ownership protocol.
 DO $$
 BEGIN
@@ -1484,7 +1484,41 @@ WHERE error_code IS NOT NULL AND error_code NOT IN (
     'temp_space_exhausted','transcode_required','unsupported_source','worker_lost'
 );
 
-CREATE TABLE IF NOT EXISTS rabbitmq_dlq_replays (
+DO $$
+DECLARE
+    previous_table REGCLASS := to_regclass(format('%I.rabbitmq_dlq_replays', current_schema()));
+    replay_table REGCLASS := to_regclass(format('%I.kafka_dlq_replays', current_schema()));
+    old_name NAME;
+BEGIN
+    -- A fallback schema on search_path may belong to another installation.
+    IF previous_table IS NOT NULL THEN
+        IF replay_table IS NOT NULL THEN
+            RAISE EXCEPTION 'conflicting dead-letter replay tables in current schema';
+        END IF;
+        EXECUTE format('ALTER TABLE %s RENAME TO kafka_dlq_replays', previous_table);
+        replay_table := previous_table;
+    END IF;
+
+    -- RENAME TABLE preserves both the table OID and the old constraint names.
+    FOR old_name IN
+        SELECT conname FROM pg_constraint
+        WHERE conrelid = replay_table AND (
+            -- Includes the per-column NOT NULL constraints on PostgreSQL 18.
+            starts_with(conname::text, 'rabbitmq_dlq_replays_')
+            OR conname IN (
+                'uq_rabbitmq_dlq_replay_attempt', 'ck_rabbitmq_dlq_replay_queue',
+                'ck_rabbitmq_dlq_replay_status', 'ck_rabbitmq_dlq_replay_count'
+            )
+        )
+    LOOP
+        EXECUTE format(
+            'ALTER TABLE %s RENAME CONSTRAINT %I TO %I',
+            replay_table, old_name, replace(old_name, 'rabbitmq', 'kafka')
+        );
+    END LOOP;
+END $$;
+
+CREATE TABLE IF NOT EXISTS kafka_dlq_replays (
     id UUID PRIMARY KEY,
     source_queue VARCHAR(64) NOT NULL,
     original_event_id UUID NOT NULL,
@@ -1496,9 +1530,9 @@ CREATE TABLE IF NOT EXISTS rabbitmq_dlq_replays (
     error_code VARCHAR(128),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMPTZ,
-    CONSTRAINT uq_rabbitmq_dlq_replay_attempt
+    CONSTRAINT uq_kafka_dlq_replay_attempt
         UNIQUE (source_queue, original_event_id, replay_count),
-    CONSTRAINT ck_rabbitmq_dlq_replay_queue CHECK (
+    CONSTRAINT ck_kafka_dlq_replay_queue CHECK (
         source_queue IN (
             'video.download.dead',
             'video.analysis.dead',
@@ -1506,16 +1540,16 @@ CREATE TABLE IF NOT EXISTS rabbitmq_dlq_replays (
             'video.import.dead'
         )
     ),
-    CONSTRAINT ck_rabbitmq_dlq_replay_status CHECK (
+    CONSTRAINT ck_kafka_dlq_replay_status CHECK (
         status IN ('pending', 'published', 'failed')
     ),
-    CONSTRAINT ck_rabbitmq_dlq_replay_count CHECK (replay_count BETWEEN 1 AND 3)
+    CONSTRAINT ck_kafka_dlq_replay_count CHECK (replay_count BETWEEN 1 AND 3)
 );
 
-ALTER TABLE rabbitmq_dlq_replays
-    DROP CONSTRAINT IF EXISTS ck_rabbitmq_dlq_replay_queue;
-ALTER TABLE rabbitmq_dlq_replays
-    ADD CONSTRAINT ck_rabbitmq_dlq_replay_queue CHECK (
+ALTER TABLE kafka_dlq_replays
+    DROP CONSTRAINT IF EXISTS ck_kafka_dlq_replay_queue;
+ALTER TABLE kafka_dlq_replays
+    ADD CONSTRAINT ck_kafka_dlq_replay_queue CHECK (
         source_queue IN (
             'video.download.dead',
             'video.analysis.dead',

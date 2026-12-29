@@ -90,17 +90,6 @@ class ExecutionTransitions:
         except Exception:
             return ExecutionDisposition.REQUEUE
 
-    async def duplicate(self, job_id: UUID) -> ExecutionDisposition:
-        try:
-            job = await self._repository.get_job(job_id)
-        except ExecutionSourceUnavailable:
-            return ExecutionDisposition.ACK
-        except Exception:
-            return ExecutionDisposition.REQUEUE
-        if job.status == "queued":
-            return ExecutionDisposition.REQUEUE
-        return ExecutionDisposition.ACK
-
     async def convergence(self, job_id: UUID) -> ExecutionDisposition:
         try:
             job = await self._repository.get_job(job_id)

@@ -65,6 +65,7 @@ class IntentSnapshot:
 class IntentOperation:
     intent: IntentSnapshot
     url: EncryptedUrl = field(repr=False)
+    reclaimed: bool
 
 
 @dataclass(frozen=True, slots=True)

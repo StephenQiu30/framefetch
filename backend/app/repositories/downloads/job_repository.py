@@ -20,6 +20,7 @@ from app.repositories.errors import (
 )
 from app.repositories.quota_admission import lock_admission, reserve
 from app.repositories.repository_base import RepositoryBase
+from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import (
     DownloadCreate,
     JobSaveResult,
@@ -144,7 +145,7 @@ class JobRepository(RepositoryBase):
 
     async def claim_job(
         self,
-        job_id: UUID,
+        request: DownloadRequested,
         worker_id: str,
         now: datetime,
         lease_for: timedelta,
@@ -152,7 +153,9 @@ class JobRepository(RepositoryBase):
         statement = (
             update(DownloadJobRow)
             .where(
-                DownloadJobRow.id == job_id,
+                DownloadJobRow.id == request.job_id,
+                DownloadJobRow.attempt == request.attempt,
+                DownloadJobRow.version == request.version,
                 DownloadJobRow.source_kind == "remote_provider",
                 DownloadJobRow.status == "queued",
                 DownloadJobRow.attempt < DownloadJobRow.max_attempts,

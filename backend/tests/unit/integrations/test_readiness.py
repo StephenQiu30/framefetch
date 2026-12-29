@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-import aio_pika
 import httpx
 import pytest
 from app.core.config import Settings
@@ -15,27 +14,6 @@ from app.integrations.readiness import (
 )
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-
-
-class FakeConnection:
-    async def close(self) -> None:
-        return None
-
-
-@pytest.fixture
-def rabbitmq_is_available(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def connect(
-        url: str,
-        *,
-        timeout: float,
-        client_properties: dict[str, str],
-    ) -> FakeConnection:
-        assert url == "amqp://user:redacted@rabbit.test:5672/"
-        assert timeout == 1
-        assert client_properties["connection_name"] == "framefetch-server-api-readiness"
-        return FakeConnection()
-
-    monkeypatch.setattr(aio_pika, "connect", connect)
 
 
 @asynccontextmanager
@@ -51,7 +29,6 @@ async def runtime_probe(
         app_env="test",
         _env_file=None,
         database_url=str(engine.url),
-        rabbitmq_url="amqp://user:redacted@rabbit.test:5672/",
         runner_operator_base_urls=operator_runners or {},
         minio_endpoint="minio.test:9000",
         readiness_timeout_seconds=1,
@@ -65,8 +42,7 @@ async def runtime_probe(
         await probe.close()
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
-async def test_runtime_readiness_checks_database_minio_and_rabbitmq(
+async def test_runtime_readiness_checks_database_minio_without_broker(
     postgres_engine: AsyncEngine,
 ) -> None:
     async def respond(request: httpx.Request) -> httpx.Response:
@@ -77,7 +53,6 @@ async def test_runtime_readiness_checks_database_minio_and_rabbitmq(
         assert await probe.check() is True
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 async def test_runtime_readiness_fails_closed_without_exposing_dependency_error(
     postgres_engine: AsyncEngine,
 ) -> None:
@@ -89,7 +64,6 @@ async def test_runtime_readiness_fails_closed_without_exposing_dependency_error(
         assert await probe.check() is False
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 async def test_runtime_readiness_does_not_contact_media_runners(
     postgres_engine: AsyncEngine,
 ) -> None:
@@ -111,7 +85,6 @@ async def test_runtime_readiness_does_not_contact_media_runners(
     assert "x-runner.test" not in seen
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 async def test_runtime_readiness_survives_all_runners_being_unreachable(
     postgres_engine: AsyncEngine,
 ) -> None:
@@ -128,7 +101,6 @@ async def test_runtime_readiness_survives_all_runners_being_unreachable(
         assert await probe.check() is True
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 async def test_runtime_readiness_checks_the_active_postgres_schema(
     postgres_engine: AsyncEngine,
 ) -> None:
@@ -142,7 +114,6 @@ async def test_runtime_readiness_checks_the_active_postgres_schema(
         assert await probe.check() is False
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 @pytest.mark.parametrize("column", ["execution_context", "execution_context_attempt"])
 async def test_runtime_readiness_rejects_missing_download_execution_column(
     postgres_engine: AsyncEngine, column: str
@@ -160,7 +131,6 @@ async def test_runtime_readiness_rejects_missing_download_execution_column(
         await assert_download_execution_schema(postgres_engine)
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 async def test_runtime_readiness_rejects_wrong_download_execution_column_type(
     postgres_engine: AsyncEngine,
 ) -> None:
@@ -180,7 +150,6 @@ async def test_runtime_readiness_rejects_wrong_download_execution_column_type(
         await assert_download_execution_schema(postgres_engine)
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
 async def test_runtime_readiness_does_not_depend_on_analysis_worker(
     postgres_engine: AsyncEngine,
 ) -> None:
@@ -191,16 +160,13 @@ async def test_runtime_readiness_does_not_depend_on_analysis_worker(
         assert await probe.check() is True
 
 
-@pytest.mark.usefixtures("rabbitmq_is_available")
-@pytest.mark.parametrize("dependency", ["rabbitmq", "redis"])
+@pytest.mark.parametrize("dependency", ["redis"])
 async def test_core_dependency_failure_still_rejects_readiness(
     postgres_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch, dependency: str
 ) -> None:
     async def unavailable(*_args: object, **_kwargs: object) -> None:
         raise ConnectionError("core dependency offline")
 
-    if dependency == "rabbitmq":
-        monkeypatch.setattr(aio_pika, "connect", unavailable)
     async with runtime_probe(
         httpx.MockTransport(lambda _: httpx.Response(200)),
         postgres_engine,

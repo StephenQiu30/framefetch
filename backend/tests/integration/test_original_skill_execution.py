@@ -1,4 +1,4 @@
-"""Formal document tasks use isolated PostgreSQL, Temporal, and report publication."""
+"""Formal document tasks use isolated PostgreSQL, Kafka, and report publication."""
 
 from __future__ import annotations
 
@@ -8,14 +8,13 @@ import json
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from app.core.config import Settings
 from app.integrations.analysis_report_docx import PythonDocxAnalysisReportRenderer
 from app.integrations.analysis_skill_catalog import BuiltinAnalysisSkillCatalog
-from app.integrations.temporal_client import CommandPublisher
+from app.integrations.messaging.kafka import KafkaDelivery
 from app.models import (
     AnalysisDocumentLockRow,
     AnalysisRunRow,
@@ -50,19 +49,19 @@ from app.services.documents.preview import read_document_preview
 from app.services.downloads.fingerprints import HmacRequestFingerprinter
 from app.services.imports.errors import ImportPersistenceConflict
 from app.services.quotas import UserQuota
+from app.workers.analysis.command import SkillCommand
+from app.workers.analysis.main import process_delivery
 from app.workers.analysis.screenplay_artifacts import LocalScreenplayArtifactLoader
 from app.workers.analysis.screenplay_providers import (
     ConfiguredScreenplayAnalyzerResolver,
 )
 from app.workers.analysis.skill_activities import SkillActivities
-from app.workers.analysis.skill_workflow import SkillCommand, SkillWorkflow
 from app.workers.outbox.loop import OutboxPublisherLoop
 from app.workers.report.message import parse_report_requested
 from app.workers.report.publisher import ReportPublisher
 from docx import Document
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from temporalio.worker import Worker
 from tests.unit.workers.analysis.fixtures import valid_screenplay_mapping
 
 OWNER = "a" * 64
@@ -229,7 +228,7 @@ async def seed_document(sessions, storage, text=SOURCE):
     return identifier, digest
 
 
-class Fallback:
+class CapturingPublisher:
     def __init__(self):
         self.events = []
 
@@ -250,8 +249,8 @@ def creator(repository):
 
 
 @pytest.mark.parametrize("skill_id", ["article-format", "wechat-format", "xhs-format"])
-async def test_formal_document_outbox_temporal_full_source_reports_and_owner_guards(
-    postgres_engine, temporal_client, tmp_path, skill_id
+async def test_formal_document_outbox_kafka_full_source_reports_and_owner_guards(
+    postgres_engine, tmp_path, skill_id
 ):
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
     repository = SqlAlchemyAnalysisRepository(sessions)
@@ -354,16 +353,7 @@ async def test_formal_document_outbox_temporal_full_source_reports_and_owner_gua
         {("screenplay", "structured-report"): executor},
         Settings(app_env="test", _env_file=None),
     )
-    fallback = Fallback()
-    publisher = CommandPublisher(
-        fallback,
-        object(),
-        address="unused",
-        namespace="framefetch-test",
-        cancel_inspection=AsyncMock(),
-        analyses=repository,
-    )
-    publisher._client = temporal_client
+    publisher = CapturingPublisher()
     loop = OutboxPublisherLoop(
         repository=SqlAlchemyOutboxRepository(sessions),
         publisher=publisher,
@@ -371,27 +361,23 @@ async def test_formal_document_outbox_temporal_full_source_reports_and_owner_gua
         clock=lambda: datetime.now(UTC),
     )
     command = SkillCommand(str(view.id), str(view.run_id), view.run_no)
-    async with Worker(
-        temporal_client,
-        task_queue="ff-skill",
-        workflows=[SkillWorkflow],
-        activities=[activities.run, activities.reconcile],
-    ):
-        assert await loop.run_once() >= 1
-        status = await asyncio.wait_for(
-            temporal_client.get_workflow_handle(command.workflow_id).result(), 30
+    assert await loop.run_once() >= 1
+    event = next(x for x in publisher.events if x.event_type == "analysis.requested")
+    assert event.payload["run_id"] == command.run_id
+    for _ in range(2):
+        delivery = KafkaDelivery(event.to_bytes())
+        await asyncio.wait_for(
+            process_delivery(
+                delivery, skills=activities, timeout=command.timeout_seconds
+            ),
+            30,
         )
-        snapshot = await repository.get_job(view.id)
-        assert status == "running", (
-            status,
-            snapshot.error_code,
-            len(generator.requests),
-        )
+        assert delivery.result == "done"
     assert len(generator.requests) == 1
     await loop.run_once()
     report = [
         item
-        for item in fallback.events
+        for item in publisher.events
         if item.event_type == "analysis.report.publish.requested"
     ]
     assert len(report) == 1
@@ -442,9 +428,7 @@ async def test_formal_document_outbox_temporal_full_source_reports_and_owner_gua
 async def test_zero_scene_novel_executes_one_call_from_exact_persisted_text(
     postgres_engine, tmp_path, monkeypatch
 ):
-    from app.workers.analysis import skill_activities
 
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
     repository = SqlAlchemyAnalysisRepository(sessions)
     storage = Storage()
@@ -569,9 +553,7 @@ async def test_postgres_replay_skips_completed_step_across_claims(
 ):
     from app.models import AnalysisResultRow
     from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
-    from app.workers.analysis import skill_activities
 
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
     repository = SqlAlchemyAnalysisRepository(sessions)
     storage = Storage()
@@ -643,7 +625,7 @@ async def test_postgres_replay_skips_completed_step_across_claims(
         view.run_id,
         view.run_no,
         "worker-b",
-        datetime.now(UTC),
+        now + timedelta(seconds=61),
         timedelta(seconds=60),
     )
     assert reclaimed is not None

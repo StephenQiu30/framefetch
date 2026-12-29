@@ -1,20 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from uuid import UUID
 
 from app.integrations.messaging.envelope import EventEnvelope, EventEnvelopeError
+from app.services.download_execution.models import DownloadRequested
 
 
 class DownloadMessageError(ValueError):
     pass
-
-
-@dataclass(frozen=True, slots=True)
-class DownloadRequested:
-    job_id: UUID
-    attempt: int
-    version: int
 
 
 def parse_download_requested(body: bytes) -> DownloadRequested:

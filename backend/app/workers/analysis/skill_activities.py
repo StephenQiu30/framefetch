@@ -20,10 +20,8 @@ from app.services.analysis_execution.errors import classify_analysis_failure
 from app.services.analysis_execution.models import AnalysisExecutionOutput
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
 from app.services.analysis_execution.ports import AnalysisExecutionRepository
-from app.workers.analysis.skill_workflow import SkillCommand
+from app.workers.analysis.command import SkillCommand
 from app.workers.analysis.utilities import utc_now
-from temporalio import activity
-from temporalio.exceptions import ApplicationError
 
 _log = logging.getLogger(__name__)
 _HEARTBEAT_DB_TIMEOUT_SECONDS = 15
@@ -60,7 +58,6 @@ class SkillActivities:
         )
         self._model_slot = asyncio.Semaphore(1)
 
-    @activity.defn(name="run_analysis_skill")
     async def run(self, command: SkillCommand) -> str:
         identifier, run_id = UUID(command.job_id), UUID(command.run_id)
         cancel_event = asyncio.Event()
@@ -68,7 +65,7 @@ class SkillActivities:
         parent = asyncio.current_task()
         heartbeat: asyncio.Task[None] | None = None
         acquired = False
-        started = activity.info().started_time if activity.in_activity() else utc_now()
+        started = utc_now()
         execution_deadline = started + timedelta(seconds=command.timeout_seconds)
         try:
             waiting = await self.repository.get_job(identifier)
@@ -78,6 +75,8 @@ class SkillActivities:
                 or waiting.run_no != command.run_no
             ):
                 return "superseded"
+            if waiting.status == "running" and waiting.stage != "publishing":
+                return await self._reconcile(waiting)
             if waiting.status != "queued":
                 return waiting.status
             executor = self.executors.get((waiting.input_kind, waiting.result_contract))
@@ -93,7 +92,7 @@ class SkillActivities:
                 identifier,
                 run_id,
                 command.run_no,
-                command.workflow_id,
+                command.owner,
                 utc_now(),
                 timedelta(seconds=60),
             )
@@ -109,7 +108,7 @@ class SkillActivities:
                 repository=self.persistence,
                 job_id=identifier,
                 run_id=run_id,
-                owner=command.workflow_id,
+                owner=command.owner,
                 attempt=claimed.attempt,
                 clock=utc_now,
                 lease_for=timedelta(seconds=60),
@@ -141,7 +140,7 @@ class SkillActivities:
                         job_id=identifier,
                         run_id=run_id,
                         result=output.result,
-                        lease_owner=command.workflow_id,
+                        lease_owner=command.owner,
                         expected_version=current.version,
                         provider=output.provider,
                         model=output.model,
@@ -171,7 +170,7 @@ class SkillActivities:
             code = classify_analysis_failure(error)
             if code is not None:
                 return await self._close(command, code.value)
-            raise ApplicationError("Skill infrastructure unavailable") from None
+            raise RuntimeError("Skill infrastructure unavailable") from None
         finally:
             cancel_event.set()
             if acquired:
@@ -180,9 +179,21 @@ class SkillActivities:
                 heartbeat.cancel()
                 await asyncio.gather(heartbeat, return_exceptions=True)
 
-    @activity.defn(name="reconcile_analysis_skill")
-    async def reconcile(self, command: SkillCommand) -> str:
-        return await self._close(command, "worker_lost")
+    async def _reconcile(self, job: AnalysisJobSnapshot) -> str:
+        now = utc_now()
+        if job.lease_expires_at is not None and job.lease_expires_at > now:
+            raise RuntimeError("previous execution still active")
+        # A heartbeat may have renewed the lease between delivery and this write.
+        saved = await self.repository.fail_run(
+            job.id, job.run_id, error_code="worker_lost", now=now, expired_only=True
+        )
+        if saved is None or saved.run_id != job.run_id:
+            return "superseded"
+        if saved.status == "queued" or (
+            saved.status == "running" and saved.stage != "publishing"
+        ):
+            raise RuntimeError("execution still pending")
+        return saved.status
 
     async def _close(self, command: SkillCommand, code: str) -> str:
         saved = await self.repository.fail_run(
@@ -194,9 +205,8 @@ class SkillActivities:
         self, command: SkillCommand, state: _State, parent: asyncio.Task[str] | None
     ) -> None:
         while True:
-            phase = "activity_heartbeat"
+            phase = "lease_check"
             try:
-                activity.heartbeat()
                 async with asyncio.timeout(_HEARTBEAT_DB_TIMEOUT_SECONDS):
                     phase = "read_job"
                     job = await self.repository.get_job(UUID(command.job_id))

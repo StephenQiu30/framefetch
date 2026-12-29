@@ -123,7 +123,7 @@ async def test_retry_keeps_lock_until_terminal_failure(analysis_db) -> None:
     )
     assert retrying.status == "retry_wait"
     assert await lock_count(analysis_db) == 1
-    # The SkillWorkflow timer owns the retry; an early wake-up cannot claim.
+    # The database retry deadline owns the retry; an early wake-up cannot claim.
     assert (
         await analysis_db.repository.claim_run(
             command.id, command.run_id, 1, "worker-b", NOW, timedelta(seconds=30)
@@ -166,12 +166,23 @@ async def test_replacement_activity_takes_over_run_and_fences_old_owner(
         )
         is None
     )
+    assert (
+        await analysis_db.repository.claim_run(
+            command.id,
+            command.run_id,
+            1,
+            "replacement",
+            NOW + timedelta(seconds=1),
+            timedelta(seconds=30),
+        )
+        is None
+    )
     taken = await analysis_db.repository.claim_run(
         command.id,
         command.run_id,
         1,
         "replacement",
-        NOW + timedelta(seconds=1),
+        NOW + timedelta(seconds=31),
         timedelta(seconds=30),
     )
     # Takeover continues the same business attempt instead of consuming another.
@@ -181,6 +192,15 @@ async def test_replacement_activity_takes_over_run_and_fences_old_owner(
         "replacement",
         "preparing",
     )
+    current = await analysis_db.repository.fail_run(
+        command.id,
+        command.run_id,
+        error_code="worker_lost",
+        now=NOW + timedelta(seconds=32),
+        expired_only=True,
+    )
+    assert current is not None and current.status == "running"
+    assert current.lease_owner == "replacement"
     assert not await analysis_db.repository.heartbeat(
         command.id,
         "lost-attempt",

@@ -23,8 +23,8 @@ AdmissionKind = Literal[
 
 
 async def lock_admission(session: AsyncSession, owner_hash: str) -> None:
-    # User quota remains transactional. Global throughput is controlled by
-    # RabbitMQ prefetch and bounded worker concurrency, not an API admission lock.
+    # Serialize each owner's quota update. Kafka partitions and consumer group
+    # sizes bound concurrent work after the transaction commits.
     await lock_owner(session, owner_hash)
 
 

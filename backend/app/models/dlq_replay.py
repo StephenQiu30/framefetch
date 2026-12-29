@@ -1,4 +1,4 @@
-"""Audited RabbitMQ dead-letter replay facts."""
+"""Audited Kafka dead-letter replay facts."""
 
 from __future__ import annotations
 
@@ -19,25 +19,25 @@ from app.core.db import Base, utc_now
 
 
 class DlqReplayRow(Base):
-    __tablename__ = "rabbitmq_dlq_replays"
+    __tablename__ = "kafka_dlq_replays"
     __table_args__ = (
         UniqueConstraint(
             "source_queue",
             "original_event_id",
             "replay_count",
-            name="uq_rabbitmq_dlq_replay_attempt",
+            name="uq_kafka_dlq_replay_attempt",
         ),
         CheckConstraint(
             "source_queue IN ('video.download.dead','video.analysis.dead',"
             "'video.analysis-report.dead','video.import.dead')",
-            name="ck_rabbitmq_dlq_replay_queue",
+            name="ck_kafka_dlq_replay_queue",
         ),
         CheckConstraint(
             "status IN ('pending','published','failed')",
-            name="ck_rabbitmq_dlq_replay_status",
+            name="ck_kafka_dlq_replay_status",
         ),
         CheckConstraint(
-            "replay_count BETWEEN 1 AND 3", name="ck_rabbitmq_dlq_replay_count"
+            "replay_count BETWEEN 1 AND 3", name="ck_kafka_dlq_replay_count"
         ),
     )
 

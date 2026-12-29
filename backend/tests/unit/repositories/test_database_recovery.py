@@ -7,6 +7,7 @@ import pytest
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
 from app.repositories.errors import LeaseConflict
 from app.repositories.outbox_repository import SqlAlchemyOutboxRepository
+from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import DownloadCreate
 from app.services.downloads.inspection_models import FormatCreate, InspectionCreate
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -71,6 +72,22 @@ async def _queued_job(repository, *, max_attempts: int = 3):
     return job_id, now
 
 
+async def test_expired_outbox_owner_cannot_settle_even_before_reclaim(
+    repository, outbox
+):
+    _, now = await _queued_job(repository)
+    lease = timedelta(seconds=30)
+    (item,) = await outbox.claim_outbox("first", now, lease)
+    expired = now + lease
+    assert not await outbox.mark_outbox_published(item.id, "first", expired)
+    assert not await outbox.mark_outbox_failed(
+        item.id, "first", expired, "timeout", expired + lease
+    )
+    (reclaimed,) = await outbox.claim_outbox("next", expired, lease)
+    assert reclaimed.id == item.id
+    assert await outbox.mark_outbox_published(item.id, "next", expired)
+
+
 @pytest.mark.asyncio
 async def test_stale_queued_job_is_republished_without_changing_identity(
     repository,
@@ -80,6 +97,7 @@ async def test_stale_queued_job_is_republished_without_changing_identity(
     initial = await outbox.claim_outbox(
         "publisher", now, timedelta(seconds=30), limit=10
     )
+    assert await repository.recover_stale_queued(now, now, limit=10) == ()
     assert await outbox.mark_outbox_published(initial[0].id, "publisher", now)
 
     assert await repository.recover_stale_queued(
@@ -95,6 +113,15 @@ async def test_stale_queued_job_is_republished_without_changing_identity(
     assert recovered[0].aggregate_id == job_id
     assert recovered[0].payload["version"] == 0
     assert (await repository.get_job(job_id)).version == 0
+    failed_at = now + timedelta(seconds=60)
+    assert await outbox.mark_outbox_failed(
+        recovered[0].id,
+        "publisher",
+        failed_at,
+        "timeout",
+        failed_at + timedelta(minutes=1),
+    )
+    assert await repository.recover_stale_queued(failed_at, failed_at, limit=10) == ()
 
 
 @pytest.mark.asyncio
@@ -105,7 +132,9 @@ async def test_active_workspace_task_ids_only_tracks_live_download_leases(
 
     assert await repository.active_workspace_task_ids(now) == frozenset()
 
-    await repository.claim_job(job_id, "worker", now, timedelta(seconds=30))
+    await repository.claim_job(
+        DownloadRequested(job_id, 0, 0), "worker", now, timedelta(seconds=30)
+    )
     assert await repository.active_workspace_task_ids(now) == {
         f"download_{job_id.hex}_1"
     }
@@ -125,7 +154,9 @@ async def test_stale_lease_is_requeued_with_a_new_outbox_event(
     )
     assert len(initial) == 1
     assert await outbox.mark_outbox_published(initial[0].id, "publisher", now)
-    await repository.claim_job(job_id, "dead-worker", now, timedelta(seconds=30))
+    await repository.claim_job(
+        DownloadRequested(job_id, 0, 0), "dead-worker", now, timedelta(seconds=30)
+    )
 
     reclaimed = await repository.reclaim_stale(now + timedelta(seconds=31), limit=10)
     assert reclaimed == (job_id,)
@@ -159,8 +190,24 @@ async def test_stale_lease_is_requeued_with_a_new_outbox_event(
     assert await outbox.mark_outbox_published(
         failed_event.id, "publisher", now + timedelta(seconds=42)
     )
+    # A delayed delivery from the old attempt, or a wrong version of the
+    # current one, must not acquire the new lease.
+    for stale in (
+        DownloadRequested(job_id, 0, 0),
+        DownloadRequested(job_id, 0, first.payload["version"]),
+        DownloadRequested(job_id, first.payload["attempt"], 0),
+    ):
+        assert (
+            await repository.claim_job(
+                stale,
+                "stale-worker",
+                now + timedelta(seconds=43),
+                timedelta(seconds=30),
+            )
+            is None
+        )
     next_attempt = await repository.claim_job(
-        job_id,
+        DownloadRequested(job_id, first.payload["attempt"], first.payload["version"]),
         "worker-after-retry",
         now + timedelta(seconds=43),
         timedelta(seconds=30),
@@ -171,7 +218,9 @@ async def test_stale_lease_is_requeued_with_a_new_outbox_event(
 @pytest.mark.asyncio
 async def test_stale_last_attempt_fails_without_requeue(repository) -> None:
     job_id, now = await _queued_job(repository, max_attempts=1)
-    await repository.claim_job(job_id, "dead-worker", now, timedelta(seconds=30))
+    await repository.claim_job(
+        DownloadRequested(job_id, 0, 0), "dead-worker", now, timedelta(seconds=30)
+    )
 
     assert await repository.reclaim_stale(now + timedelta(seconds=31), limit=10) == (
         job_id,
@@ -183,7 +232,9 @@ async def test_stale_last_attempt_fails_without_requeue(repository) -> None:
 @pytest.mark.asyncio
 async def test_retryable_failure_waits_before_outbox_release(repository) -> None:
     job_id, now = await _queued_job(repository)
-    await repository.claim_job(job_id, "worker", now, timedelta(seconds=30))
+    await repository.claim_job(
+        DownloadRequested(job_id, 0, 0), "worker", now, timedelta(seconds=30)
+    )
     retry_at = now + timedelta(seconds=20)
 
     failed = await repository.complete_failure(
@@ -211,20 +262,29 @@ async def test_restarted_worker_recovers_durable_job_and_fences_old_attempt(
     postgres_engine: AsyncEngine, repository
 ) -> None:
     job_id, now = await _queued_job(repository)
-    await repository.claim_job(job_id, "before-restart", now, timedelta(seconds=30))
+    await repository.claim_job(
+        DownloadRequested(job_id, 0, 0), "before-restart", now, timedelta(seconds=30)
+    )
     restarted = SqlAlchemyDownloadRepository(
         async_sessionmaker(postgres_engine, expire_on_commit=False)
     )
     recovered_at = now + timedelta(seconds=31)
     assert await restarted.reclaim_stale(recovered_at) == (job_id,)
     assert await restarted.release_ready_retries(recovered_at) == (job_id,)
+    released = await restarted.get_job(job_id)
     claimed = await restarted.claim_job(
-        job_id, "after-restart", recovered_at, timedelta(seconds=30)
+        DownloadRequested(job_id, released.attempt, released.version),
+        "after-restart",
+        recovered_at,
+        timedelta(seconds=30),
     )
     assert claimed is not None and claimed.attempt == 2
     assert (
         await restarted.claim_job(
-            job_id, "duplicate-worker", recovered_at, timedelta(seconds=30)
+            DownloadRequested(job_id, released.attempt, released.version),
+            "duplicate-worker",
+            recovered_at,
+            timedelta(seconds=30),
         )
         is None
     )

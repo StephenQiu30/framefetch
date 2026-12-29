@@ -6,7 +6,6 @@ requires-python = ">=3.12,<3.13"
 readme = "README.md"
 license = { text = "MIT" }
 dependencies = [
-  "aio-pika>=9.5,<10",
   "asyncpg>=0.30,<1",
   "bgutil-ytdlp-pot-provider==2.0.0",
   "cryptography>=45,<47",
@@ -14,7 +13,6 @@ dependencies = [
   "starlette>=1,<2",
   "httpx>=0.28,<1",
   "yt-dlp-ejs==0.8.0",
-  "pamqp>=3.3,<4",
   "minio>=7.2,<8",
   "pydantic>=2.7,<3",
   "pydantic-settings>=2.7,<3",
@@ -34,9 +32,9 @@ dependencies = [
   "botocore>=1.40,<2",
   "redis>=6.4,<7",
   "pillow>=12,<13",
-  "temporalio==1.33.0",
   "playwright==1.63.0",
   "yt-dlp-getpot-wpc==1.1.2",
+  "aiokafka>=0.15.0",
 ]
 
 [dependency-groups]

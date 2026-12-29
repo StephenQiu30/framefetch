@@ -247,8 +247,7 @@ def test_compose_does_not_bundle_host_managed_infrastructure() -> None:
     for service in (
         "postgres",
         "database-init",
-        "rabbitmq",
-        "rabbitmq-init",
+        "kafka",
         "redis",
         "minio",
         "minio-init",
@@ -378,8 +377,8 @@ def test_background_loops_share_one_private_worker_container() -> None:
         assert retired not in services
     worker = services["worker"]
     assert worker["environment"]["SERVICE_ROLE"] == "worker"
-    assert "RABBITMQ_WORKER_USER" in worker["environment"]["RABBITMQ_URL"]
-    assert "RABBITMQ_WORKER_PASS" in worker["environment"]["RABBITMQ_URL"]
+    assert "KAFKA_BOOTSTRAP_SERVERS" in worker["environment"]
+    assert "KAFKA_BOOTSTRAP_SERVERS" in services["api"]["environment"]
     assert "env_file" not in worker
     assert "runner_egress_net" in worker["networks"]
     assert "ports" not in worker
@@ -424,7 +423,7 @@ def test_compose_isolates_media_dependencies_and_preserves_api_readiness() -> No
     assert analysis_worker["environment"]["SERVICE_ROLE"] == "analysis-worker"
     assert analysis_worker["networks"] == ["app_net"]
     assert "ports" not in analysis_worker
-    for forbidden in ("RABBITMQ_URL", "RUNNER_HMAC_SECRET", "COOKIE_SOURCE_TOKEN"):
+    for forbidden in ("RUNNER_HMAC_SECRET", "COOKIE_SOURCE_TOKEN"):
         assert forbidden not in analysis_worker["environment"]
     assert any(
         entry.startswith("/tmp/framefetch-analysis:")
@@ -513,12 +512,46 @@ def test_anonymous_runner_retains_private_network_and_workspace() -> None:
         assert "runner_egress_net" in services[service]["networks"]
 
 
+def test_infrastructure_broker_writes_to_the_mounted_data_volume() -> None:
+    config = load_compose(ENV_COMPOSE_PATH)
+    kafka = config["services"]["kafka"]
+    log_dir = kafka["environment"]["KAFKA_LOG_DIRS"]
+    assert log_dir.startswith("/")
+    assert f"video_env_kafka_data:{log_dir}" in kafka["volumes"]
+    assert "video_env_kafka_data" in config["volumes"]
+    assert kafka["environment"].get("KAFKA_METADATA_LOG_DIR", log_dir) == log_dir
+
+
+def test_default_partitions_cover_the_configured_worker_concurrency() -> None:
+    from app.workers.check_kafka import required_partitions
+
+    kafka = load_compose(ENV_COMPOSE_PATH)["services"]["kafka"]
+    for template in (ENV_EXAMPLE_PATH, ROOT.parent / ".env.prod.example"):
+        settings = Settings(
+            _env_file=None,
+            download_worker_threads=int(
+                _env_value(template, "DOWNLOAD_WORKER_THREADS")
+            ),
+            import_report_workers=int(_env_value(template, "IMPORT_REPORT_WORKERS")),
+        )
+        assert kafka["environment"]["KAFKA_NUM_PARTITIONS"] >= max(
+            required_partitions(settings).values()
+        )
+
+
 def test_compose_has_shared_business_production_and_infrastructure_files() -> None:
     assert {path.name for path in ROOT.parent.glob("*compose*.y*ml")} == {
         "docker-compose.yml",
         "docker-compose-env.yml",
         "docker-compose-prod.yml",
+        "docker-compose-kafka.yml",
     }
+    override = load_compose(ROOT.parent / "docker-compose-kafka.yml")
+    assert override["networks"]["existing_kafka"]["external"] is True
+    assert set(override["services"]) == {"api", "worker", "analysis-worker"}
+    for client in override["services"].values():
+        assert client["networks"] == ["existing_kafka"]
+        assert "KAFKA_BOOTSTRAP_SERVERS" in client["environment"]
     compose = load_compose(COMPOSE_PATH)
     assert not any("extends" in service for service in compose["services"].values())
     assert "database-init" not in load_compose(ENV_COMPOSE_PATH)["services"]

@@ -17,6 +17,9 @@ from app.integrations.messaging.envelope import (
 )
 from app.repositories.contracts import OutboxSnapshot
 
+# Leave connections in the shared worker pool for claims and heartbeats.
+_MAX_CONCURRENT_PUBLISHES = 4
+
 
 class OutboxStateConflict(RuntimeError):
     """The claimed outbox lease was lost before its result was stored."""
@@ -105,25 +108,48 @@ class OutboxPublisherLoop:
             self._settings.claim_lease,
             limit=self._settings.batch_size,
         )
+        expires_at = now + self._settings.claim_lease
+        by_key: dict[UUID, list[OutboxSnapshot]] = {}
         for event in events:
-            try:
-                envelope = self._envelope(event)
-                await self._publisher.publish(envelope)
-            except asyncio.CancelledError:
-                await asyncio.shield(self._mark_failed(event, "publisher_cancelled"))
-                raise
-            except EventEnvelopeError:
-                await self._mark_failed(event, "event_validation_failed")
-            except Exception as exc:
-                code = f"broker_publish_failed:{type(exc).__name__}"
-                await self._mark_failed(event, code)
-            else:
-                marked = await self._repository.mark_outbox_published(
-                    event.id, self._publisher_id, self._now()
-                )
-                if not marked:
-                    raise OutboxStateConflict("outbox publish lease was lost")
+            by_key.setdefault(event.aggregate_id, []).append(event)
+
+        slots = asyncio.Semaphore(_MAX_CONCURRENT_PUBLISHES)
+
+        async def dispatch(batch: list[OutboxSnapshot]) -> None:
+            for item in batch:
+                async with slots:
+                    if self._now() >= expires_at:
+                        return  # Leave expired claims for the next poll.
+                    await self._publish(item)
+
+        # Preserve order for a single aggregate. A failed DB receipt must not
+        # leave detached tasks publishing in the next polling cycle.
+        results = await asyncio.gather(
+            *(dispatch(batch) for batch in by_key.values()), return_exceptions=True
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
         return len(events)
+
+    async def _publish(self, event: OutboxSnapshot) -> None:
+        try:
+            envelope = self._envelope(event)
+            await self._publisher.publish(envelope)
+        except asyncio.CancelledError:
+            await asyncio.shield(self._mark_failed(event, "publisher_cancelled"))
+            raise
+        except EventEnvelopeError:
+            await self._mark_failed(event, "event_validation_failed")
+        except Exception as exc:
+            code = f"broker_publish_failed:{type(exc).__name__}"
+            await self._mark_failed(event, code)
+        else:
+            marked = await self._repository.mark_outbox_published(
+                event.id, self._publisher_id, self._now()
+            )
+            if not marked:
+                raise OutboxStateConflict("outbox publish lease was lost")
 
     async def _mark_failed(self, event: OutboxSnapshot, code: str) -> None:
         now = self._now()

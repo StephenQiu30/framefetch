@@ -15,6 +15,7 @@ from app.models import (
 from app.repositories.contracts import ArtifactCreate
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
 from app.repositories.errors import LeaseConflict
+from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import (
     DownloadCreate as ApplicationDownloadCreate,
 )
@@ -136,7 +137,7 @@ async def test_download_repository_handles_the_complete_application_lifecycle(
     assert other_owner.total == 0
 
     claimed = await repository.claim_job(
-        job_id,
+        DownloadRequested(job_id, 0, 0),
         "worker-1",
         NOW,
         timedelta(minutes=1),

@@ -117,11 +117,6 @@ def _default_analysis_workspace_root() -> Path:
 
 
 class Settings(BaseSettings):
-    temporal_address: str = Field(
-        default="127.0.0.1:7233", min_length=1, max_length=255
-    )
-    temporal_namespace: str = Field(default="framefetch", min_length=1, max_length=255)
-
     """Load one validated configuration model from the root environment."""
 
     model_config = SettingsConfigDict(
@@ -156,12 +151,8 @@ class Settings(BaseSettings):
     )
 
     database_url: str = "postgresql+asyncpg://video:video@localhost:5432/video"
-    rabbitmq_url: str = "amqp://video-api:video-api-secret@localhost:5673/video"
-    rabbitmq_connection_timeout_seconds: float = Field(default=10, ge=1, le=60)
-    rabbitmq_publish_timeout_seconds: float = Field(default=10, ge=1, le=60)
-    rabbitmq_heartbeat_seconds: int = Field(default=60, ge=10, le=600)
-    rabbitmq_reconnect_interval_seconds: float = Field(default=5, ge=1, le=60)
-    worker_prefetch: int = Field(default=2, ge=1, le=32)
+    kafka_bootstrap_servers: str = Field(default="127.0.0.1:9092", min_length=1)
+    import_report_workers: int = Field(default=2, ge=1, le=32)
     download_worker_threads: int = Field(default=4, ge=1, le=64)
     outbox_batch_size: int = Field(default=50, ge=1, le=200)
     outbox_poll_interval_seconds: float = Field(default=1.0, ge=0.1, le=60)
@@ -556,11 +547,8 @@ class Settings(BaseSettings):
             value.startswith(("development-", "video-")) or "replace-with" in value
             for value in secret_values
         )
-        rabbitmq_url = ""
-        if self.service_role in {"api", "worker"}:
-            rabbitmq_url = self.rabbitmq_url
         insecure_urls = any(
-            marker in f"{self.database_url} {rabbitmq_url}"
+            marker in self.database_url
             for marker in ("video:video@", "replace-with", "-secret@")
         )
         # Only processes that encrypt or decrypt URLs/provider keys receive this

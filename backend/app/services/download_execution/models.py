@@ -4,6 +4,14 @@ from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
+from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadRequested:
+    job_id: UUID
+    attempt: int
+    version: int
 
 
 class ExecutionDisposition(StrEnum):

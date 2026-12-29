@@ -8,10 +8,11 @@ from datetime import timedelta
 
 from app.core.config import Settings
 from app.core.db import create_session_factory
+from app.core.supervision import supervise_group
 from app.integrations.imports.verifier_factory import build_screenplay_verifier
 from app.integrations.imports.video import Mp4ImportVerifier, VideoVerificationSettings
 from app.integrations.imports.workspace import PrivateImportWorkspace
-from app.integrations.messaging.topology import RabbitMqTopology
+from app.integrations.messaging.kafka import KafkaConsumer
 from app.integrations.object_storage import MinioObjectStorage
 from app.integrations.thumbnail_storage import MinioThumbnailStorage
 from app.repositories.documents.import_execution_repository import (
@@ -28,7 +29,7 @@ from app.services.import_execution.models import ImportExecutionSettings
 from app.services.import_execution.routing import RoutedImportExecution
 from app.services.import_execution.service import ImportExecution, ImportRecoverySweeper
 from app.workers.download.thumbnail import ArtifactThumbnailRecovery
-from app.workers.imports.consumer import RabbitMqImportConsumer
+from app.workers.imports.consumer import process_delivery
 from app.workers.imports.runtime_support import utc_now, worker_id
 from app.workers.imports.thumbnail_backfill import DownloadThumbnailBackfill
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -36,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 @dataclass(slots=True)
 class ImportWorkerRuntime:
-    consumer: RabbitMqImportConsumer
+    consumer: KafkaConsumer
     sweeper: ImportRecoverySweeper
     document_sweeper: DocumentImportRecoverySweeper
     thumbnail_backfill: DownloadThumbnailBackfill
@@ -45,7 +46,7 @@ class ImportWorkerRuntime:
         await _serve(self, stop)
 
     async def close(self) -> None:
-        await self.consumer.close()
+        pass
 
 
 def build_runtime(settings: Settings, engine: AsyncEngine) -> ImportWorkerRuntime:
@@ -103,16 +104,14 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> ImportWorkerRuntim
         clock=utc_now,
         settings=execution_settings,
     )
-    topology = RabbitMqTopology()
+
+    handler = RoutedImportExecution(video_execution, document_execution)
     return ImportWorkerRuntime(
-        consumer=RabbitMqImportConsumer(
-            settings.rabbitmq_url,
-            topology,
-            RoutedImportExecution(video_execution, document_execution),
-            prefetch=settings.worker_prefetch,
-            connection_timeout=settings.rabbitmq_connection_timeout_seconds,
-            heartbeat=settings.rabbitmq_heartbeat_seconds,
-            reconnect_interval=settings.rabbitmq_reconnect_interval_seconds,
+        consumer=KafkaConsumer(
+            settings.kafka_bootstrap_servers,
+            "content.import.verify.requested",
+            lambda message: process_delivery(message, handler),
+            workers=settings.import_report_workers,
         ),
         sweeper=ImportRecoverySweeper(
             repository,
@@ -150,26 +149,10 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> ImportWorkerRuntim
 
 
 async def _serve(runtime: ImportWorkerRuntime, stop: asyncio.Event) -> None:
-    consumer = asyncio.create_task(runtime.consumer.run(stop))
-    sweeper = asyncio.create_task(runtime.sweeper.run(stop))
-    document_sweeper = asyncio.create_task(runtime.document_sweeper.run(stop))
-    thumbnail_backfill = asyncio.create_task(runtime.thumbnail_backfill.run(stop))
-    stop_wait = asyncio.create_task(stop.wait())
-    tasks = (consumer, sweeper, document_sweeper, thumbnail_backfill)
-    try:
-        await asyncio.wait(
-            {consumer, sweeper, document_sweeper, thumbnail_backfill, stop_wait},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        stop.set()
-        await runtime.consumer.close()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        for task in tasks:
-            if task.cancelled():
-                continue
-            failure = task.exception()
-            if failure is not None:
-                raise failure
-    finally:
-        stop_wait.cancel()
-        await asyncio.gather(stop_wait, return_exceptions=True)
+    await supervise_group(
+        stop,
+        runtime.consumer.run,
+        runtime.sweeper.run,
+        runtime.document_sweeper.run,
+        runtime.thumbnail_backfill.run,
+    )

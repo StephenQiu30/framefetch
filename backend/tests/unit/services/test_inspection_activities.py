@@ -6,6 +6,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from app.integrations.messaging.envelope import EventEnvelope
+from app.integrations.messaging.kafka import KafkaDelivery
 from app.models.download_intent import DownloadIntentRow
 from app.repositories.downloads.intent_repository import (
     IntentRepository,
@@ -23,7 +25,7 @@ from app.services.downloads.intent_models import (
     IntentStatus,
 )
 from app.workers.download.activities import InspectionActivities
-from app.workers.download.workflows import InspectionCommand
+from app.workers.download.command import InspectionCommand
 
 NOW = datetime(2026, 10, 1, tzinfo=UTC)
 
@@ -54,11 +56,14 @@ class Repository:
             recover and self.state.status is IntentStatus.RESOLVING
         ):
             return None
+        reclaimed = self.state.status is IntentStatus.RESOLVING
         self.state = replace(
             self.state, status=IntentStatus.RESOLVING, version=self.state.version + 1
         )
         self.claims.append(self.state)
-        return IntentOperation(self.state, EncryptedUrl(b"opaque", b"nonce", "test"))
+        return IntentOperation(
+            self.state, EncryptedUrl(b"opaque", b"nonce", "test"), reclaimed
+        )
 
     async def execution_state(self, *args):
         return self.state
@@ -113,6 +118,65 @@ class Cipher:
         return "https://media.example/video"
 
 
+def delivery(state, kind="download.intent.requested"):
+    return KafkaDelivery(
+        EventEnvelope(
+            1,
+            uuid4(),
+            state.id,
+            kind,
+            NOW,
+            {"intent_id": str(state.id), "generation": state.generation},
+        ).to_bytes()
+    )
+
+
+async def test_new_inspection_needs_no_runner_cleanup():
+    repository, inspector = Repository(), Inspector()
+    activities = InspectionActivities(
+        repository, inspector, Cipher(), clock=lambda: NOW
+    )
+    request = delivery(repository.state)
+    await activities.consume(request)
+    assert request.result == "done"
+    assert [action for action, _ in inspector.events] == ["inspect"]
+
+
+async def test_concurrent_duplicate_shares_work_and_cancellation_cleans_up_once():
+    repository, inspector = Repository(), Inspector()
+    entered = asyncio.Event()
+
+    async def prepare(*args, **kwargs):
+        entered.set()
+        await asyncio.Event().wait()
+
+    inspector.prepare = prepare
+    activities = InspectionActivities(
+        repository, inspector, Cipher(), clock=lambda: NOW
+    )
+    first, second = delivery(repository.state), delivery(repository.state)
+    work = asyncio.create_task(activities.consume(first))
+    await asyncio.wait_for(entered.wait(), 1)
+    duplicate = asyncio.create_task(activities.consume(second))
+    try:
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert len(repository.claims) == 1
+        assert second.result is None
+        repository.state = replace(repository.state, status=IntentStatus.CANCELLING)
+        await activities.consume(
+            delivery(repository.state, "download.intent.cancelled")
+        )
+        await asyncio.wait_for(asyncio.gather(work, duplicate), 1)
+        assert first.result == second.result == "done"
+        assert repository.state.status is IntentStatus.CANCELLED
+        assert [action for action, _ in inspector.events] == ["cleanup"]
+    finally:
+        work.cancel()
+        duplicate.cancel()
+        await asyncio.gather(work, duplicate, return_exceptions=True)
+
+
 async def test_worker_restart_reclaims_same_generation_after_old_runner_cleanup():
     repository, inspector = Repository(), Inspector()
     inspector.error = RuntimeError("non-public infrastructure details")
@@ -129,10 +193,11 @@ async def test_worker_restart_reclaims_same_generation_after_old_runner_cleanup(
     current = repository.claims[1]
     assert current.version > old.version
     assert current.generation == old.generation and current.deadline == old.deadline
-    assert (
-        inspector.events
-        == [("cleanup", command.task_id), ("inspect", command.task_id)] * 2
-    )
+    assert inspector.events == [
+        ("inspect", command.task_id),
+        ("cleanup", command.task_id),
+        ("inspect", command.task_id),
+    ]
     with pytest.raises(PersistenceConflict):
         await repository.complete(old, object())
     assert (await activities.execute(command, recover=True)).status == "ready"
@@ -272,6 +337,7 @@ async def test_repository_recovery_changes_version_without_resetting_deadline():
     repo = IntentRepository(lambda: session)
     assert await repo.claim(row.id, 0, now=NOW) is None
     recovered = await repo.claim(row.id, 0, now=NOW, recover=True)
+    assert recovered.reclaimed
     assert recovered.intent.version == 2 and recovered.intent.deadline == row.deadline
     assert await repo.claim(row.id, 0, now=row.deadline, recover=True) is None
     assert row.status == "cancelling" and len(session.events) == 1
@@ -294,4 +360,4 @@ async def test_zero_remaining_time_does_not_enter_prepare(overdue):
     assert result.status == "failed"
     assert repository.state.reason_code == "transient"
     assert inspector.calls == 0
-    assert inspector.events == [("cleanup", command.task_id)] * 2
+    assert inspector.events == [("cleanup", command.task_id)]

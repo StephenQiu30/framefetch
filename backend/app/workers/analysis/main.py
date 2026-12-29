@@ -1,4 +1,4 @@
-"""Containerized Temporal worker process for official AI API skill execution."""
+"""Containerized Kafka worker process for official AI API skill execution."""
 
 from __future__ import annotations
 
@@ -6,13 +6,16 @@ import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import partial
+from uuid import UUID
 
 from app.core.config import Settings, get_settings_for_role
 from app.core.db import create_engine, create_session_factory
 from app.core.security.ai_provider_cipher import FernetAiProviderSecretCipher
 from app.core.security.url_cipher import URLCipher
+from app.core.supervision import install_signal_handlers, run_resilient
+from app.integrations.messaging.envelope import EventEnvelope
+from app.integrations.messaging.kafka import KafkaConsumer, KafkaDelivery
 from app.integrations.object_storage import MinioObjectStorage
-from app.integrations.temporal_client import connect_temporal
 from app.repositories.ai_provider_repository import SqlAlchemyAiProviderRepository
 from app.repositories.analysis.execution import AnalysisExecutionPersistence
 from app.repositories.analysis.repository import SqlAlchemyAnalysisRepository
@@ -32,6 +35,7 @@ from app.services.analysis_execution.video_observations import (
     configure_video_observation_logging,
 )
 from app.workers.analysis.artifacts import LocalAnalysisArtifactLoader
+from app.workers.analysis.command import SkillCommand
 from app.workers.analysis.heartbeat import AnalysisWorkerHeartbeat
 from app.workers.analysis.providers import ConfiguredAnalyzerResolver
 from app.workers.analysis.screenplay_artifacts import LocalScreenplayArtifactLoader
@@ -39,20 +43,15 @@ from app.workers.analysis.screenplay_providers import (
     ConfiguredScreenplayAnalyzerResolver,
 )
 from app.workers.analysis.skill_activities import ClaimedSkillExecutor, SkillActivities
-from app.workers.analysis.skill_workflow import SkillWorkflow
 from app.workers.analysis.utilities import utc_now, worker_id
-from app.workers.supervision import install_signal_handlers, run_resilient
 from sqlalchemy.ext.asyncio import AsyncEngine
-from temporalio.worker import Worker
-
-SKILL_TASK_QUEUE = "ff-skill"
 
 
 @dataclass(slots=True)
 class AnalysisWorkerRuntime:
     skills: SkillActivities
-    temporal_address: str
-    temporal_namespace: str
+    brokers: str
+    timeout: float
     heartbeat: AnalysisWorkerHeartbeat
     storage: MinioObjectStorage
     loader: LocalAnalysisArtifactLoader
@@ -147,8 +146,8 @@ def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
     }
     return AnalysisWorkerRuntime(
         skills=SkillActivities(repository, persistence, executors, settings),
-        temporal_address=settings.temporal_address,
-        temporal_namespace=settings.temporal_namespace,
+        brokers=settings.kafka_bootstrap_servers,
+        timeout=settings.analysis_timeout_seconds,
         heartbeat=AnalysisWorkerHeartbeat(
             worker_registry,
             worker_id=runtime_worker_id,
@@ -181,51 +180,47 @@ async def run(settings: Settings | None = None) -> None:
 
 
 async def _serve(runtime: AnalysisWorkerRuntime, stop: asyncio.Event) -> None:
-    tasks = (
-        asyncio.create_task(
-            run_resilient("skill", partial(_run_skill_worker, runtime), stop),
-            name="analysis-skill-worker",
-        ),
-        asyncio.create_task(
+    consumer = KafkaConsumer(
+        runtime.brokers,
+        "analysis.requested",
+        partial(process_delivery, skills=runtime.skills, timeout=runtime.timeout),
+    )
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(consumer.run(stop), name="analysis-skill-worker")
+        tasks.create_task(
             run_resilient("heartbeat", runtime.heartbeat.run, stop),
             name="analysis-heartbeat",
-        ),
-    )
-    try:
-        await stop.wait()
-    finally:
-        stop.set()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        )
 
 
-async def _run_skill_worker(
-    runtime: AnalysisWorkerRuntime, stop: asyncio.Event
+async def process_delivery(
+    message: KafkaDelivery, *, skills: SkillActivities, timeout: float
 ) -> None:
-    """Serve bounded activities; SkillActivities reserves one model slot."""
-    client = await connect_temporal(
-        runtime.temporal_address, runtime.temporal_namespace
-    )
-    worker = Worker(
-        client,
-        task_queue=SKILL_TASK_QUEUE,
-        workflows=[SkillWorkflow],
-        activities=[
-            runtime.skills.run,
-            runtime.skills.reconcile,
-        ],
-        max_concurrent_activities=8,
-        graceful_shutdown_timeout=timedelta(seconds=30),
-        max_heartbeat_throttle_interval=timedelta(seconds=5),
-    )
-    running = asyncio.create_task(worker.run())
-    stopped = asyncio.create_task(stop.wait())
     try:
-        await asyncio.wait({running, stopped}, return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        stopped.cancel()
-        if not running.done():
-            await worker.shutdown()
-        await running
+        event = EventEnvelope.from_bytes(message.body)
+        payload = event.payload
+        if (
+            event.event_type != "analysis.requested"
+            or set(payload) != {"job_id", "run_id", "run_no", "version"}
+            or payload["job_id"] != str(event.aggregate_id)
+            or type(payload["run_no"]) is not int
+            or payload["run_no"] < 1
+            or type(payload["version"]) is not int
+            or payload["version"] < 0
+            or not isinstance(payload["run_id"], str)
+            or str(UUID(payload["run_id"])) != payload["run_id"]
+        ):
+            raise ValueError("invalid skill")
+        command = SkillCommand(
+            str(event.aggregate_id), payload["run_id"], payload["run_no"], timeout
+        )
+    except ValueError:
+        await message.nack(requeue=False)
+        return
+    # The report publication event is durable when run() returns. Exceptions
+    # leave this partition uncommitted for a fresh read of the job and lease.
+    await skills.run(command)
+    await message.ack()
 
 
 def main(settings: Settings | None = None) -> None:

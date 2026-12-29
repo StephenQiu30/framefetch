@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -121,3 +122,39 @@ async def test_cancellation_marks_claimed_event_retryable() -> None:
         await loop(repository, publisher).run_once()
     assert repository.published == []
     assert repository.failed[0][3] == "publisher_cancelled"
+
+
+async def test_slow_publish_does_not_block_unrelated_tasks_or_reorder_same_key():
+    slow, other = record(), record()
+    later = replace(record(), aggregate_id=slow.aggregate_id)
+    repository = FakeRepository([(slow, later, other)])
+    release = asyncio.Event()
+    sent = []
+
+    class Publisher:
+        async def publish(self, envelope):
+            sent.append(envelope.event_id)
+            if envelope.event_id == slow.id:
+                await release.wait()
+            if envelope.event_id == other.id:
+                release.set()
+
+    assert await asyncio.wait_for(loop(repository, Publisher()).run_once(), 1) == 3
+    assert sent == [slow.id, other.id, later.id]
+    assert {entry[0] for entry in repository.published} == set(sent)
+
+
+async def test_expired_batch_must_not_send_unstarted_events():
+    item = record()
+    repository = FakeRepository([(item,)])
+    publisher = FakePublisher()
+    times = iter([NOW, NOW + timedelta(seconds=61)])
+    worker = OutboxPublisherLoop(
+        repository=repository,
+        publisher=publisher,
+        publisher_id="publisher-1",
+        clock=lambda: next(times),
+    )
+    assert await worker.run_once() == 1
+    assert publisher.events == []
+    assert repository.published == repository.failed == []

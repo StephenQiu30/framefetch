@@ -1,7 +1,6 @@
 """Ordinary Compose rebuilds recover the installed identity without shell exports."""
 
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,7 +12,9 @@ TOKEN = "synthetic-runner-token-with-at-least-32-bytes"
 
 
 @pytest.mark.parametrize("installed", [False, True])
-def test_normal_compose_start_scopes_installed_identity_to_runner(tmp_path, installed):
+def test_normal_compose_start_scopes_installed_identity_to_runner(
+    tmp_path, installed, compose_env
+):
     if shutil.which("docker") is None:
         pytest.skip("Docker Compose CLI is needed to resolve optional env_file")
     compose = tmp_path / "docker-compose.yml"
@@ -24,10 +25,7 @@ def test_normal_compose_start_scopes_installed_identity_to_runner(tmp_path, inst
         environment.write_text(f"COOKIE_SOURCE_TOKEN={TOKEN}\n")
         environment.chmod(0o600)
     for shell_token in (None, "stale-shell-token-must-not-override-installation"):
-        shell = {
-            "PATH": os.environ["PATH"],
-            "HOME": os.environ.get("HOME", str(tmp_path)),
-        }
+        shell = compose_env.copy()
         if shell_token:
             shell["COOKIE_SOURCE_TOKEN"] = shell_token
         shell["COOKIE_SOURCE_PAIRING_KEY"] = "host-only-pairing-key"

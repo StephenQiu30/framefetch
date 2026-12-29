@@ -1,4 +1,4 @@
-"""Workflow-bound claim, progress and owner cancellation operations."""
+"""Lease-bound claim, progress and owner cancellation operations."""
 
 from __future__ import annotations
 
@@ -128,13 +128,7 @@ class AnalysisLifecycleRepository(AnalysisRepositoryBase):
         now: datetime,
         lease_for: timedelta,
     ) -> AnalysisJobSnapshot | None:
-        """Bind the run to one SkillWorkflow Activity attempt.
-
-        A queued or due retry starts a new business attempt. A running row is
-        taken over by the replacement Activity attempt that Temporal schedules
-        only after the previous one timed out; the new owner fences its writes,
-        and the step journal prevents repeating any model call.
-        """
+        """Claim queued work under a fenced database lease."""
         if lease_for <= timedelta(0):
             raise ValueError("lease duration must be positive")
         async with self._sessions() as session, session.begin():
@@ -162,7 +156,13 @@ class AnalysisLifecycleRepository(AnalysisRepositoryBase):
             starts = (
                 row.status == "queued" or due_retry
             ) and row.attempt < row.max_attempts
-            if not starts and row.status != "running":
+            expired = (
+                row.status == "running"
+                and row.stage != "publishing"
+                and row.lease_expires_at is not None
+                and as_utc(row.lease_expires_at) <= as_utc(now)
+            )
+            if not starts and not expired:
                 await increment_counter(session, "claim_noop", "analysis")
                 return None
             if starts:

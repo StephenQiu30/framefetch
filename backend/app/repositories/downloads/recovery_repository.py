@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, exists, select
 
-from app.models import DownloadJobRow
+from app.models import DownloadJobRow, OutboxEventRow
 from app.repositories.downloads.events import requested_event
 from app.repositories.repository_base import RepositoryBase
 
@@ -43,12 +43,20 @@ def ready_retries_statement(now: datetime, limit: int) -> Select[tuple[DownloadJ
 def stale_queued_jobs_statement(
     stale_before: datetime, limit: int
 ) -> Select[tuple[DownloadJobRow]]:
+    pending = exists().where(
+        OutboxEventRow.aggregate_type == "download_job",
+        OutboxEventRow.aggregate_id == DownloadJobRow.id,
+        OutboxEventRow.event_type == "download.requested",
+        OutboxEventRow.published_at.is_(None),
+        OutboxEventRow.payload["version"].as_integer() == DownloadJobRow.version,
+    )
     return (
         select(DownloadJobRow)
         .where(
             DownloadJobRow.source_kind == "remote_provider",
             DownloadJobRow.status == "queued",
             DownloadJobRow.updated_at <= stale_before,
+            ~pending,
         )
         .order_by(DownloadJobRow.updated_at, DownloadJobRow.id)
         .limit(limit)

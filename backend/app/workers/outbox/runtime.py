@@ -8,13 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.db import create_session_factory
-from app.integrations.media_runner import MediaRunnerHttpClient
-from app.integrations.media_runner_factory import session_media_runner
-from app.integrations.messaging.rabbitmq import RabbitMqPublisher
-from app.integrations.messaging.topology import RabbitMqTopology
-from app.integrations.temporal_client import CommandPublisher
-from app.repositories.analysis.repository import SqlAlchemyAnalysisRepository
-from app.repositories.downloads.intent_repository import IntentRepository
+from app.integrations.messaging.kafka import KafkaPublisher
 from app.repositories.operation_logs import OperationLogStore
 from app.repositories.outbox_repository import SqlAlchemyOutboxRepository
 from app.workers.outbox.loop import OutboxLoopSettings, OutboxPublisherLoop
@@ -24,8 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 @dataclass(slots=True)
 class OutboxRuntime:
-    runner: MediaRunnerHttpClient
-    publisher: RabbitMqPublisher
+    publisher: KafkaPublisher
     loop: OutboxPublisherLoop
     retention: OperationLogRetention
 
@@ -40,36 +33,18 @@ class OutboxRuntime:
 
     async def close(self) -> None:
         await self.publisher.close()
-        await self.runner.close()
 
 
 def build_runtime(
     settings: Settings, engine: AsyncEngine, *, publisher_id: str
 ) -> OutboxRuntime:
     sessions = create_session_factory(engine)
-    runner = session_media_runner(settings)
-    publisher = RabbitMqPublisher(
-        settings.rabbitmq_url,
-        RabbitMqTopology(),
-        connection_timeout=settings.rabbitmq_connection_timeout_seconds,
-        publish_timeout=settings.rabbitmq_publish_timeout_seconds,
-        heartbeat=settings.rabbitmq_heartbeat_seconds,
-        reconnect_interval=settings.rabbitmq_reconnect_interval_seconds,
-    )
+    publisher = KafkaPublisher(settings.kafka_bootstrap_servers)
     return OutboxRuntime(
-        runner=runner,
         publisher=publisher,
         loop=OutboxPublisherLoop(
             repository=SqlAlchemyOutboxRepository(sessions),
-            publisher=CommandPublisher(
-                publisher,
-                IntentRepository(sessions),
-                address=settings.temporal_address,
-                namespace=settings.temporal_namespace,
-                cancel_inspection=runner.cancel,
-                analyses=SqlAlchemyAnalysisRepository(sessions),
-                analysis_timeout_seconds=settings.analysis_timeout_seconds,
-            ),
+            publisher=publisher,
             publisher_id=publisher_id,
             clock=lambda: datetime.now(UTC),
             settings=OutboxLoopSettings(

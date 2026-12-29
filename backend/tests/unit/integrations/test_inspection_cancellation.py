@@ -8,10 +8,11 @@ from uuid import uuid4
 
 import pytest
 from app.integrations.messaging.envelope import EventEnvelope
-from app.integrations.temporal_client import CommandPublisher
+from app.integrations.messaging.kafka import KafkaDelivery
+from app.services.downloads.errors import PersistenceNotFound
 from app.services.downloads.intent_models import IntentSnapshot, IntentStatus
-from app.workers.download.workflows import InspectionCommand
-from temporalio.service import RPCError, RPCStatusCode
+from app.workers.download.activities import InspectionActivities
+from app.workers.download.command import InspectionCommand
 
 NOW = datetime(2026, 10, 1, tzinfo=UTC)
 
@@ -32,19 +33,8 @@ def setup():
     )
     repo = AsyncMock()
     repo.execution_state.return_value = state
-    handle = AsyncMock()
-    client = AsyncMock()
-    client.get_workflow_handle = lambda _: handle
-    stopped = AsyncMock()
-    publisher = CommandPublisher(
-        AsyncMock(),
-        repo,
-        address="localhost:7233",
-        namespace="test",
-        cancel_inspection=stopped,
-        clock=lambda: NOW,
-    )
-    publisher._client = client
+    inspector = AsyncMock()
+    handler = InspectionActivities(repo, inspector, AsyncMock(), clock=lambda: NOW)
     event = EventEnvelope(
         schema_version=1,
         event_id=uuid4(),
@@ -53,64 +43,83 @@ def setup():
         occurred_at=NOW,
         payload={"intent_id": str(state.id), "generation": 0},
     )
-    return publisher, repo, handle, stopped, event
+    return handler, repo, inspector.cancel, KafkaDelivery(event.to_bytes())
 
 
-async def test_cancel_waits_for_workflow_stop_before_runner_cleanup():
-    publisher, repo, handle, stopped, event = setup()
-    wait_started, workflow_closed = asyncio.Event(), asyncio.Event()
+async def test_cancel_waits_for_runner_cleanup():
+    handler, repo, stopped, message = setup()
+    started, done = asyncio.Event(), asyncio.Event()
 
-    async def result(**kwargs):
-        wait_started.set()
-        await workflow_closed.wait()
+    async def cleanup(*args):
+        started.set()
+        await done.wait()
 
-    handle.result.side_effect = result
-    task = asyncio.create_task(publisher.publish(event))
-    await wait_started.wait()
-    stopped.assert_not_awaited()
+    stopped.side_effect = cleanup
+    task = asyncio.create_task(handler.consume(message))
+    await asyncio.wait_for(started.wait(), 2)
     repo.confirm_cancel.assert_not_awaited()
-    workflow_closed.set()
+    assert message.result is None
+    done.set()
     await task
-    stopped.assert_awaited_once_with(
-        InspectionCommand(str(event.aggregate_id), 0).task_id
-    )
-    repo.confirm_cancel.assert_awaited_once_with(event.aggregate_id, 0, now=NOW)
+    assert message.result == "done"
+    repo.confirm_cancel.assert_awaited_once()
 
 
 async def test_lost_runner_cancel_ack_is_retried_before_terminal_commit():
-    publisher, repo, handle, stopped, event = setup()
+    handler, repo, stopped, message = setup()
     stopped.side_effect = [RuntimeError("response lost"), None]
-    with pytest.raises(RuntimeError, match="response lost"):
-        await publisher.publish(event)
+    with pytest.raises(RuntimeError):
+        await handler.consume(message)
     repo.confirm_cancel.assert_not_awaited()
-    await publisher.publish(event)
+    assert message.result is None
+    await handler.consume(message)
     assert stopped.await_count == 2
     repo.confirm_cancel.assert_awaited_once()
 
 
-async def test_missing_workflow_still_requires_runner_cleanup_confirmation():
-    publisher, repo, handle, stopped, event = setup()
-    handle.cancel.side_effect = RPCError("not found", RPCStatusCode.NOT_FOUND, b"")
-    await publisher.publish(event)
-    handle.result.assert_not_awaited()
-    stopped.assert_awaited_once()
+async def test_missing_local_task_still_requires_runner_cleanup():
+    handler, repo, stopped, message = setup()
+    await handler.consume(message)
+    stopped.assert_awaited_once_with(
+        InspectionCommand(str(repo.execution_state.return_value.id), 0).task_id
+    )
     repo.confirm_cancel.assert_awaited_once()
 
 
-async def test_failed_temporal_cancel_never_confirms_the_intent():
-    publisher, repo, handle, stopped, event = setup()
-    handle.cancel.side_effect = RPCError("unavailable", RPCStatusCode.UNAVAILABLE, b"")
-    with pytest.raises(RPCError):
-        await publisher.publish(event)
+async def test_unavailable_state_cannot_confirm():
+    handler, repo, stopped, message = setup()
+    repo.execution_state.side_effect = RuntimeError()
+    with pytest.raises(RuntimeError):
+        await handler.consume(message)
     stopped.assert_not_awaited()
     repo.confirm_cancel.assert_not_awaited()
 
 
-async def test_completed_cancel_redelivery_never_reopens_workflow():
-    publisher, repo, handle, stopped, event = setup()
-    repo.execution_state.return_value = replace(
-        repo.execution_state.return_value, status=IntentStatus.CANCELLED
-    )
-    await publisher.publish(event)
-    handle.cancel.assert_not_awaited()
+@pytest.mark.parametrize(
+    "kind", ["download.intent.requested", "download.intent.cancelled"]
+)
+async def test_missing_intent_does_not_poison_its_partition(kind):
+    handler, repo, stopped, message = setup()
+    message.body = replace(
+        EventEnvelope.from_bytes(message.body), event_type=kind
+    ).to_bytes()
+    repo.claim.return_value = None
+    repo.execution_state.side_effect = PersistenceNotFound()
+    await handler.consume(message)
+    assert message.result == "done"
     stopped.assert_not_awaited()
+    repo.confirm_cancel.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "updates", [{"status": IntentStatus.CANCELLED}, {"generation": 1}]
+)
+async def test_terminal_and_stale_cancellations_are_noops(updates):
+    handler, repo, stopped, message = setup()
+    repo.execution_state.return_value = replace(
+        repo.execution_state.return_value, **updates
+    )
+    await handler.consume(message)
+    stopped.assert_not_awaited()
+    repo.confirm_cancel.assert_not_awaited()
+    assert message.result == "done"

@@ -13,6 +13,7 @@ from app.models import (
 )
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
 from app.repositories.imports.repository import SqlAlchemyMediaImportRepository
+from app.services.download_execution.models import DownloadRequested
 from app.services.import_execution.models import VerifiedImportArtifact
 from app.services.imports.errors import (
     ImportPersistenceConflict,
@@ -340,7 +341,10 @@ async def test_remote_download_claim_and_recovery_ignore_browser_import_jobs(
         job.lease_expires_at = NOW - timedelta(minutes=1)
 
     claimed = await downloads.claim_job(
-        RESOURCE_ID, "download-worker", NOW, timedelta(minutes=1)
+        DownloadRequested(RESOURCE_ID, 0, 0),
+        "download-worker",
+        NOW,
+        timedelta(minutes=1),
     )
     recovered = await downloads.recover_stale_queued(NOW, NOW + timedelta(seconds=1))
 

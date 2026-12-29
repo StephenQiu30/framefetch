@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from app.core.config import DEFAULT_URL_ENCRYPTION_KEY, REPOSITORY_ROOT, Settings
-from app.integrations.messaging.topology import RabbitMqTopology
+from app.integrations.messaging.kafka import TOPICS
 from cryptography.fernet import Fernet
 from pydantic import SecretStr, ValidationError
 
@@ -297,7 +297,6 @@ def test_production_accepts_explicit_secrets() -> None:
     settings = Settings(
         app_env="production",
         database_url="postgresql+asyncpg://app:StrongDbPass123@postgres:5432/video",
-        rabbitmq_url="amqp://app:StrongMqPass123@rabbitmq:5672/",
         redis_url="redis://redis:6379/0",
         auth_jwt_secret=SecretStr("s" * 48),
         request_fingerprint_secret=SecretStr("f" * 48),
@@ -320,7 +319,6 @@ def test_production_rejects_default_url_encryption_key() -> None:
         Settings(
             app_env="production",
             database_url="postgresql+asyncpg://app:db-secret@postgres:5432/video",
-            rabbitmq_url="amqp://app:mq-secret@rabbitmq:5672/",
             auth_jwt_secret=SecretStr("s" * 48),
             request_fingerprint_secret=SecretStr("f" * 48),
             runner_hmac_secret=SecretStr("r" * 48),
@@ -337,7 +335,6 @@ def test_production_url_key_required_only_for_consumers(role: str) -> None:
         app_env="production",
         service_role=role,
         database_url="postgresql+asyncpg://app:db-password@postgres:5432/video",
-        rabbitmq_url="amqp://app:mq-password@rabbitmq:5672/",
         auth_jwt_secret="s" * 48,
         request_fingerprint_secret="f" * 48,
         runner_hmac_secret="r" * 48,
@@ -359,7 +356,6 @@ def test_production_worker_requires_every_background_secret() -> None:
         app_env="production",
         service_role="worker",
         database_url="postgresql+asyncpg://app:db-password@postgres:5432/video",
-        rabbitmq_url="amqp://app:mq-password@rabbitmq:5672/",
         request_fingerprint_secret="f" * 48,
         runner_hmac_secret="r" * 48,
         minio_access_key="production-access",
@@ -380,7 +376,7 @@ def test_production_worker_requires_every_background_secret() -> None:
         Settings(
             **{
                 **kwargs,
-                "rabbitmq_url": "amqp://video-worker:video-worker-secret@rabbitmq:5672/",
+                "database_url": "postgresql+asyncpg://video:video@localhost:5432/video",
             }
         )
 
@@ -438,7 +434,7 @@ def test_business_queue_and_retry_policy_cannot_be_overridden_by_environment(
     monkeypatch,
 ):
     names = (
-        "rabbitmq_exchange",
+        "kafka_topic",
         "download_queue",
         "download_routing_key",
         "analysis_report_queue",
@@ -456,11 +452,6 @@ def test_business_queue_and_retry_policy_cannot_be_overridden_by_environment(
         monkeypatch.setenv(name.upper(), "unexpected-override")
     settings = Settings(app_env="test", _env_file=None)
     assert not set(names) & settings.model_dump().keys()
-    topology = RabbitMqTopology()
-    assert topology.exchange == "video.events"
-    assert [binding.queue for binding in topology.durable_queues] == [
-        "video.download",
-        "video.analysis-report",
-        "video.import",
-        "video.watermark",
-    ]
+    assert TOPICS["download.requested"] == "video.download"
+    assert TOPICS["analysis.requested"] == "framefetch.analysis"
+    assert len(TOPICS) == len(set(TOPICS.values()))

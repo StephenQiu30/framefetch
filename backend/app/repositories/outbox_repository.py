@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, or_, select, update
 
 from app.models import OutboxEventRow
 from app.repositories.contracts import OutboxSnapshot
@@ -60,24 +60,9 @@ class SqlAlchemyOutboxRepository(RepositoryBase):
     async def mark_outbox_published(
         self, event_id: UUID, publisher_id: str, now: datetime
     ) -> bool:
-        async with self._sessions() as session, session.begin():
-            row = await session.scalar(
-                select(OutboxEventRow)
-                .where(OutboxEventRow.id == event_id)
-                .with_for_update()
-            )
-            if (
-                row is None
-                or row.published_at is not None
-                or row.lock_owner != publisher_id
-            ):
-                return False
-            row.published_at = now
-            row.lock_owner = None
-            row.lock_expires_at = None
-            row.last_error = None
-            await increment_counter(session, "outbox_confirm", "ack")
-            return True
+        return await self._settle(
+            event_id, publisher_id, now, error=None, retry_at=None
+        )
 
     async def mark_outbox_failed(
         self,
@@ -87,22 +72,41 @@ class SqlAlchemyOutboxRepository(RepositoryBase):
         error: str,
         retry_at: datetime,
     ) -> bool:
-        async with self._sessions() as session, session.begin():
-            row = await session.scalar(
-                select(OutboxEventRow)
-                .where(OutboxEventRow.id == event_id)
-                .with_for_update()
+        return await self._settle(
+            event_id, publisher_id, now, error=error, retry_at=retry_at
+        )
+
+    async def _settle(
+        self,
+        event_id: UUID,
+        publisher_id: str,
+        now: datetime,
+        *,
+        error: str | None,
+        retry_at: datetime | None,
+    ) -> bool:
+        statement = (
+            update(OutboxEventRow)
+            .where(
+                OutboxEventRow.id == event_id,
+                OutboxEventRow.published_at.is_(None),
+                OutboxEventRow.lock_owner == publisher_id,
+                OutboxEventRow.lock_expires_at > now,
             )
-            if (
-                row is None
-                or row.published_at is not None
-                or row.lock_owner != publisher_id
-            ):
+            .values(
+                published_at=now if error is None else None,
+                lock_owner=None,
+                lock_expires_at=None,
+                last_attempt_at=now,
+                last_error=None if error is None else error[:512],
+                next_attempt_at=retry_at,
+            )
+            .returning(OutboxEventRow.id)
+        )
+        async with self._sessions() as session, session.begin():
+            if await session.scalar(statement) is None:
                 return False
-            row.last_error = error[:512]
-            row.next_attempt_at = retry_at
-            row.lock_owner = None
-            row.lock_expires_at = None
-            row.last_attempt_at = now
-            await increment_counter(session, "outbox_confirm", "failed")
+            await increment_counter(
+                session, "outbox_confirm", "ack" if error is None else "failed"
+            )
             return True

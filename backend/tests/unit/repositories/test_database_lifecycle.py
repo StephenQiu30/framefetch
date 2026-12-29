@@ -8,6 +8,7 @@ import pytest
 from app.repositories.contracts import ArtifactCreate
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
 from app.repositories.errors import IdempotencyConflict, RepositoryNotFound
+from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import DownloadCreate
 from app.services.downloads.inspection_models import FormatCreate, InspectionCreate
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -103,7 +104,7 @@ async def test_job_outbox_lease_progress_and_success_are_atomic(
     assert equivalent.job.id == created.job.id
 
     claimed = await repository.claim_job(
-        command.id, "worker-1", now, timedelta(minutes=30)
+        DownloadRequested(command.id, 0, 0), "worker-1", now, timedelta(minutes=30)
     )
     assert claimed is not None
     assert (claimed.status, claimed.stage, claimed.attempt) == (

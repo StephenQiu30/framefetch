@@ -14,7 +14,7 @@ from app.integrations.readiness import (
     RuntimeReadiness,
     assert_download_execution_schema,
 )
-from app.integrations.realtime import RabbitMqRealtimeConsumer, RealtimeHub
+from app.integrations.realtime import KafkaRealtimeConsumer, RealtimeHub
 from app.repositories.auth.redis_auth_repository import RedisAuthSessionStore
 from app.repositories.operation_logs import OperationLogStore
 from app.repositories.operational_metrics import OperationalMetrics
@@ -178,7 +178,7 @@ class ApiRuntime:
     engine: AsyncEngine
     runner: MediaRunnerHttpClient
     auth_session_store: RedisAuthSessionStore
-    realtime_consumer: RabbitMqRealtimeConsumer
+    realtime_consumer: KafkaRealtimeConsumer
 
     async def start(self) -> None:
         await assert_download_execution_schema(self.engine)

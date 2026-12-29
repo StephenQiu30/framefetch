@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
-from app.services.download_execution.models import ArtifactDetails
+from app.services.download_execution.models import ArtifactDetails, DownloadRequested
 from app.services.downloads.inspection_models import EncryptedUrl
 from app.services.downloads.rules.enums import DownloadStage, MediaKind
 from app.services.downloads.rules.formats import DownloadPlan
@@ -111,7 +111,11 @@ class RunnerProgressView(Protocol):
 
 class ExecutionRepository(Protocol):
     async def claim_job(
-        self, job_id: UUID, worker_id: str, now: datetime, lease_for: timedelta
+        self,
+        request: DownloadRequested,
+        worker_id: str,
+        now: datetime,
+        lease_for: timedelta,
     ) -> JobState | None: ...
 
     async def get_job(self, job_id: UUID) -> JobState: ...

@@ -1,7 +1,10 @@
 from datetime import UTC, datetime
 
 from app.core.db import Base
-from app.repositories.downloads.recovery_repository import stale_jobs_statement
+from app.repositories.downloads.recovery_repository import (
+    stale_jobs_statement,
+    stale_queued_jobs_statement,
+)
 from app.repositories.outbox_repository import outbox_claim_statement
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateTable
@@ -175,3 +178,12 @@ def test_postgres_claims_use_skip_locked_for_parallel_consumers() -> None:
     assert "FOR UPDATE SKIP LOCKED" in stale_sql
     assert "FOR UPDATE SKIP LOCKED" in outbox_sql
     assert "download_jobs.source_kind =" in stale_sql
+
+
+def test_recovery_excludes_unpublished_outbox_before_applying_batch_limit():
+    statement = stale_queued_jobs_statement(datetime.now(UTC), 10)
+    sql = str(statement.compile(dialect=postgresql.dialect()))
+    assert "NOT (EXISTS" in sql
+    assert "outbox_events.aggregate_id = download_jobs.id" in sql
+    assert "outbox_events.published_at IS NULL" in sql
+    assert "FOR UPDATE SKIP LOCKED" in sql

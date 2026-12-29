@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 from app.core.config import Settings
+from app.integrations.messaging.envelope import EventEnvelope
+from app.integrations.messaging.kafka import KafkaDelivery
 from app.services.analysis_execution.content_models import ContentModelRequest
 from app.services.analysis_execution.errors import (
     AnalysisArtifactError,
@@ -18,15 +20,88 @@ from app.services.analysis_execution.errors import (
 from app.services.analysis_execution.models import AnalysisStepBegin, AnalysisStepStatus
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
 from app.workers.analysis import skill_activities
+from app.workers.analysis.command import SkillCommand
+from app.workers.analysis.main import process_delivery
 from app.workers.analysis.skill_activities import SkillActivities
-from app.workers.analysis.skill_workflow import SkillCommand
-from temporalio.exceptions import ApplicationError
 from tests.unit.workers.analysis.fakes import NOW, running_job
+
+
+@pytest.mark.parametrize("invalid", [True, False])
+async def test_analysis_delivery_separates_bad_commands_from_transient_failures(
+    invalid,
+):
+    job = running_job()
+    event = EventEnvelope(
+        1,
+        job.run_id,
+        job.id,
+        "analysis.requested",
+        NOW,
+        {
+            "job_id": str(job.id),
+            "run_id": str(job.run_id),
+            "run_no": 1,
+            "version": -1 if invalid else 0,
+        },
+    )
+    message = KafkaDelivery(event.to_bytes())
+    activities = AsyncMock()
+    activities.run.side_effect = RuntimeError("unavailable")
+    if invalid:
+        await process_delivery(message, skills=activities, timeout=60)
+        activities.run.assert_not_awaited()
+        assert message.result == "dead"
+    else:
+        with pytest.raises(RuntimeError):
+            await process_delivery(message, skills=activities, timeout=60)
+        activities.run.assert_awaited_once()
+        assert message.result is None
+
+
+@pytest.mark.parametrize("renewed", [True, False])
+async def test_delivery_recovers_expired_run_only_if_still_expired_at_write(
+    monkeypatch, renewed
+):
+    monkeypatch.setattr(skill_activities, "utc_now", lambda: NOW)
+    job = replace(running_job(), lease_expires_at=NOW - timedelta(seconds=1))
+    repository = AsyncMock()
+    repository.get_job.return_value = job
+    repository.fail_run.return_value = (
+        replace(job, lease_expires_at=NOW + timedelta(minutes=1))
+        if renewed
+        else replace(job, status="failed")
+    )
+    activities = SkillActivities(
+        repository, AsyncMock(), {}, Settings(app_env="test", _env_file=None)
+    )
+    command = SkillCommand(str(job.id), str(job.run_id), job.run_no)
+    if renewed:
+        with pytest.raises(RuntimeError):
+            await activities.run(command)
+    else:
+        assert await activities.run(command) == "failed"
+    repository.fail_run.assert_awaited_once_with(
+        job.id, job.run_id, error_code="worker_lost", now=NOW, expired_only=True
+    )
+    repository.claim_run.assert_not_awaited()
+
+
+async def test_delivery_during_report_publication_does_not_close_or_reclaim():
+    job = replace(running_job(), stage="publishing")
+    repository = AsyncMock()
+    repository.get_job.return_value = job
+    activities = SkillActivities(
+        repository, AsyncMock(), {}, Settings(app_env="test", _env_file=None)
+    )
+    command = SkillCommand(str(job.id), str(job.run_id), job.run_no)
+    assert await activities.run(command) == "running"
+    repository.get_job.assert_awaited_once()
+    repository.claim_run.assert_not_awaited()
+    repository.fail_run.assert_not_awaited()
 
 
 @pytest.mark.parametrize("claim", [None, RuntimeError("private db failure")])
 async def test_claim_none_or_error_releases_acquired_slot(monkeypatch, claim):
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     job = replace(
         running_job(),
         status="queued",
@@ -48,7 +123,7 @@ async def test_claim_none_or_error_releases_acquired_slot(monkeypatch, claim):
     )
     command = SkillCommand(str(job.id), str(job.run_id), job.run_no)
     if isinstance(claim, Exception):
-        with pytest.raises(ApplicationError):
+        with pytest.raises(RuntimeError):
             await activities.run(command)
     else:
         assert await activities.run(command) == "superseded"
@@ -115,7 +190,7 @@ async def test_failed_renewal_cancels_active_call_without_logging_error_message(
     assert called == 1
 
 
-async def test_binding_and_temporal_command_use_one_absolute_task_deadline():
+async def test_binding_and_kafka_command_use_one_absolute_task_deadline():
     repository = AsyncMock()
     monitor = AnalysisLeaseMonitor(
         repository=repository,
@@ -139,7 +214,6 @@ async def test_binding_and_temporal_command_use_one_absolute_task_deadline():
 
 
 async def test_cancel_while_waiting_slot_has_no_claim_or_reserved_call(monkeypatch):
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     job = replace(
         running_job(),
         status="queued",
@@ -170,7 +244,6 @@ async def test_cancel_while_waiting_slot_has_no_claim_or_reserved_call(monkeypat
 
 
 async def test_database_exception_code_is_not_persisted_as_business_error(monkeypatch):
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     job = replace(
         running_job(),
         status="queued",
@@ -192,7 +265,7 @@ async def test_database_exception_code_is_not_persisted_as_business_error(monkey
         {("video", "structured-report"): executor},
         Settings(app_env="test", _env_file=None),
     )
-    with pytest.raises(ApplicationError, match="Skill infrastructure unavailable"):
+    with pytest.raises(RuntimeError, match="Skill infrastructure unavailable"):
         await activities.run(SkillCommand(str(job.id), str(job.run_id), job.run_no))
     repository.fail_run.assert_not_awaited()
 
@@ -214,7 +287,6 @@ async def test_database_exception_code_is_not_persisted_as_business_error(monkey
 async def test_execution_failure_preserves_its_business_category(
     monkeypatch, error, expected_code
 ):
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     job = replace(
         running_job(),
         status="queued",
@@ -246,7 +318,6 @@ async def test_execution_failure_preserves_its_business_category(
 async def test_expired_queue_deadline_is_timeout_without_claiming_a_model_slot(
     monkeypatch,
 ):
-    monkeypatch.setattr(skill_activities.activity, "heartbeat", lambda: None)
     job = replace(
         running_job(),
         status="queued",

@@ -8,13 +8,14 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.config import Settings
 from app.core.db import create_session_factory
+from app.core.supervision import supervise_group
 from app.integrations.analysis_report_docx import PythonDocxAnalysisReportRenderer
-from app.integrations.messaging.topology import RabbitMqTopology
+from app.integrations.messaging.kafka import KafkaConsumer
 from app.integrations.object_storage import MinioObjectStorage
 from app.repositories.analysis.report_repository import (
     SqlAlchemyAnalysisReportRepository,
 )
-from app.workers.report.consumer import RabbitMqReportConsumer
+from app.workers.report.consumer import process_delivery
 from app.workers.report.lifecycle import ReportLifecycleWorker
 from app.workers.report.publisher import ReportPublisher
 from app.workers.report.sweeper import ReportRecoverySweeper
@@ -27,21 +28,17 @@ def _utc_now() -> datetime:
 
 @dataclass(slots=True)
 class ReportRuntime:
-    consumer: RabbitMqReportConsumer
+    consumer: KafkaConsumer
     sweeper: ReportRecoverySweeper
     lifecycle: ReportLifecycleWorker
 
     async def serve(self, stop: asyncio.Event) -> None:
-        try:
-            async with asyncio.TaskGroup() as tasks:
-                tasks.create_task(self.consumer.run(stop))
-                tasks.create_task(self.sweeper.run(stop))
-                tasks.create_task(self.lifecycle.run(stop))
-        finally:
-            await self.consumer.close()
+        await supervise_group(
+            stop, self.consumer.run, self.sweeper.run, self.lifecycle.run
+        )
 
     async def close(self) -> None:
-        await self.consumer.close()
+        pass
 
 
 def build_runtime(
@@ -58,15 +55,13 @@ def build_runtime(
         worker_id=worker_id,
         clock=_utc_now,
     )
+    handler = publisher
     return ReportRuntime(
-        consumer=RabbitMqReportConsumer(
-            settings.rabbitmq_url,
-            RabbitMqTopology(),
-            publisher,
-            connection_timeout=settings.rabbitmq_connection_timeout_seconds,
-            prefetch=settings.worker_prefetch,
-            heartbeat=settings.rabbitmq_heartbeat_seconds,
-            reconnect_interval=settings.rabbitmq_reconnect_interval_seconds,
+        consumer=KafkaConsumer(
+            settings.kafka_bootstrap_servers,
+            "analysis.report.publish.requested",
+            lambda message: process_delivery(message, handler),
+            workers=settings.import_report_workers,
         ),
         sweeper=ReportRecoverySweeper(repository, _utc_now),
         lifecycle=ReportLifecycleWorker(

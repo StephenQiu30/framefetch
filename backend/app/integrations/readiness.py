@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 
-import aio_pika
 import httpx
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -124,18 +123,9 @@ def build_runtime_readiness(
         response = await http_client.get(url)
         response.raise_for_status()
 
-    async def rabbitmq_check() -> None:
-        connection = await aio_pika.connect(
-            settings.rabbitmq_url,
-            timeout=settings.readiness_timeout_seconds,
-            client_properties={"connection_name": "framefetch-server-api-readiness"},
-        )
-        await connection.close()
-
     checks: list[AsyncCheck] = [
         database_check,
         lambda: http_check(minio_url),
-        rabbitmq_check,
     ]
     # Media Runner and analysis worker health are feature-level information.
     # Core APIs stay available while media services recover.

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.db import as_utc
 from app.models import AnalysisWorkerHeartbeatRow
 
-# 4: Built-in SkillWorkflow writes existing AnalysisJob/Run/Report facts.
+# 4: Built-in Skill execution writes existing AnalysisJob/Run/Report facts.
 ANALYSIS_MESSAGE_SCHEMA_VERSION = 5
 
 

@@ -1,4 +1,4 @@
-"""Per-run model-call journal backing SkillWorkflow resume."""
+"""Per-run model-call journal backing Skill execution resume."""
 
 from __future__ import annotations
 

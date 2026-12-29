@@ -1,4 +1,4 @@
-"""Transactional outbox row used to bridge PostgreSQL and RabbitMQ."""
+"""Transactional outbox row used to bridge PostgreSQL and Kafka."""
 
 from __future__ import annotations
 

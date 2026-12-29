@@ -28,7 +28,7 @@ export const metadata = publicMetadata(title, description, '/self-hosting/');
 
 const requirements = [
   'Docker Engine 与 Docker Compose。',
-  '部署者已有的 PostgreSQL、RabbitMQ、Redis 与 MinIO；Compose 只管理帧取自身的业务服务并复用这些基础环境。',
+  '部署者已有的 PostgreSQL、Kafka、Redis 与 MinIO；Compose 只管理帧取自身的业务服务并复用这些基础环境。',
   'macOS 平台会话来源需要 uv（Python 3.12）、日常 Chrome 与帧取扩展。',
   '生产部署需要强随机密钥、稳定的 HTTPS 访问地址和规划好的对象存储容量。',
 ];
@@ -37,7 +37,7 @@ const steps = [
   {
     id: 'clone',
     title: '克隆仓库并准备环境文件',
-    text: '复制示例配置后，把 .env 中的连接信息改为本机已运行的 PostgreSQL、RabbitMQ、Redis 与 MinIO。真实密钥只写入未提交的 .env 或 Secret Manager。',
+    text: '复制示例配置后，把 .env 中的连接信息改为本机已运行的 PostgreSQL、Kafka、Redis 与 MinIO。真实密钥只写入未提交的 .env 或 Secret Manager。',
     code: `git clone ${siteConfig.repositoryUrl}.git
 cd framefetch
 test -f .env || cp .env.example .env`,
@@ -99,7 +99,7 @@ export default function SelfHostingPage() {
           url: siteConfig.maintainer.url,
         },
         proficiencyLevel: 'Expert',
-        dependencies: 'Docker Compose, PostgreSQL, RabbitMQ, Redis, MinIO, uv',
+        dependencies: 'Docker Compose, PostgreSQL, Kafka, Redis, MinIO, uv',
       },
       breadcrumbList([
         { name: siteConfig.name, path: '/' },

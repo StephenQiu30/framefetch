@@ -1,1 +1,3 @@
-"""Durable RabbitMQ download worker process."""
+"""Durable Kafka download worker process."""
+
+INSPECTION_WORKERS = 2

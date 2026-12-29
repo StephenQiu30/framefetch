@@ -14,7 +14,7 @@ async def test_worker_process_builds_every_background_component_lazily() -> None
         session_runner_base_url="http://session-runner:19100",
         _env_file=None,
     )
-    # Construction must not connect: Temporal, RabbitMQ and the DB are lazy.
+    # Construction must not connect: Kafka and the DB are lazy.
     engine = create_engine(settings.database_url)
     components = build_components(settings, engine)
     try:

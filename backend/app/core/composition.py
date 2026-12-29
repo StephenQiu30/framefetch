@@ -23,13 +23,12 @@ from app.integrations.analysis_skill_catalog import BuiltinAnalysisSkillCatalog
 from app.integrations.article_discovery.adapter import WeChatArticleDiscoveryAdapter
 from app.integrations.jwt_tokens import JwtTokenService
 from app.integrations.media_runner_factory import session_media_runner
-from app.integrations.messaging.topology import RabbitMqTopology
 from app.integrations.object_storage import MinioObjectStorage
 from app.integrations.passwords import Argon2PasswordHasher
 from app.integrations.provider_status import configured_provider_statuses
 from app.integrations.rate_limiter import RedisRateLimiter
 from app.integrations.readiness import build_runtime_readiness
-from app.integrations.realtime import RabbitMqRealtimeConsumer, RealtimeHub
+from app.integrations.realtime import KafkaRealtimeConsumer, RealtimeHub
 from app.integrations.registration_mail import SmtpRegistrationMailer
 from app.integrations.thumbnail_storage import MinioThumbnailStorage
 from app.integrations.url_security import FernetUrlEnvelope, MediaUrlValidator
@@ -525,13 +524,8 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
         engine=engine,
         runner=runner,
         auth_session_store=auth_session_store,
-        realtime_consumer=RabbitMqRealtimeConsumer(
-            settings.rabbitmq_url,
-            RabbitMqTopology().exchange,
-            realtime_hub,
-            connection_timeout=settings.rabbitmq_connection_timeout_seconds,
-            heartbeat=settings.rabbitmq_heartbeat_seconds,
-            reconnect_interval=settings.rabbitmq_reconnect_interval_seconds,
+        realtime_consumer=KafkaRealtimeConsumer(
+            settings.kafka_bootstrap_servers, realtime_hub
         ),
     )
 

@@ -1,4 +1,4 @@
-"""Link inspection (Temporal) and downloads (RabbitMQ) inside the worker process."""
+"""Kafka inspection and download consumers inside the worker process."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ from uuid import uuid4
 from app.core.config import Settings
 from app.core.db import create_session_factory
 from app.core.security.url_cipher import URLCipher
+from app.core.supervision import supervise_group
 from app.integrations.media_runner import MediaRunnerHttpClient
 from app.integrations.media_runner_factory import session_media_runner
-from app.integrations.messaging.topology import RabbitMqTopology
+from app.integrations.messaging.kafka import KafkaConsumer
 from app.integrations.object_storage import MinioObjectStorage
 from app.integrations.readiness import assert_download_execution_schema
-from app.integrations.temporal_client import connect_temporal
 from app.integrations.thumbnail_storage import MinioThumbnailStorage
 from app.integrations.url_security import FernetUrlEnvelope, MediaUrlValidator
 from app.repositories.downloads.execution import DownloadExecutionRepository
@@ -29,36 +29,31 @@ from app.services.download_execution.service import DownloadExecution
 from app.services.downloads.fingerprints import HmacRequestFingerprinter
 from app.services.downloads.inspect_media import InspectMedia
 from app.services.downloads.thumbnail_use_cases import PersistThumbnail
+from app.workers.download import INSPECTION_WORKERS
 from app.workers.download.activities import InspectionActivities
-from app.workers.download.consumer import RabbitMqDownloadConsumer
+from app.workers.download.consumer import process_delivery
 from app.workers.download.sweeper import DownloadRecoverySweeper, RecoverySettings
 from app.workers.download.thumbnail import ArtifactThumbnailRecovery
-from app.workers.download.workflows import InspectionWorkflow
 from app.workers.download.workspace import SharedWorkspaceCleaner
 from app.workers.runner.provider_registry import configure_provider_instances
 from sqlalchemy.ext.asyncio import AsyncEngine
-from temporalio.worker import Worker
 
 
 @dataclass(slots=True)
 class DownloadWorkerRuntime:
-    consumer: RabbitMqDownloadConsumer
+    consumer: KafkaConsumer
     sweeper: DownloadRecoverySweeper
     storage: MinioObjectStorage
     runner: MediaRunnerHttpClient
     engine: AsyncEngine
-    inspection_activities: InspectionActivities
-    temporal_address: str
-    temporal_namespace: str
+    inspect: KafkaConsumer
+    cancel: KafkaConsumer
 
     async def serve(self, stop: asyncio.Event) -> None:
         await _serve(self, stop)
 
     async def close(self) -> None:
-        try:
-            await self.consumer.close()
-        finally:
-            await self.runner.close()
+        await self.runner.close()
 
 
 def build_runtime(settings: Settings, engine: AsyncEngine) -> DownloadWorkerRuntime:
@@ -101,7 +96,7 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> DownloadWorkerRunt
         ),
         thumbnail_recovery=thumbnail_recovery,
     )
-    topology = RabbitMqTopology()
+
     intents = IntentRepository(sessions)
     envelope = FernetUrlEnvelope(
         URLCipher(settings.url_encryption_key.get_secret_value().encode()),
@@ -125,19 +120,24 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> DownloadWorkerRunt
         envelope,
         clock=_utc_now,
     )
+    handler = execution
     return DownloadWorkerRuntime(
-        inspection_activities=inspection_activities,
-        temporal_address=settings.temporal_address,
-        temporal_namespace=settings.temporal_namespace,
-        consumer=RabbitMqDownloadConsumer(
-            settings.rabbitmq_url,
-            topology,
-            execution,
-            prefetch=settings.download_worker_threads,
+        inspect=KafkaConsumer(
+            settings.kafka_bootstrap_servers,
+            "download.intent.requested",
+            inspection_activities.consume,
+            workers=INSPECTION_WORKERS,
+        ),
+        cancel=KafkaConsumer(
+            settings.kafka_bootstrap_servers,
+            "download.intent.cancelled",
+            inspection_activities.consume,
+        ),
+        consumer=KafkaConsumer(
+            settings.kafka_bootstrap_servers,
+            "download.requested",
+            lambda message: process_delivery(message, handler),
             workers=settings.download_worker_threads,
-            connection_timeout=settings.rabbitmq_connection_timeout_seconds,
-            heartbeat=settings.rabbitmq_heartbeat_seconds,
-            reconnect_interval=settings.rabbitmq_reconnect_interval_seconds,
         ),
         sweeper=DownloadRecoverySweeper(
             raw_repository,
@@ -162,42 +162,13 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> DownloadWorkerRunt
 
 async def _serve(runtime: DownloadWorkerRuntime, stop: asyncio.Event) -> None:
     await assert_download_execution_schema(runtime.engine)
-    client = await connect_temporal(
-        runtime.temporal_address, runtime.temporal_namespace
+    await supervise_group(
+        stop,
+        runtime.consumer.run,
+        runtime.inspect.run,
+        runtime.cancel.run,
+        runtime.sweeper.run,
     )
-    inspection_worker = Worker(
-        client,
-        task_queue="ff-inspect",
-        workflows=[InspectionWorkflow],
-        activities=[
-            runtime.inspection_activities.resolve,
-        ],
-        max_concurrent_activities=2,
-        graceful_shutdown_timeout=timedelta(seconds=30),
-        max_heartbeat_throttle_interval=timedelta(seconds=5),
-    )
-    consumer = asyncio.create_task(runtime.consumer.run(stop))
-    intent_worker = asyncio.create_task(inspection_worker.run())
-    sweeper = asyncio.create_task(runtime.sweeper.run(stop))
-    stop_wait = asyncio.create_task(stop.wait())
-    tasks = (consumer, intent_worker, sweeper)
-    try:
-        await asyncio.wait(
-            {*tasks, stop_wait},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        stop.set()
-        await asyncio.gather(runtime.consumer.close(), inspection_worker.shutdown())
-        await asyncio.gather(*tasks, return_exceptions=True)
-        for task in tasks:
-            if task.cancelled():
-                continue
-            failure = task.exception()
-            if failure is not None:
-                raise failure
-    finally:
-        stop_wait.cancel()
-        await asyncio.gather(stop_wait, return_exceptions=True)
 
 
 def _worker_id() -> str:

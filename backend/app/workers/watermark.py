@@ -1,4 +1,4 @@
-"""Single-concurrency RabbitMQ video processing worker with an isolated runtime.
+"""Single-concurrency Kafka video processing worker with an isolated runtime.
 
 Run as the host user for MPS; the same entry point supports a CUDA worker host.
 No platform credentials or media URLs are passed to the processing process.
@@ -19,11 +19,10 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-import aio_pika
 from app.core.config import Settings
 from app.core.db import create_engine, create_session_factory
 from app.integrations.messaging.envelope import EventEnvelope
-from app.integrations.messaging.topology import RabbitMqTopology, declare_durable_queue
+from app.integrations.messaging.kafka import KafkaConsumer, KafkaDelivery
 from app.integrations.object_storage import MinioObjectStorage
 from app.repositories.watermark import MAX_OUTPUT_BYTES, WatermarkRepository
 
@@ -192,7 +191,7 @@ async def serve(args: argparse.Namespace) -> None:
     repo = WatermarkRepository(create_session_factory(engine))
     storage = MinioObjectStorage(settings)
     worker = f"watermark-{uuid4()}"
-    topology = RabbitMqTopology()
+
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -210,53 +209,38 @@ async def serve(args: argparse.Namespace) -> None:
             except TimeoutError:
                 pass
 
+    async def consume(message: KafkaDelivery) -> None:
+        try:
+            event = EventEnvelope.from_bytes(message.body)
+            if event.event_type != "watermark.requested" or event.payload != {
+                "task_id": str(event.aggregate_id)
+            }:
+                raise ValueError("invalid command")
+        except ValueError:
+            await message.nack(requeue=False)
+            return
+        try:
+            await execute(event.aggregate_id, worker, repo, storage, command)
+        except Exception:
+            await message.nack(requeue=not message.redelivered)
+            return
+        await message.ack()
+
     maintenance = asyncio.create_task(maintain())
+    consumer = asyncio.create_task(
+        KafkaConsumer(
+            settings.kafka_bootstrap_servers, "watermark.requested", consume
+        ).run(stop)
+    )
     try:
-        async with await aio_pika.connect_robust(
-            settings.rabbitmq_url, heartbeat=60, timeout=10
-        ) as connection:
-            channel = await connection.channel()
-            await channel.set_qos(prefetch_count=1)
-            queue = await declare_durable_queue(channel, topology, topology.watermark)
-            # Sequential iterator gives one execution owner per worker process.
-            async with queue.iterator() as messages:
-
-                async def consume() -> None:
-                    async for message in messages:
-                        try:
-                            event = EventEnvelope.from_bytes(message.body)
-                            if (
-                                event.event_type != "watermark.requested"
-                                or event.payload != {"task_id": str(event.aggregate_id)}
-                            ):
-                                raise ValueError("invalid command")
-                        except ValueError:
-                            await message.reject(requeue=False)
-                            continue
-                        try:
-                            await execute(
-                                event.aggregate_id, worker, repo, storage, command
-                            )
-                            await message.ack()
-                        except asyncio.CancelledError:
-                            with suppress(Exception):
-                                await message.nack(requeue=True)
-                            raise
-                        except Exception:
-                            await message.nack(requeue=not bool(message.redelivered))
-
-                consumer = asyncio.create_task(consume())
-                stopping = asyncio.create_task(stop.wait())
-                try:
-                    await asyncio.wait(
-                        {consumer, stopping, maintenance},
-                        return_when=asyncio.FIRST_COMPLETED,
-                    )
-                finally:
-                    consumer.cancel()
-                    stopping.cancel()
-                    await asyncio.gather(consumer, stopping, return_exceptions=True)
+        done, _ = await asyncio.wait(
+            {consumer, maintenance}, return_when=asyncio.FIRST_COMPLETED
+        )
+        for task in done:
+            task.result()
     finally:
+        consumer.cancel()
+        await asyncio.gather(consumer, return_exceptions=True)
         maintenance.cancel()
         await asyncio.gather(maintenance, return_exceptions=True)
         await repo.offline(worker)

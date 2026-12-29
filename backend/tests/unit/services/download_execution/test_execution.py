@@ -37,7 +37,7 @@ async def test_success_revalidates_identity_uploads_and_completes(tmp_path) -> N
     case = fixture(artifact(tmp_path))
     case.runner.delay = 0.004
 
-    result = await case.execution.execute(case.job_id)
+    result = await case.execution.execute(case.request)
 
     assert result is ExecutionDisposition.ACK
     download_kwargs = case.runner.download_arguments[3]
@@ -72,7 +72,7 @@ async def test_success_accepts_a_verified_silent_video(tmp_path) -> None:
     case.repository.source.semantic_plan = semantic
     case.repository.source.provider_hints = hints
 
-    result = await case.execution.execute(case.job_id)
+    result = await case.execution.execute(case.request)
 
     assert result is ExecutionDisposition.ACK
     assert case.repository.success is not None
@@ -83,7 +83,7 @@ async def test_success_accepts_a_verified_silent_video(tmp_path) -> None:
 async def test_success_recovers_thumbnail_before_upload(tmp_path) -> None:
     case = fixture(artifact(tmp_path), recover_thumbnail=True)
 
-    result = await case.execution.execute(case.job_id)
+    result = await case.execution.execute(case.request)
 
     assert result is ExecutionDisposition.ACK
     assert case.thumbnail_recovery.calls == [
@@ -102,7 +102,7 @@ async def test_thumbnail_recovery_failure_does_not_fail_download(tmp_path) -> No
     case = fixture(artifact(tmp_path), recover_thumbnail=True)
     case.thumbnail_recovery.error = OSError("ffmpeg unavailable")
 
-    result = await case.execution.execute(case.job_id)
+    result = await case.execution.execute(case.request)
 
     assert result is ExecutionDisposition.ACK
     assert case.repository.success is not None
@@ -113,7 +113,7 @@ async def test_existing_thumbnail_skips_artifact_recovery(tmp_path) -> None:
     case = fixture(artifact(tmp_path), recover_thumbnail=True)
     case.repository.source.thumbnail_available = True
 
-    result = await case.execution.execute(case.job_id)
+    result = await case.execution.execute(case.request)
 
     assert result is ExecutionDisposition.ACK
     assert case.thumbnail_recovery.calls == []
@@ -124,12 +124,32 @@ async def test_slow_runner_status_does_not_block_download_lease_heartbeat(
     tmp_path,
 ) -> None:
     case = fixture(artifact(tmp_path), heartbeat_interval=0.01)
-    case.runner.delay = 0.03
-    case.runner.status_delay = 0.2
+    status_requested = asyncio.Event()
+    renewed = asyncio.Event()
+    download = case.runner.download
+    heartbeat = case.repository.heartbeat
 
-    result = await asyncio.wait_for(case.execution.execute(case.job_id), timeout=0.12)
+    async def blocked_status(task_id):
+        status_requested.set()
+        await asyncio.Event().wait()
+
+    async def record_renewal(*args, **kwargs):
+        result = await heartbeat(*args, **kwargs)
+        if status_requested.is_set():
+            renewed.set()
+        return result
+
+    async def wait_for_renewal(*args, **kwargs):
+        await renewed.wait()
+        return await download(*args, **kwargs)
+
+    case.runner.status = blocked_status
+    case.runner.download = wait_for_renewal
+    case.repository.heartbeat = record_renewal
+    result = await asyncio.wait_for(case.execution.execute(case.request), timeout=3)
 
     assert result is ExecutionDisposition.ACK
+    assert renewed.is_set()
     assert case.repository.success is not None
     assert case.repository.heartbeats
 
@@ -138,7 +158,7 @@ async def test_slow_runner_status_does_not_block_download_lease_heartbeat(
 async def test_runner_and_storage_failures_converge_before_ack(tmp_path) -> None:
     runner_case = fixture(artifact(tmp_path / "runner"))
     runner_case.runner.error = MediaRunnerClientError("download_timeout", 504)
-    assert await runner_case.execution.execute(runner_case.job_id) is (
+    assert await runner_case.execution.execute(runner_case.request) is (
         ExecutionDisposition.ACK
     )
     assert runner_case.repository.failure["error_code"] == (
@@ -150,7 +170,7 @@ async def test_runner_and_storage_failures_converge_before_ack(tmp_path) -> None
 
     storage_case = fixture(artifact(tmp_path / "storage"))
     storage_case.storage.error = OSError("minio unavailable")
-    assert await storage_case.execution.execute(storage_case.job_id) is (
+    assert await storage_case.execution.execute(storage_case.request) is (
         ExecutionDisposition.ACK
     )
     assert storage_case.repository.failure["error_code"] == (
@@ -189,7 +209,7 @@ async def test_provider_failures_never_degrade_to_worker_lost(
     case = fixture(artifact(tmp_path))
     case.runner.error = MediaRunnerClientError(runner_code, 422)
 
-    assert await case.execution.execute(case.job_id) is ExecutionDisposition.ACK
+    assert await case.execution.execute(case.request) is ExecutionDisposition.ACK
 
     assert case.repository.failure["error_code"] == expected.value
     assert case.repository.failure["retryable"] is retryable
@@ -200,7 +220,7 @@ async def test_duplicate_and_hash_mismatch_are_idempotent(tmp_path) -> None:
     duplicate = fixture(artifact(tmp_path / "duplicate"))
     duplicate.repository.claimed = False
     duplicate.repository.status = "succeeded"
-    assert await duplicate.execution.execute(duplicate.job_id) is (
+    assert await duplicate.execution.execute(duplicate.request) is (
         ExecutionDisposition.ACK
     )
     assert duplicate.runner.download_arguments is None
@@ -208,7 +228,7 @@ async def test_duplicate_and_hash_mismatch_are_idempotent(tmp_path) -> None:
     mismatch_artifact = artifact(tmp_path / "mismatch")
     mismatch_artifact = replace(mismatch_artifact, sha256="0" * 64)
     mismatch = fixture(mismatch_artifact)
-    assert await mismatch.execution.execute(mismatch.job_id) is (
+    assert await mismatch.execution.execute(mismatch.request) is (
         ExecutionDisposition.ACK
     )
     assert mismatch.repository.failure["error_code"] == (
@@ -234,7 +254,7 @@ async def test_cancel_or_lease_loss_cancels_runner(tmp_path, status, expected) -
     case.repository.heartbeat_results = [False]
     case.repository.status = status
 
-    assert await case.execution.execute(case.job_id) is expected
+    assert await case.execution.execute(case.request) is expected
     assert case.runner.cancelled == 1
     assert case.cleaner.calls
 
@@ -245,7 +265,7 @@ async def test_rate_limited_download_preserves_provider_retry_at(tmp_path):
     case.runner.error = MediaRunnerClientError(
         "rate_limited", 429, retry_at=provider_retry
     )
-    assert await case.execution.execute(case.job_id) is ExecutionDisposition.ACK
+    assert await case.execution.execute(case.request) is ExecutionDisposition.ACK
     assert case.repository.failure["error_code"] == "rate_limited"
     assert case.repository.failure["retryable"] is True
     assert case.repository.failure["retry_at"] == provider_retry
@@ -263,7 +283,7 @@ async def test_local_validation_preserves_structured_evidence_and_stops_retrying
         cause_code="frame_rate_mismatch",
     )
     case.runner.error = MediaRunnerClientError("invalid_artifact", 422, failure=fact)
-    assert await case.execution.execute(case.job_id) is ExecutionDisposition.ACK
+    assert await case.execution.execute(case.request) is ExecutionDisposition.ACK
     assert case.repository.failure["failure"] == fact
     assert case.repository.failure["retryable"] is False
     assert "帧率" in case.repository.failure["error_message"]

@@ -278,10 +278,12 @@ class IntentRepository:
             if now >= row.deadline:
                 _request_expiry(session, row, now)
                 return None
+            reclaimed = row.status == IntentStatus.RESOLVING.value
             _transition(row, IntentStatus.RESOLVING, now)
             return IntentOperation(
                 _snapshot(row),
                 EncryptedUrl(row.url_ciphertext, row.url_nonce, row.url_key_id),
+                reclaimed=reclaimed,
             )
 
     async def execution_state(self, intent_id: UUID) -> IntentSnapshot:

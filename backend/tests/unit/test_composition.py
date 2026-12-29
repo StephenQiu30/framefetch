@@ -3,18 +3,18 @@ from pathlib import Path
 import pytest
 from app.core import runtime as runtime_module
 from app.core.config import Settings
-from app.integrations.realtime import RabbitMqRealtimeConsumer
+from app.integrations.realtime import KafkaRealtimeConsumer
 from app.main import create_app
 from fastapi.testclient import TestClient
 
 
 @pytest.fixture(autouse=True)
 def disable_external_realtime(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def no_op(_consumer: RabbitMqRealtimeConsumer) -> None:
+    async def no_op(_consumer: KafkaRealtimeConsumer) -> None:
         return None
 
-    monkeypatch.setattr(RabbitMqRealtimeConsumer, "start", no_op)
-    monkeypatch.setattr(RabbitMqRealtimeConsumer, "close", no_op)
+    monkeypatch.setattr(KafkaRealtimeConsumer, "start", no_op)
+    monkeypatch.setattr(KafkaRealtimeConsumer, "close", no_op)
 
     async def schema_available(_engine: object) -> None:
         return None

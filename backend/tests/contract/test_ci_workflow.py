@@ -44,6 +44,19 @@ def test_ci_keeps_all_quality_gates_blocking() -> None:
     _assert_quality_gates(workflow)
 
 
+def test_backend_ci_runs_real_kafka_delivery_checks() -> None:
+    backend = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))["jobs"][
+        "backend-tests"
+    ]
+    broker = backend["services"]["kafka"]
+    address = backend["env"]["TEST_KAFKA_BOOTSTRAP_SERVERS"]
+    assert address == "127.0.0.1:9092"
+    assert "9092:9092" in broker["ports"]
+    assert broker["env"]["KAFKA_ADVERTISED_LISTENERS"] == f"PLAINTEXT://{address}"
+    assert broker["env"]["KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR"] == 1
+    assert "--health-cmd" in broker["options"]
+
+
 def _assert_quality_gates(workflow: dict) -> None:
     expected = {
         "backend-tests": (

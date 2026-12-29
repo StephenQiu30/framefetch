@@ -3,7 +3,7 @@
 One process owns every containerized background loop: Outbox dispatch, link
 inspection and downloads, imports, report publication.
 Each component is supervised on its own, so one failing loop restarts without
-stopping the others. The host AI worker and the media Runner stay separate
+stopping the others. The analysis worker and the media Runner stay separate
 processes because they hold different credentials and trust boundaries.
 """
 
@@ -19,11 +19,11 @@ from typing import Protocol
 
 from app.core.config import Settings, get_settings_for_role
 from app.core.db import create_engine
+from app.core.supervision import install_signal_handlers, run_resilient
 from app.workers.download import runtime as download
 from app.workers.imports import runtime as imports
 from app.workers.outbox import runtime as outbox
 from app.workers.report import runtime as report
-from app.workers.supervision import install_signal_handlers, run_resilient
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 _log = logging.getLogger(__name__)

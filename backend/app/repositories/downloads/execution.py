@@ -17,7 +17,7 @@ from app.services.download_execution.errors import (
     ExecutionPersistenceUnavailable,
     ExecutionSourceUnavailable,
 )
-from app.services.download_execution.models import ArtifactDetails
+from app.services.download_execution.models import ArtifactDetails, DownloadRequested
 from app.services.downloads.download_models import JobSnapshot
 from app.services.provider_failures import ProviderFailure
 from app.services.provider_types import ExecutionContext
@@ -28,10 +28,14 @@ class DownloadExecutionRepository:
         self._repository = repository
 
     async def claim_job(
-        self, job_id: UUID, worker_id: str, now: datetime, lease_for: timedelta
+        self,
+        request: DownloadRequested,
+        worker_id: str,
+        now: datetime,
+        lease_for: timedelta,
     ) -> JobSnapshot | None:
         with _translate_errors():
-            return await self._repository.claim_job(job_id, worker_id, now, lease_for)
+            return await self._repository.claim_job(request, worker_id, now, lease_for)
         raise AssertionError("unreachable")
 
     async def get_job(self, job_id: UUID) -> JobSnapshot:

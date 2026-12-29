@@ -8,7 +8,10 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from app.integrations.media_runner_models import RunnerArtifact, RunnerProgress
-from app.services.download_execution.models import DownloadExecutionSettings
+from app.services.download_execution.models import (
+    DownloadExecutionSettings,
+    DownloadRequested,
+)
 from app.services.download_execution.service import DownloadExecution
 from app.services.downloads.inspection_models import EncryptedUrl
 from app.services.downloads.plans import plan_to_documents
@@ -105,7 +108,6 @@ class FakeRunner:
         self.artifact = artifact
         self.error: Exception | None = None
         self.delay = 0.0
-        self.status_delay = 0.0
         self.block = False
         self.cancelled = 0
         self.download_arguments = None
@@ -122,8 +124,6 @@ class FakeRunner:
         return self.artifact
 
     async def status(self, task_id: str) -> RunnerProgress:
-        if self.status_delay:
-            await asyncio.sleep(self.status_delay)
         return RunnerProgress(DownloadStage.DOWNLOADING, 45)
 
     async def cancel(self, task_id: str) -> None:
@@ -182,6 +182,10 @@ class ExecutionFixture:
     cleaner: FakeCleaner
     thumbnail_recovery: FakeThumbnailRecovery
     execution: DownloadExecution
+
+    @property
+    def request(self) -> DownloadRequested:
+        return DownloadRequested(self.job_id, 0, 0)
 
 
 def fixture(

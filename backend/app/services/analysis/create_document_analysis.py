@@ -69,7 +69,7 @@ class CreateDocumentAnalysis:
     ) -> AnalysisJobView:
         now = validate_now(self._now())
         # Admission is durable: a temporarily unavailable consumer must not
-        # turn a valid request into a lost request. Outbox/RabbitMQ and the
+        # turn a valid request into a lost request. Outbox/Kafka and the
         # worker recovery loop own eventual delivery.
         if not self._enabled:
             raise AnalysisApplicationError(

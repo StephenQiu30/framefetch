@@ -22,7 +22,7 @@ from app.services.downloads.intents import IntentService
 from app.services.provider_failures import ProviderFailure
 from app.services.quotas import UserQuota
 from app.workers.download.activities import InspectionActivities
-from app.workers.download.workflows import InspectionCommand
+from app.workers.download.command import InspectionCommand
 from cryptography.fernet import Fernet
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker

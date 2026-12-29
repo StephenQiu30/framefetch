@@ -1,4 +1,4 @@
-"""Bounded WebSocket fan-out fed by an exclusive RabbitMQ queue."""
+"""Bounded WebSocket fan-out fed by a per-process Kafka consumer group."""
 
 from __future__ import annotations
 
@@ -6,15 +6,8 @@ import asyncio
 from dataclasses import dataclass, field
 from uuid import UUID, uuid4
 
-import aio_pika
-from aio_pika.abc import (
-    AbstractIncomingMessage,
-    AbstractQueue,
-    AbstractRobustConnection,
-)
-
-from app.integrations.messaging.connection import configured_rabbitmq_url
 from app.integrations.messaging.envelope import EventEnvelope, EventEnvelopeError
+from app.integrations.messaging.kafka import KafkaConsumer, KafkaDelivery
 
 
 @dataclass(slots=True, eq=False)
@@ -120,73 +113,23 @@ class RealtimeHub:
             )
 
 
-class RabbitMqRealtimeConsumer:
-    def __init__(
-        self,
-        url: str,
-        exchange: str,
-        hub: RealtimeHub,
-        *,
-        connection_timeout: float = 10,
-        heartbeat: int = 60,
-        reconnect_interval: float = 5,
-    ) -> None:
-        if (
-            not url
-            or not exchange
-            or connection_timeout <= 0
-            or heartbeat < 10
-            or reconnect_interval <= 0
-        ):
-            raise ValueError("invalid RabbitMQ consumer settings")
-        self._url = url
-        self._exchange = exchange
+class KafkaRealtimeConsumer:
+    def __init__(self, brokers: str, hub: RealtimeHub) -> None:
         self._hub = hub
-        self._connection_timeout = connection_timeout
-        self._heartbeat = heartbeat
-        self._reconnect_interval = reconnect_interval
-        self._connection: AbstractRobustConnection | None = None
-        self._queue: AbstractQueue | None = None
-        self._tag: str | None = None
+        self._consumer = KafkaConsumer(
+            brokers, "task.state.changed", self._consume, broadcast=True
+        )
+        self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
-        if self._connection is not None:
-            return
-        connection = await aio_pika.connect_robust(
-            configured_rabbitmq_url(
-                self._url,
-                heartbeat=self._heartbeat,
-                reconnect_interval=self._reconnect_interval,
-                connection_name="framefetch-server-realtime-gateway",
-            ),
-            timeout=self._connection_timeout,
-        )
-        self._connection = connection
-        try:
-            async with asyncio.timeout(self._connection_timeout):
-                channel = await connection.channel()
-                await channel.set_qos(prefetch_count=100)
-                exchange = await channel.declare_exchange(self._exchange, passive=True)
-                queue = await channel.declare_queue(
-                    "", exclusive=True, auto_delete=True
-                )
-                await queue.bind(exchange, routing_key="task.state.changed")
-                self._queue = queue
-                self._tag = await queue.consume(self._consume)
-        except BaseException:
-            await asyncio.shield(self.close())
-            raise
+        self._task = asyncio.create_task(self._consumer.run(asyncio.Event()))
 
     async def close(self) -> None:
-        if self._queue is not None and self._tag is not None:
-            await self._queue.cancel(self._tag)
-        self._queue = None
-        self._tag = None
-        if self._connection is not None:
-            await self._connection.close()
-        self._connection = None
+        if self._task:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
 
-    async def _consume(self, message: AbstractIncomingMessage) -> None:
+    async def _consume(self, message: KafkaDelivery) -> None:
         try:
             envelope = EventEnvelope.from_bytes(message.body)
             if envelope.event_type != "task.state.changed":

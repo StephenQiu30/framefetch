@@ -19,6 +19,7 @@ from app.services.download_execution.errors import (
 )
 from app.services.download_execution.models import (
     DownloadExecutionSettings,
+    DownloadRequested,
     ExecutionDisposition,
 )
 from app.services.download_execution.monitor import LeaseMonitor
@@ -68,10 +69,10 @@ class DownloadExecution:
         self._transitions = ExecutionTransitions(repository, storage, settings, clock)
         self._delivery = ArtifactDelivery(storage, settings, clock, self._transitions)
 
-    async def execute(self, job_id: UUID) -> ExecutionDisposition:
+    async def execute(self, request: DownloadRequested) -> ExecutionDisposition:
         try:
             claimed = await self._repository.claim_job(
-                job_id,
+                request,
                 self._settings.worker_id,
                 self._clock(),
                 self._settings.lease_for,
@@ -81,8 +82,9 @@ class DownloadExecution:
         except Exception:
             return ExecutionDisposition.REQUEUE
         if claimed is None:
-            return await self._transitions.duplicate(job_id)
-        return await self._execute_claimed(job_id, claimed.attempt)
+            # The conditional claim already rejected a stale or duplicate delivery.
+            return ExecutionDisposition.ACK
+        return await self._execute_claimed(request.job_id, claimed.attempt)
 
     async def _execute_claimed(
         self, job_id: UUID, attempt: int
