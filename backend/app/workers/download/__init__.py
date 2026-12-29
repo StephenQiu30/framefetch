@@ -1,3 +1,1 @@
-"""Durable Kafka download worker process."""
-
-INSPECTION_WORKERS = 2
+"""Link inspection and download execution inside the business worker."""

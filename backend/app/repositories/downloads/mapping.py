@@ -11,9 +11,7 @@ from app.models import (
     MediaImportRow,
     MediaInspectionRow,
     MediaThumbnailRow,
-    OutboxEventRow,
 )
-from app.repositories.contracts import OutboxSnapshot
 from app.services.downloads.download_models import ArtifactSnapshot, JobSnapshot
 from app.services.downloads.history_models import (
     DownloadHistoryItemSnapshot,
@@ -181,17 +179,4 @@ def artifact_snapshot(row: ArtifactRow) -> ArtifactSnapshot:
         container=row.container,
         content_type=row.content_type,
         media_metadata=dict(row.media_metadata),
-    )
-
-
-def outbox_snapshot(row: OutboxEventRow) -> OutboxSnapshot:
-    return OutboxSnapshot(
-        id=row.id,
-        aggregate_type=row.aggregate_type,
-        aggregate_id=row.aggregate_id,
-        event_type=row.event_type,
-        payload=dict(row.payload),
-        publish_attempts=row.publish_attempts,
-        available_at=as_utc(row.available_at),
-        created_at=as_utc(row.created_at),
     )

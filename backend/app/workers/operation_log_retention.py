@@ -1,4 +1,4 @@
-"""Periodically delete operation logs older than the configured retention."""
+"""Periodically delete expired operation logs using only the business database."""
 
 from __future__ import annotations
 

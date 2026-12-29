@@ -49,12 +49,13 @@ class ImportWorkerRuntime:
         pass
 
 
-def build_runtime(settings: Settings, engine: AsyncEngine) -> ImportWorkerRuntime:
+def build_runtime(
+    settings: Settings, engine: AsyncEngine, *, storage: MinioObjectStorage
+) -> ImportWorkerRuntime:
     sessions = create_session_factory(engine)
     repository = SqlAlchemyMediaImportRepository(sessions)
     download_repository = SqlAlchemyDownloadRepository(sessions)
     document_repository = SqlAlchemyDocumentImportExecutionRepository(sessions)
-    storage = MinioObjectStorage(settings)
     workspace = PrivateImportWorkspace(settings.import_workspace_root)
     thumbnail_recovery = ArtifactThumbnailRecovery(
         PersistDownloadThumbnail(
@@ -107,11 +108,10 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> ImportWorkerRuntim
 
     handler = RoutedImportExecution(video_execution, document_execution)
     return ImportWorkerRuntime(
-        consumer=KafkaConsumer(
-            settings.kafka_bootstrap_servers,
+        consumer=KafkaConsumer.for_worker(
+            settings,
             "content.import.verify.requested",
             lambda message: process_delivery(message, handler),
-            workers=settings.import_report_workers,
         ),
         sweeper=ImportRecoverySweeper(
             repository,

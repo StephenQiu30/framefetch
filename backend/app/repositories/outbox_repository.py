@@ -7,17 +7,34 @@ from uuid import UUID
 
 from sqlalchemy import Select, or_, select, update
 
+from app.core.db import as_utc
 from app.models import OutboxEventRow
 from app.repositories.contracts import OutboxSnapshot
-from app.repositories.downloads.mapping import outbox_snapshot
 from app.repositories.operational_counter import increment_counter
 from app.repositories.repository_base import RepositoryBase
 
 
-def outbox_claim_statement(now: datetime, limit: int) -> Select[tuple[OutboxEventRow]]:
+def _snapshot(row: OutboxEventRow) -> OutboxSnapshot:
+    return OutboxSnapshot(
+        id=row.id,
+        aggregate_type=row.aggregate_type,
+        aggregate_id=row.aggregate_id,
+        event_type=row.event_type,
+        payload=dict(row.payload),
+        publish_attempts=row.publish_attempts,
+        available_at=as_utc(row.available_at),
+        created_at=as_utc(row.created_at),
+    )
+
+
+def outbox_claim_statement(
+    now: datetime, limit: int, *, notifications: bool = False
+) -> Select[tuple[UUID]]:
+    notification = OutboxEventRow.event_type == "task.state.changed"
     return (
-        select(OutboxEventRow)
+        select(OutboxEventRow.id)
         .where(
+            notification if notifications else ~notification,
             OutboxEventRow.published_at.is_(None),
             OutboxEventRow.available_at <= now,
             or_(
@@ -43,19 +60,29 @@ class SqlAlchemyOutboxRepository(RepositoryBase):
         lease_for: timedelta,
         *,
         limit: int = 100,
+        notifications: bool = False,
     ) -> tuple[OutboxSnapshot, ...]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
-        statement = outbox_claim_statement(now, limit)
+        pending = outbox_claim_statement(now, limit, notifications=notifications).cte(
+            "pending"
+        )
+        statement = (
+            update(OutboxEventRow)
+            .where(OutboxEventRow.id == pending.c.id)
+            .values(
+                lock_owner=publisher_id,
+                lock_expires_at=now + lease_for,
+                last_attempt_at=now,
+                publish_attempts=OutboxEventRow.publish_attempts + 1,
+            )
+            .returning(OutboxEventRow)
+            .execution_options(synchronize_session=False)
+        )
         async with self._sessions() as session, session.begin():
-            rows = tuple((await session.scalars(statement)).all())
-            for row in rows:
-                row.lock_owner = publisher_id
-                row.lock_expires_at = now + lease_for
-                row.last_attempt_at = now
-                row.publish_attempts += 1
-            await session.flush()
-            return tuple(outbox_snapshot(row) for row in rows)
+            rows = [_snapshot(row) for row in await session.scalars(statement)]
+        # UPDATE RETURNING does not promise the order of the locked candidates.
+        return tuple(sorted(rows, key=lambda row: (row.created_at, row.id)))
 
     async def mark_outbox_published(
         self, event_id: UUID, publisher_id: str, now: datetime

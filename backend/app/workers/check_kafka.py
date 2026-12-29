@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from aiokafka.admin import AIOKafkaAdminClient  # type: ignore[import-untyped]
@@ -12,21 +14,15 @@ from aiokafka.errors import (  # type: ignore[import-untyped]
     GroupCoordinatorNotAvailableError,
     GroupLoadInProgressError,
 )
-from app.core.config import Settings
-from app.integrations.messaging.kafka import TOPICS, topic_for
-from app.workers.download import INSPECTION_WORKERS
+from app.core.config import KafkaSettings
+from app.integrations.messaging.kafka import TOPICS, consumer_members
+from app.workers.kafka_storage import check_storage
 
 
-def required_partitions(settings: Settings) -> dict[str, int]:
-    required = dict.fromkeys(TOPICS.values(), 1)
-    required[topic_for("download.intent.requested")] = INSPECTION_WORKERS
-    required[topic_for("download.requested")] = settings.download_worker_threads
-    required[topic_for("content.import.verify.requested")] = (
-        settings.import_report_workers
-    )
-    required[topic_for("analysis.report.publish.requested")] = (
-        settings.import_report_workers
-    )
+def required_partitions(settings: KafkaSettings) -> dict[str, int]:
+    required = {
+        topic: consumer_members(settings, event) for event, topic in TOPICS.items()
+    }
     required.update({topic + ".dead": 1 for topic in TOPICS.values()})
     return required
 
@@ -49,31 +45,42 @@ def issues(required: dict[str, int], metadata: Iterable[dict[str, Any]]) -> list
     return problems
 
 
-async def check(settings: Settings) -> list[str]:
+@asynccontextmanager
+async def admin(settings: KafkaSettings) -> AsyncIterator[AIOKafkaAdminClient]:
     client = AIOKafkaAdminClient(
         bootstrap_servers=settings.kafka_bootstrap_servers, request_timeout_ms=10000
     )
     try:
-        async with asyncio.timeout(20):
+        async with asyncio.timeout(40):
             await client.start()
-            # Named metadata requests can trigger auto-creation on some brokers.
-            metadata = await client.describe_topics()
-            problems = issues(required_partitions(settings), metadata)
-            # Restoring group offsets can take longer than electing leaders.
-            # Discard group names. This check never joins or commits to a group.
-            try:
-                await client.list_consumer_groups()
-            except (GroupCoordinatorNotAvailableError, GroupLoadInProgressError) as exc:
-                problems.append(f"consumer groups unavailable ({type(exc).__name__})")
-            return problems
+            yield client
     finally:
         await client.close()
 
 
+async def check(settings: KafkaSettings, *, container: str | None = None) -> list[str]:
+    async with admin(settings) as client:
+        # Named metadata requests can trigger auto-creation on some brokers.
+        metadata = await client.describe_topics()
+        problems = issues(required_partitions(settings), metadata)
+        # Restoring group offsets can take longer than electing leaders.
+        # Discard group names. This check never joins or commits to a group.
+        try:
+            await client.list_consumer_groups()
+        except (GroupCoordinatorNotAvailableError, GroupLoadInProgressError) as exc:
+            problems.append(f"consumer groups unavailable ({type(exc).__name__})")
+        if container:
+            problems.extend(await check_storage(client, container))
+        return problems
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--container", help="Inspect local single-broker KRaft storage")
+    args = parser.parse_args()
     logging.getLogger("aiokafka").setLevel(logging.CRITICAL)
     try:
-        problems = asyncio.run(check(Settings(service_role="worker")))
+        problems = asyncio.run(check(KafkaSettings(), container=args.container))
     except Exception as error:
         print(f"Kafka check failed ({type(error).__name__})")
         return 2

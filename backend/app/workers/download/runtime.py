@@ -29,7 +29,6 @@ from app.services.download_execution.service import DownloadExecution
 from app.services.downloads.fingerprints import HmacRequestFingerprinter
 from app.services.downloads.inspect_media import InspectMedia
 from app.services.downloads.thumbnail_use_cases import PersistThumbnail
-from app.workers.download import INSPECTION_WORKERS
 from app.workers.download.activities import InspectionActivities
 from app.workers.download.consumer import process_delivery
 from app.workers.download.sweeper import DownloadRecoverySweeper, RecoverySettings
@@ -56,14 +55,15 @@ class DownloadWorkerRuntime:
         await self.runner.close()
 
 
-def build_runtime(settings: Settings, engine: AsyncEngine) -> DownloadWorkerRuntime:
+def build_runtime(
+    settings: Settings, engine: AsyncEngine, *, storage: MinioObjectStorage
+) -> DownloadWorkerRuntime:
     configure_provider_instances(settings.peertube_allowed_instances)
     sessions = create_session_factory(engine)
     raw_repository = SqlAlchemyDownloadRepository(sessions)
     repository = DownloadExecutionRepository(raw_repository)
     workspace_cleaner = SharedWorkspaceCleaner(settings.runner_workspace_root)
     runner = session_media_runner(settings)
-    storage = MinioObjectStorage(settings)
     thumbnail_recovery = ArtifactThumbnailRecovery(
         PersistThumbnail(
             raw_repository,
@@ -120,24 +120,21 @@ def build_runtime(settings: Settings, engine: AsyncEngine) -> DownloadWorkerRunt
         envelope,
         clock=_utc_now,
     )
-    handler = execution
     return DownloadWorkerRuntime(
-        inspect=KafkaConsumer(
-            settings.kafka_bootstrap_servers,
+        inspect=KafkaConsumer.for_worker(
+            settings,
             "download.intent.requested",
             inspection_activities.consume,
-            workers=INSPECTION_WORKERS,
         ),
-        cancel=KafkaConsumer(
-            settings.kafka_bootstrap_servers,
+        cancel=KafkaConsumer.for_worker(
+            settings,
             "download.intent.cancelled",
             inspection_activities.consume,
         ),
-        consumer=KafkaConsumer(
-            settings.kafka_bootstrap_servers,
+        consumer=KafkaConsumer.for_worker(
+            settings,
             "download.requested",
-            lambda message: process_delivery(message, handler),
-            workers=settings.download_worker_threads,
+            lambda message: process_delivery(message, execution),
         ),
         sweeper=DownloadRecoverySweeper(
             raw_repository,

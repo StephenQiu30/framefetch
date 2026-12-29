@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from app.workers.outbox.operation_log_retention import OperationLogRetention
+from app.workers.operation_log_retention import OperationLogRetention
 
 NOW = datetime(2026, 9, 25, tzinfo=UTC)
 

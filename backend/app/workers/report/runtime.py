@@ -42,9 +42,12 @@ class ReportRuntime:
 
 
 def build_runtime(
-    settings: Settings, engine: AsyncEngine, *, worker_id: str
+    settings: Settings,
+    engine: AsyncEngine,
+    *,
+    worker_id: str,
+    storage: MinioObjectStorage,
 ) -> ReportRuntime:
-    storage = MinioObjectStorage(settings)
     repository = SqlAlchemyAnalysisReportRepository(create_session_factory(engine))
     publisher = ReportPublisher(
         repository,
@@ -55,13 +58,11 @@ def build_runtime(
         worker_id=worker_id,
         clock=_utc_now,
     )
-    handler = publisher
     return ReportRuntime(
-        consumer=KafkaConsumer(
-            settings.kafka_bootstrap_servers,
+        consumer=KafkaConsumer.for_worker(
+            settings,
             "analysis.report.publish.requested",
-            lambda message: process_delivery(message, handler),
-            workers=settings.import_report_workers,
+            lambda message: process_delivery(message, publisher),
         ),
         sweeper=ReportRecoverySweeper(repository, _utc_now),
         lifecycle=ReportLifecycleWorker(

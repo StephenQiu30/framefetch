@@ -33,7 +33,7 @@ class FakeRepository:
         self.failed = []
         self.publish_error = None
 
-    async def claim_outbox(self, owner, now, lease_for, *, limit):
+    async def claim_outbox(self, owner, now, lease_for, *, limit, notifications=False):
         self.claims.append((owner, now, lease_for, limit))
         return self.batches.pop(0) if self.batches else ()
 
@@ -158,3 +158,50 @@ async def test_expired_batch_must_not_send_unstarted_events():
     assert await worker.run_once() == 1
     assert publisher.events == []
     assert repository.published == repository.failed == []
+
+
+async def test_notification_wait_does_not_delay_next_command_batch():
+    from app.workers.outbox.runtime import OutboxRuntime
+
+    notice = replace(record(), event_type="task.state.changed", aggregate_type="task")
+    command = record()
+    blocked, release, confirmed, stop = (asyncio.Event() for _ in range(4))
+
+    class Repository(FakeRepository):
+        async def claim_outbox(self, *args, notifications=False, **kwargs):
+            if notifications:
+                return () if blocked.is_set() else (notice,)
+            await blocked.wait()
+            return () if confirmed.is_set() else (command,)
+
+        async def mark_outbox_published(self, event_id, owner, now):
+            if event_id == command.id:
+                confirmed.set()
+            return await super().mark_outbox_published(event_id, owner, now)
+
+    class Publisher(FakePublisher):
+        async def start(self):
+            pass
+
+        async def close(self):
+            pass
+
+        async def publish(self, envelope):
+            if envelope.event_id == notice.id:
+                blocked.set()
+                await release.wait()
+            await super().publish(envelope)
+
+    repository = Repository([])
+    publisher = Publisher()
+    runtime = OutboxRuntime(publisher, loop(repository, publisher))
+    task = asyncio.create_task(runtime.serve(stop))
+    try:
+        await asyncio.wait_for(confirmed.wait(), 2)
+        assert [entry[0] for entry in repository.published] == [command.id]
+    finally:
+        release.set()
+        stop.set()
+        await asyncio.wait_for(task, 2)
+        await runtime.close()
+    assert [entry[0] for entry in repository.published] == [command.id, notice.id]

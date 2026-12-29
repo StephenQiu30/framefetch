@@ -17,8 +17,8 @@ from app.integrations.messaging.envelope import (
 )
 from app.repositories.contracts import OutboxSnapshot
 
-# Leave connections in the shared worker pool for claims and heartbeats.
-_MAX_CONCURRENT_PUBLISHES = 4
+# Reserve one of four publish slots for progress, even under command backlog.
+_COMMAND_SLOTS = 3
 
 
 class OutboxStateConflict(RuntimeError):
@@ -33,6 +33,7 @@ class OutboxRepository(Protocol):
         lease_for: timedelta,
         *,
         limit: int,
+        notifications: bool,
     ) -> tuple[OutboxSnapshot, ...]: ...
 
     async def mark_outbox_published(
@@ -94,26 +95,27 @@ class OutboxPublisherLoop:
         self._sleeper = sleeper
         self._random = random_value
 
-    async def run(self, stop: asyncio.Event) -> None:
+    async def run(self, stop: asyncio.Event, *, notifications: bool = False) -> None:
         while not stop.is_set():
-            processed = await self.run_once()
+            processed = await self.run_once(notifications=notifications)
             if processed == 0 and not stop.is_set():
                 await self._idle_until_stop(stop)
 
-    async def run_once(self) -> int:
+    async def run_once(self, *, notifications: bool = False) -> int:
         now = self._now()
         events = await self._repository.claim_outbox(
             self._publisher_id,
             now,
             self._settings.claim_lease,
             limit=self._settings.batch_size,
+            notifications=notifications,
         )
         expires_at = now + self._settings.claim_lease
         by_key: dict[UUID, list[OutboxSnapshot]] = {}
         for event in events:
             by_key.setdefault(event.aggregate_id, []).append(event)
 
-        slots = asyncio.Semaphore(_MAX_CONCURRENT_PUBLISHES)
+        slots = asyncio.Semaphore(1 if notifications else _COMMAND_SLOTS)
 
         async def dispatch(batch: list[OutboxSnapshot]) -> None:
             for item in batch:
