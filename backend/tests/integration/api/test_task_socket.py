@@ -1,18 +1,169 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from app.api.browser_origin import same_browser_origin
+from app.api.routes.task_socket import _subscribe, task_socket
 from app.core.config import Settings
-from app.integrations.realtime import RealtimeHub
+from app.integrations.realtime import RealtimeConnectionLimit, RealtimeHub
 from app.main import create_app
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.websockets import WebSocketDisconnect
 
 TASK_ID = UUID("55555555-5555-4555-8555-555555555555")
+
+
+async def test_handshake_disconnect_releases_the_owner_slot(monkeypatch):
+    hub = RealtimeHub(max_per_owner=1)
+    app = create_app(Settings(app_env="test"))
+    app.state.services.web_session_service = FakeAuth()
+    app.state.services.realtime_hub = hub
+    app.state.services.task_event_store = FakeStore()
+
+    async def interrupted():
+        raise WebSocketDisconnect()
+
+    socket = SimpleNamespace(
+        app=app,
+        cookies={"video_web_session": "valid"},
+        accept=interrupted,
+    )
+    monkeypatch.setattr(
+        "app.api.routes.task_socket.same_browser_origin", lambda *_: True
+    )
+    try:
+        await task_socket(socket)
+    except WebSocketDisconnect:
+        pass
+    hub.unregister(hub.register("a" * 64))
+
+
+async def test_session_revocation_wins_over_saturated_progress_queue():
+    hub = RealtimeHub()
+    connection = hub.register("owner")
+    hub.begin_subscription(connection, "analysis", TASK_ID)
+    hub.finish_subscription(connection, "analysis", TASK_ID)
+    update = {"type": "task.updated", "task_type": "analysis", "task_id": str(TASK_ID)}
+    for _ in range(connection.queue.maxsize):
+        await hub.publish(update)
+    hub.invalidate_owner("owner")
+    await hub.publish(update)
+    assert connection.queue.get_nowait() == {"type": "session.invalidated"}
+    assert connection.queue.empty()
+
+
+@pytest.mark.parametrize("full", [False, True])
+async def test_rejected_subscription_only_identifies_the_requested_task(full):
+    hub = RealtimeHub()
+    connection = hub.register("a" * 64)
+    if full:
+        for _ in range(32):
+            hub.begin_subscription(connection, "analysis", uuid4())
+    task_id = TASK_ID if full else uuid4()
+    replies: list[dict] = []
+
+    async def record(message):
+        replies.append(message)
+
+    await _subscribe(
+        SimpleNamespace(send_json=record),
+        connection,
+        hub,
+        FakeStore(),
+        {
+            "type": "subscribe",
+            "tasks": [
+                {"task_type": "download", "task_id": str(task_id), "after_version": 0}
+            ],
+        },
+    )
+    assert replies == [
+        {
+            "type": "subscription.rejected",
+            "task_type": "download",
+            "task_id": str(task_id),
+        }
+    ]
+    assert ("download", task_id) not in connection.subscriptions
+    hub.unregister(connection)
+
+
+async def test_unsubscribe_releases_capacity_and_stops_buffered_updates():
+    hub = RealtimeHub()
+    connection = hub.register("owner")
+    hub.begin_subscription(connection, "download", TASK_ID)
+    for _ in range(31):
+        hub.begin_subscription(connection, "analysis", uuid4())
+    hub.begin_subscription(connection, "download", TASK_ID)
+    with pytest.raises(RealtimeConnectionLimit):
+        hub.begin_subscription(connection, "analysis", uuid4())
+    update = {"type": "task.updated", "task_type": "download", "task_id": str(TASK_ID)}
+    await hub.publish(update)
+    await _subscribe(
+        None,
+        connection,
+        hub,
+        None,
+        {
+            "type": "unsubscribe",
+            "tasks": [{"task_type": "download", "task_id": str(TASK_ID)}],
+        },
+    )
+    hub.finish_subscription(connection, "download", TASK_ID)
+    await hub.publish(update)
+    assert connection.queue.empty()
+    assert ("download", TASK_ID) not in connection.subscriptions
+    assert ("download", TASK_ID) not in connection.recovering
+    hub.begin_subscription(connection, "analysis", uuid4())
+    hub.unregister(connection)
+    assert not connection.subscriptions and not connection.recovering
+
+
+async def test_writer_failure_ends_an_idle_connection_and_releases_the_owner(
+    monkeypatch,
+):
+    hub = RealtimeHub(max_per_owner=1)
+    app = create_app(Settings(app_env="test"))
+    app.state.services.web_session_service = FakeAuth()
+    app.state.services.realtime_hub = hub
+    app.state.services.task_event_store = FakeStore()
+    aborted = asyncio.Event()
+
+    async def accept():
+        pass
+
+    async def send(message):
+        if message["type"] == "hello":
+            hub.invalidate_owner("a" * 64)
+
+    async def receive():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            aborted.set()
+
+    async def close(code):
+        assert code == 4401
+        raise WebSocketDisconnect(code=code)
+
+    socket = SimpleNamespace(
+        app=app,
+        cookies={"video_web_session": "valid"},
+        accept=accept,
+        send_json=send,
+        receive_json=receive,
+        close=close,
+    )
+    monkeypatch.setattr(
+        "app.api.routes.task_socket.same_browser_origin", lambda *_: True
+    )
+    await asyncio.wait_for(task_socket(socket), timeout=1)
+    assert aborted.is_set()
+    hub.unregister(hub.register("a" * 64))
 
 
 class FakeAuth:
@@ -225,7 +376,9 @@ def test_socket_monitor_distinguishes_dependency_outage_from_revocation(unavaila
         with client.websocket_connect(
             "/api/ws/tasks", headers={"origin": "http://testserver"}
         ) as socket:
-            assert socket.receive_json()["type"] == "hello"
+            hello = socket.receive_json()
+            assert hello["type"] == "hello"
+            assert hello["heartbeat_seconds"] == 1
             with pytest.raises(WebSocketDisconnect) as caught:
                 socket.receive_json()
             assert caught.value.code == (1013 if unavailable else 4401)

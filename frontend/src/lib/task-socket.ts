@@ -12,7 +12,8 @@ type Subscription = {
   taskType: TaskType;
   taskId: string;
   version: number;
-  listeners: Set<Listener>;
+  status: TaskSocketStatusCode;
+  listeners: Set<{ listener: Listener; statusListener?: StatusListener }>;
 };
 
 const CONNECT_TIMEOUT_MS = 8_000;
@@ -34,11 +35,10 @@ export function resolveTaskSocketUrl({
 class TaskSocketManager {
   private socket: WebSocket | null = null;
   private subscriptions = new Map<string, Subscription>();
-  private statusListeners = new Set<StatusListener>();
-  private status = TaskSocketStatusCode.Disconnected;
   private reconnectAttempt = 0;
   private reconnectTimer: number | null = null;
-  private connectTimer: number | null = null;
+  private deadline: number | null = null;
+  private idleTimeoutMs = CONNECT_TIMEOUT_MS;
 
   subscribe(
     taskType: TaskType,
@@ -48,38 +48,55 @@ class TaskSocketManager {
     statusListener?: StatusListener,
   ) {
     const key = `${taskType}:${taskId}`;
-    const current = this.subscriptions.get(key) ?? {
+    const existing = this.subscriptions.get(key);
+    const current: Subscription = existing ?? {
       taskType,
       taskId,
       version,
-      listeners: new Set<Listener>(),
+      status:
+        this.reconnectTimer === null
+          ? TaskSocketStatusCode.Connecting
+          : TaskSocketStatusCode.Degraded,
+      listeners: new Set(),
     };
     current.version = Math.max(current.version, version);
-    current.listeners.add(listener);
+    const handle = { listener, statusListener };
+    current.listeners.add(handle);
     this.subscriptions.set(key, current);
-    if (statusListener) {
-      this.statusListeners.add(statusListener);
-      statusListener(this.status);
-    }
+    statusListener?.(current.status);
     this.connect();
-    if (this.socket?.readyState === WebSocket.OPEN) this.sendSubscribe(current);
+    if (!existing && this.socket?.readyState === WebSocket.OPEN)
+      this.sendSubscribe(current);
     return () => {
-      current.listeners.delete(listener);
-      if (statusListener) this.statusListeners.delete(statusListener);
-      if (current.listeners.size === 0) this.subscriptions.delete(key);
+      if (this.subscriptions.get(key) !== current) return;
+      current.listeners.delete(handle);
+      if (current.listeners.size > 0) return;
+      this.subscriptions.delete(key);
       if (this.subscriptions.size === 0) this.disconnect();
+      else if (this.socket?.readyState === WebSocket.OPEN) {
+        this.socket.send(
+          JSON.stringify({
+            type: 'unsubscribe',
+            tasks: [{ task_type: taskType, task_id: taskId }],
+          }),
+        );
+      }
     };
   }
 
   reset() {
     this.disconnect();
     this.subscriptions.clear();
-    this.statusListeners.clear();
     this.reconnectAttempt = 0;
   }
 
   private connect() {
-    if (typeof window === 'undefined' || this.socket) return;
+    if (
+      typeof window === 'undefined' ||
+      this.socket ||
+      this.reconnectTimer !== null
+    )
+      return;
     this.setStatus(TaskSocketStatusCode.Connecting);
     let socket: WebSocket;
     try {
@@ -89,32 +106,31 @@ class TaskSocketManager {
       return;
     }
     this.socket = socket;
-    this.connectTimer = window.setTimeout(() => {
-      if (
-        this.socket === socket &&
-        socket.readyState === WebSocket.CONNECTING
-      ) {
-        this.setStatus(TaskSocketStatusCode.Degraded);
-        socket.close();
-      }
-    }, CONNECT_TIMEOUT_MS);
+    this.idleTimeoutMs = CONNECT_TIMEOUT_MS;
+    this.watchDeadline(socket);
     socket.onopen = () => {
       if (this.socket !== socket) return;
-      this.clearConnectTimer();
-      this.reconnectAttempt = 0;
-      this.setStatus(TaskSocketStatusCode.Connected);
+      this.watchDeadline(socket);
       for (const subscription of this.subscriptions.values()) {
         this.sendSubscribe(subscription);
       }
     };
-    socket.onmessage = (message) => this.receive(message.data);
+    socket.onmessage = (message) => {
+      if (this.socket !== socket) return;
+      this.receive(message.data);
+      if (this.socket === socket) this.watchDeadline(socket);
+    };
     socket.onerror = () => {
       if (this.socket === socket) this.setStatus(TaskSocketStatusCode.Degraded);
     };
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.socket !== socket) return;
-      this.clearConnectTimer();
+      this.clearDeadline();
       this.socket = null;
+      if (event.code === 4401) {
+        this.reset();
+        return;
+      }
       if (this.subscriptions.size > 0) this.scheduleReconnect();
       else this.setStatus(TaskSocketStatusCode.Disconnected);
     };
@@ -127,30 +143,44 @@ class TaskSocketManager {
     } catch {
       return;
     }
+    if (!event || typeof event !== 'object') return;
+    if (event.type === 'hello') {
+      const seconds = Number(event.heartbeat_seconds);
+      if (Number.isFinite(seconds) && seconds >= 1 && seconds <= 300) {
+        this.idleTimeoutMs = 2 * seconds * 1_000 + 1_000;
+        this.reconnectAttempt = 0;
+      }
+      return;
+    }
     if (event.type === 'resync.required') {
       for (const subscription of this.subscriptions.values()) {
         this.sendSubscribe(subscription, 'resync');
       }
       return;
     }
-    if (event.type !== 'task.updated' && event.type !== 'task.snapshot') return;
     const taskType = String(event.task_type) as TaskType;
     const taskId = String(event.task_id);
-    const version = Number(event.version);
     const subscription = this.subscriptions.get(`${taskType}:${taskId}`);
-    if (!subscription || !Number.isSafeInteger(version)) return;
-    if (version <= subscription.version) return;
-    if (event.type === 'task.snapshot') {
-      subscription.version = version;
-      for (const listener of subscription.listeners) listener(event);
+    if (!subscription) return;
+    if (event.type === 'subscribed' || event.type === 'subscription.rejected') {
+      this.setStatus(
+        event.type === 'subscribed'
+          ? TaskSocketStatusCode.Connected
+          : TaskSocketStatusCode.Degraded,
+        subscription,
+      );
       return;
     }
-    if (version > subscription.version + 1) {
+    if (event.type !== 'task.updated' && event.type !== 'task.snapshot') return;
+    const version = Number(event.version);
+    if (!Number.isSafeInteger(version)) return;
+    if (version <= subscription.version) return;
+    if (event.type === 'task.updated' && version > subscription.version + 1) {
       this.sendSubscribe(subscription, 'resync');
       return;
     }
     subscription.version = version;
-    for (const listener of subscription.listeners) listener(event);
+    for (const { listener } of subscription.listeners) listener(event);
   }
 
   private sendSubscribe(subscription: Subscription, type = 'subscribe') {
@@ -181,21 +211,34 @@ class TaskSocketManager {
   private disconnect() {
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    this.clearConnectTimer();
+    this.clearDeadline();
     const socket = this.socket;
     this.socket = null;
     socket?.close(1000, 'no subscriptions');
     this.setStatus(TaskSocketStatusCode.Disconnected);
   }
 
-  private clearConnectTimer() {
-    if (this.connectTimer !== null) window.clearTimeout(this.connectTimer);
-    this.connectTimer = null;
+  private watchDeadline(socket: WebSocket) {
+    this.clearDeadline();
+    this.deadline = window.setTimeout(() => {
+      if (this.socket !== socket) return;
+      this.setStatus(TaskSocketStatusCode.Degraded);
+      socket.close();
+    }, this.idleTimeoutMs);
   }
 
-  private setStatus(status: TaskSocketStatusCode) {
-    this.status = status;
-    for (const listener of this.statusListeners) listener(status);
+  private clearDeadline() {
+    if (this.deadline !== null) window.clearTimeout(this.deadline);
+    this.deadline = null;
+  }
+
+  private setStatus(status: TaskSocketStatusCode, target?: Subscription) {
+    for (const current of target ? [target] : this.subscriptions.values()) {
+      if (current.status === status) continue;
+      current.status = status;
+      for (const { statusListener } of current.listeners)
+        statusListener?.(status);
+    }
   }
 }
 

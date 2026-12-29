@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -12,7 +13,7 @@ from app.integrations.readiness import (
     assert_download_execution_schema,
     build_runtime_readiness,
 )
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 
@@ -51,6 +52,71 @@ async def test_runtime_readiness_checks_database_minio_without_broker(
 
     async with runtime_probe(httpx.MockTransport(respond), postgres_engine) as probe:
         assert await probe.check() is True
+
+
+async def test_overlapping_probes_share_one_round_trip_without_caching_success(
+    postgres_engine: AsyncEngine,
+) -> None:
+    queries = 0
+    calls = 0
+    started, release = asyncio.Event(), asyncio.Event()
+
+    @event.listens_for(postgres_engine.sync_engine, "before_cursor_execute")
+    def count_query(*_args: object) -> None:
+        nonlocal queries
+        queries += 1
+
+    async def respond(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return httpx.Response(200 if calls == 1 else 503)
+
+    try:
+        async with runtime_probe(
+            httpx.MockTransport(respond), postgres_engine
+        ) as probe:
+            first = asyncio.create_task(probe.check())
+            await asyncio.wait_for(started.wait(), timeout=2)
+            second = asyncio.create_task(probe.check())
+            await asyncio.sleep(0)
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            release.set()
+            assert await second is True
+            assert (queries, calls) == (1, 1)
+            assert await probe.check() is False
+            assert (queries, calls) == (2, 2)
+    finally:
+        event.remove(postgres_engine.sync_engine, "before_cursor_execute", count_query)
+
+
+async def test_readiness_close_drains_pending_checks(
+    postgres_engine: AsyncEngine,
+) -> None:
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def respond(_request: httpx.Request) -> httpx.Response:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+            raise AssertionError("unreachable")
+        finally:
+            stopped.set()
+
+    async with runtime_probe(httpx.MockTransport(respond), postgres_engine) as probe:
+        pending = asyncio.create_task(probe.check())
+        await asyncio.wait_for(started.wait(), timeout=2)
+        await probe.close()
+        try:
+            assert stopped.is_set()
+            assert await pending is False
+            assert await probe.check() is False
+        finally:
+            pending.cancel()
+            await asyncio.gather(pending, return_exceptions=True)
 
 
 async def test_runtime_readiness_fails_closed_without_exposing_dependency_error(

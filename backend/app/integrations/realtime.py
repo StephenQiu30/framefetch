@@ -9,6 +9,8 @@ from uuid import UUID, uuid4
 from app.integrations.messaging.envelope import EventEnvelope, EventEnvelopeError
 from app.integrations.messaging.kafka import KafkaConsumer, KafkaDelivery
 
+MAX_SUBSCRIPTIONS = 32
+
 
 @dataclass(slots=True, eq=False)
 class RealtimeConnection:
@@ -22,6 +24,7 @@ class RealtimeConnection:
         default_factory=dict
     )
     send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    invalidated: bool = False
 
 
 class RealtimeConnectionLimit(RuntimeError):
@@ -33,6 +36,7 @@ class RealtimeHub:
         self._max_connections = max_connections
         self._max_per_owner = max_per_owner
         self._connections: set[RealtimeConnection] = set()
+        self._subscribers: dict[tuple[str, UUID], set[RealtimeConnection]] = {}
 
     def register(self, owner_hash: str) -> RealtimeConnection:
         owner_connections = sum(
@@ -49,17 +53,29 @@ class RealtimeHub:
 
     def unregister(self, connection: RealtimeConnection) -> None:
         self._connections.discard(connection)
+        for key in tuple(connection.subscriptions):
+            self.unsubscribe(connection, *key)
 
     def invalidate_owner(self, owner_hash: str) -> None:
         for connection in tuple(self._connections):
             if connection.owner_hash == owner_hash:
-                self._enqueue(connection, {"type": "session.invalidated"})
+                connection.invalidated = True
+                # A slow browser may discard progress, never a revocation.
+                while not connection.queue.empty():
+                    connection.queue.get_nowait()
+                connection.queue.put_nowait({"type": "session.invalidated"})
 
     def begin_subscription(
         self, connection: RealtimeConnection, task_type: str, task_id: UUID
     ) -> None:
         key = (task_type, task_id)
+        if (
+            key not in connection.subscriptions
+            and len(connection.subscriptions) >= MAX_SUBSCRIPTIONS
+        ):
+            raise RealtimeConnectionLimit("task subscription limit reached")
         connection.subscriptions.add(key)
+        self._subscribers.setdefault(key, set()).add(connection)
         connection.recovering[key] = []
 
     def finish_subscription(
@@ -70,20 +86,25 @@ class RealtimeHub:
         for event in sorted(buffered, key=self._event_version):
             self._enqueue(connection, event)
 
-    def abort_subscription(
+    def unsubscribe(
         self, connection: RealtimeConnection, task_type: str, task_id: UUID
     ) -> None:
         key = (task_type, task_id)
         connection.recovering.pop(key, None)
         connection.subscriptions.discard(key)
+        subscribers = self._subscribers.get(key)
+        if subscribers is not None:
+            subscribers.discard(connection)
+            if not subscribers:
+                del self._subscribers[key]
 
     async def publish(self, event: dict[str, object]) -> None:
         try:
             key = (str(event["task_type"]), UUID(str(event["task_id"])))
         except (KeyError, ValueError):
             return
-        for connection in tuple(self._connections):
-            if key not in connection.subscriptions:
+        for connection in self._subscribers.get(key, ()):
+            if connection.invalidated:
                 continue
             if key in connection.recovering:
                 buffered = connection.recovering[key]
@@ -103,6 +124,8 @@ class RealtimeHub:
 
     @staticmethod
     def _enqueue(connection: RealtimeConnection, event: dict[str, object]) -> None:
+        if connection.invalidated:
+            return
         try:
             connection.queue.put_nowait(event)
         except asyncio.QueueFull:

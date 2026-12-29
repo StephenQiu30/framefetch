@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
 from uuid import UUID
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -11,6 +10,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.api.browser_origin import same_browser_origin
 from app.core.errors import AppError
 from app.integrations.realtime import (
+    MAX_SUBSCRIPTIONS,
     RealtimeConnection,
     RealtimeConnectionLimit,
     RealtimeHub,
@@ -50,39 +50,52 @@ async def task_socket(websocket: WebSocket) -> None:
     except RealtimeConnectionLimit:
         await websocket.close(code=4429)
         return
-    await websocket.accept()
-    await _send_json(
-        websocket,
-        connection,
-        {
-            "type": "hello",
-            "connection_id": str(connection.id),
-            "heartbeat_seconds": 25,
-            "protocol_version": 1,
-        },
-    )
-    writer = asyncio.create_task(_write_events(websocket, connection))
-    session_monitor = asyncio.create_task(
-        _monitor_session(
-            websocket,
-            connection,
-            auth_service,
-            access_token or "",
-            user,
-            settings.websocket_auth_recheck_seconds,
-        )
-    )
-    try:
+
+    async def receive() -> None:
         while True:
             message = await websocket.receive_json()
             await _subscribe(websocket, connection, hub, store, message)
-    except (WebSocketDisconnect, ValueError, TypeError):
+
+    tasks: list[asyncio.Task[None]] = []
+    try:
+        await websocket.accept()
+        await _send_json(
+            websocket,
+            connection,
+            {
+                "type": "hello",
+                "connection_id": str(connection.id),
+                "heartbeat_seconds": settings.websocket_auth_recheck_seconds,
+                "protocol_version": 1,
+            },
+        )
+        tasks = [
+            asyncio.create_task(receive()),
+            asyncio.create_task(_write_events(websocket, connection)),
+            asyncio.create_task(
+                _monitor_session(
+                    websocket,
+                    connection,
+                    auth_service,
+                    access_token or "",
+                    user,
+                    settings.websocket_auth_recheck_seconds,
+                )
+            ),
+        ]
+        # A closed writer or revoked session must also stop a blocked reader.
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    except WebSocketDisconnect:
         pass
+    except (ValueError, TypeError):
+        await websocket.close(code=1008)
     finally:
+        for task in tasks:
+            task.cancel()
         hub.unregister(connection)
-        writer.cancel()
-        session_monitor.cancel()
-        await asyncio.gather(writer, session_monitor, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def _subscribe(
@@ -95,30 +108,47 @@ async def _subscribe(
     if not isinstance(message, dict) or set(message) != {"type", "tasks"}:
         raise ValueError
     tasks = message["tasks"]
-    if message["type"] not in {"subscribe", "resync"} or not isinstance(tasks, list):
+    action = message["type"]
+    if action not in {"subscribe", "resync", "unsubscribe"} or not isinstance(
+        tasks, list
+    ):
         raise ValueError
-    if not 1 <= len(tasks) <= 32:
+    if not 1 <= len(tasks) <= MAX_SUBSCRIPTIONS:
         raise ValueError
+    fields = {"task_type", "task_id"}
+    if action != "unsubscribe":
+        fields.add("after_version")
     for item in tasks:
-        if not isinstance(item, dict) or set(item) != {
-            "task_type",
-            "task_id",
-            "after_version",
-        }:
+        if not isinstance(item, dict) or set(item) != fields:
             raise ValueError
         task_type = item["task_type"]
         task_id = UUID(str(item["task_id"]))
-        after = item["after_version"]
-        if task_type not in {"download", "analysis"} or type(after) is not int:
+        if task_type not in {"download", "analysis"}:
             raise ValueError
-        hub.begin_subscription(connection, task_type, task_id)
-        replay = await store.replay(connection.owner_hash, task_type, task_id, after)
+        if action == "unsubscribe":
+            hub.unsubscribe(connection, task_type, task_id)
+            continue
+        after = item["after_version"]
+        if type(after) is not int:
+            raise ValueError
+        try:
+            hub.begin_subscription(connection, task_type, task_id)
+        except RealtimeConnectionLimit:
+            replay = None
+        else:
+            replay = await store.replay(
+                connection.owner_hash, task_type, task_id, after
+            )
         if replay is None:
-            hub.abort_subscription(connection, task_type, task_id)
+            hub.unsubscribe(connection, task_type, task_id)
             await _send_json(
                 websocket,
                 connection,
-                {"type": "subscription.rejected", "task_id": str(task_id)},
+                {
+                    "type": "subscription.rejected",
+                    "task_type": task_type,
+                    "task_id": str(task_id),
+                },
             )
             continue
         for event in replay:
@@ -142,8 +172,11 @@ async def _write_events(websocket: WebSocket, connection: RealtimeConnection) ->
         if event.get("type") == "session.invalidated":
             await websocket.close(code=4401)
             return
-        with suppress(WebSocketDisconnect):
-            await _send_json(websocket, connection, event)
+        if event.get("type") == "task.updated":
+            key = (str(event["task_type"]), UUID(str(event["task_id"])))
+            if key not in connection.subscriptions:
+                continue
+        await _send_json(websocket, connection, event)
 
 
 async def _monitor_session(
@@ -185,4 +218,5 @@ async def _send_json(
     event: dict[str, object],
 ) -> None:
     async with connection.send_lock:
-        await websocket.send_json(event)
+        if not connection.invalidated:
+            await websocket.send_json(event)

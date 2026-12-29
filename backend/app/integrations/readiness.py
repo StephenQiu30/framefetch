@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 from sqlalchemy import bindparam, text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 import app.models  # noqa: F401  # Register the complete SQLAlchemy metadata graph.
 from app.core.config import Settings
@@ -15,52 +15,52 @@ from app.core.db import Base
 
 AsyncCheck = Callable[[], Awaitable[None]]
 EXPECTED_DATABASE_TABLES = frozenset(Base.metadata.tables)
-_DATABASE_TABLES_QUERY = text(
-    """
-    SELECT tablename
-    FROM pg_catalog.pg_tables
-    WHERE schemaname = current_schema() AND tablename IN :expected_tables
-    """
-).bindparams(bindparam("expected_tables", expanding=True))
 _DOWNLOAD_EXECUTION_COLUMNS = {
-    "execution_context": "jsonb",
-    "execution_context_attempt": "integer",
+    ("download_jobs", "execution_context"): "jsonb",
+    ("download_jobs", "execution_context_attempt"): "integer",
+    ("download_intents", "generation"): "integer",
+    ("download_intents", "execution_context"): "jsonb",
+    ("download_intents", "latest_failure"): "jsonb",
 }
-_DOWNLOAD_EXECUTION_COLUMNS_QUERY = text(
+_EXECUTION_TABLES = frozenset(table for table, _ in _DOWNLOAD_EXECUTION_COLUMNS)
+_SCHEMA_QUERY = text(
     """
-    SELECT column_name, data_type
-    FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = :table_name
-      AND column_name IN :expected_columns
+    SELECT t.tablename, c.column_name, c.data_type
+    FROM pg_catalog.pg_tables AS t
+    LEFT JOIN information_schema.columns AS c
+      ON c.table_schema = t.schemaname AND c.table_name = t.tablename
+     AND c.table_name IN :execution_tables
+    WHERE t.schemaname = current_schema() AND t.tablename IN :expected_tables
     """
-).bindparams(bindparam("expected_columns", expanding=True))
+).bindparams(
+    bindparam("expected_tables", expanding=True),
+    bindparam("execution_tables", expanding=True),
+)
 
 
 async def assert_download_execution_schema(engine: AsyncEngine) -> None:
     """Fail process startup before API traffic or download queue consumers run."""
+    await _assert_schema(engine, _EXECUTION_TABLES)
+
+
+async def _assert_schema(engine: AsyncEngine, expected: frozenset[str]) -> None:
     async with engine.connect() as connection:
-        await _assert_download_execution_columns(connection)
-
-
-async def _assert_download_execution_columns(connection: AsyncConnection) -> None:
-    for table, expected in (
-        ("download_jobs", _DOWNLOAD_EXECUTION_COLUMNS),
-        (
-            "download_intents",
+        result = await connection.execute(
+            _SCHEMA_QUERY,
             {
-                "generation": "integer",
-                "execution_context": "jsonb",
-                "latest_failure": "jsonb",
+                "expected_tables": tuple(sorted(expected)),
+                "execution_tables": tuple(sorted(_EXECUTION_TABLES)),
             },
-        ),
-    ):
-        columns = await connection.execute(
-            _DOWNLOAD_EXECUTION_COLUMNS_QUERY,
-            {"expected_columns": tuple(expected), "table_name": table},
         )
-        if dict(columns.tuples().all()) != expected:
-            raise RuntimeError("database download execution schema is incompatible")
+        columns = {(table, name): kind for table, name, kind in result}
+    if any(
+        columns.get(key) != kind for key, kind in _DOWNLOAD_EXECUTION_COLUMNS.items()
+    ):
+        raise RuntimeError("database download execution schema is incompatible")
+    if missing := expected - {table for table, _ in columns}:
+        raise RuntimeError(
+            f"database schema is incomplete: {', '.join(sorted(missing))}"
+        )
 
 
 class RuntimeReadiness:
@@ -74,8 +74,24 @@ class RuntimeReadiness:
         self._checks = checks
         self._client = client
         self._timeout_seconds = timeout_seconds
+        self._pending: asyncio.Task[bool] | None = None
+        self._closed = False
 
     async def check(self) -> bool:
+        if self._closed:
+            return False
+        if self._pending is None or self._pending.done():
+            self._pending = asyncio.create_task(self._probe())
+        # A disconnected caller must not cancel the shared probe.
+        try:
+            return await asyncio.shield(self._pending)
+        except asyncio.CancelledError:
+            caller = asyncio.current_task()
+            if self._closed and caller is not None and not caller.cancelling():
+                return False
+            raise
+
+    async def _probe(self) -> bool:
         try:
             async with asyncio.timeout(self._timeout_seconds):
                 results = await asyncio.gather(
@@ -87,6 +103,10 @@ class RuntimeReadiness:
         return all(result is None for result in results)
 
     async def close(self) -> None:
+        self._closed = True
+        if self._pending is not None:
+            self._pending.cancel()
+            await asyncio.gather(self._pending, return_exceptions=True)
         await self._client.aclose()
 
 
@@ -107,17 +127,7 @@ def build_runtime_readiness(
     )
 
     async def database_check() -> None:
-        async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
-            result = await connection.execute(
-                _DATABASE_TABLES_QUERY,
-                {"expected_tables": tuple(sorted(EXPECTED_DATABASE_TABLES))},
-            )
-            found_tables = set(result.scalars())
-            if found_tables != EXPECTED_DATABASE_TABLES:
-                missing = ", ".join(sorted(EXPECTED_DATABASE_TABLES - found_tables))
-                raise RuntimeError(f"database schema is incomplete: {missing}")
-            await _assert_download_execution_columns(connection)
+        await _assert_schema(engine, EXPECTED_DATABASE_TABLES)
 
     async def http_check(url: str) -> None:
         response = await http_client.get(url)
