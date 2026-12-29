@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Read-only projection. backend/sql/schema.sql owns all DDL.
+model AnalysisRun {
+  id String @id @db.Uuid
+  jobId String @map("job_id") @db.Uuid
+  runNo Int @map("run_no")
+  status String @db.VarChar(24)
+  cancelled DateTime? @map("cancel_requested_at") @db.Timestamptz
+  job AnalysisJob @relation(fields: [jobId], references: [id])
+  steps AnalysisStep[]
+  @@map("analysis_runs")
+}
+
+model AnalysisJob {
+  id String @id @db.Uuid
+  activeRunId String? @map("active_run_id") @db.Uuid
+  status String @db.VarChar(24)
+  cancelled DateTime? @map("cancel_requested_at") @db.Timestamptz
+  deleted DateTime? @map("deleted_at") @db.Timestamptz
+  runs AnalysisRun[]
+  @@map("analysis_jobs")
+}
+
+model AnalysisStep {
+  runId String @map("run_id") @db.Uuid
+  key String @map("step_key") @db.VarChar(64)
+  status String @db.VarChar(16)
+  run AnalysisRun @relation(fields: [runId], references: [id])
+  @@id([runId, key])
+  @@map("analysis_step_results")
+}

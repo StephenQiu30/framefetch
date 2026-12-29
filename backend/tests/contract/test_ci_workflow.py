@@ -9,9 +9,10 @@ def test_ci_is_limited_to_deterministic_system_tests() -> None:
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
 
-    assert set(jobs) == {"backend-tests", "frontend-tests", "docs"}
+    assert set(jobs) == {"backend-tests", "agent-tests", "frontend-tests", "docs"}
     assert {job["name"] for job in jobs.values()} == {
         "Backend tests",
+        "Agent tests",
         "Frontend tests",
         "Docs",
     }
@@ -72,6 +73,7 @@ def _assert_quality_gates(workflow: dict) -> None:
             "uv run --frozen mypy app",
             "uv run --frozen pytest -q -rs",
         ),
+        "agent-tests": ("npm ci --ignore-scripts", "npm run build", "npm test"),
         "frontend-tests": (
             "pnpm install --frozen-lockfile",
             'OPENAPI_SCHEMA_URL="$RUNNER_TEMP/framefetch-openapi.json" '
@@ -99,6 +101,8 @@ def _assert_quality_gates(workflow: dict) -> None:
         commands = []
         for step in job["steps"]:
             assert "if" not in step and not step.get("continue-on-error")
+            if name == "agent-tests" and "run" in step:
+                assert step.get("working-directory") == "agent"
             commands.extend(step.get("run", "").splitlines())
         assert all(command in commands for command in required)
         assert not any(
@@ -138,12 +142,18 @@ def test_quality_gate_contract_rejects_missing_or_nonblocking_checks() -> None:
             _assert_quality_gates(changed)
 
 
-def test_ci_toolchain_matches_frontend_manifest() -> None:
+def test_ci_toolchain_matches_node_manifests() -> None:
     import json
 
     root = WORKFLOW_PATH.parents[2]
     package = json.loads((root / "frontend/package.json").read_text())
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text())
+    agent = workflow["jobs"]["agent-tests"]["steps"]
+    assert any(
+        step.get("uses", "").startswith("actions/setup-node@")
+        and step["with"]["cache-dependency-path"] == "agent/package-lock.json"
+        for step in agent
+    )
     steps = workflow["jobs"]["frontend-tests"]["steps"]
     pnpm = next(
         step for step in steps if step.get("uses", "").startswith("pnpm/action-setup@")

@@ -20,6 +20,7 @@ services:
   api:
     build: *backend-build
     container_name: framefetch-api
+    volumes: ['model_gateway:/run/framefetch:ro']
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -194,8 +195,23 @@ services:
     develop: *backend-watch
     image: framefetch:local
 
+  model-gateway:
+    build:
+      context: ./agent
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [app_net]
+    volumes: ['model_gateway:/run/framefetch']
+    healthcheck:
+      test: [CMD, node, -e, "require('node:http').get({socketPath:'/run/framefetch/gateway.sock',path:'/health/live'},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
   analysis-worker:
     build: *backend-build
+    volumes: ['model_gateway:/run/framefetch:ro']
     image: framefetch:local
     container_name: framefetch-analysis-worker
     restart: unless-stopped
@@ -228,6 +244,8 @@ services:
     tmpfs:
       - /tmp/framefetch-analysis:rw,noexec,nosuid,uid=10001,gid=10001,mode=0700,size=4g
     depends_on:
+      model-gateway:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     command: [python, -m, app.workers.analysis.main]
@@ -355,6 +373,7 @@ services:
     tmpfs: ['/tmp:rw,noexec,nosuid,size=16m']
     security_opt: ['no-new-privileges:true']
 volumes:
+  model_gateway:
   runner_work:
     name: ${RUNNER_WORK_VOLUME_NAME:-video-server_runner_work}
   browser_profiles:

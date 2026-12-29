@@ -100,6 +100,32 @@ def test_core_api_boot_does_not_wait_for_session_readiness() -> None:
         )
 
 
+def test_download_stack_does_not_build_or_wait_for_analysis_or_workspace() -> None:
+    services = load_compose(COMPOSE_PATH)["services"]
+    targets = ["frontend", "worker", "session-runner"]
+    assert "up -d --build --wait " + " ".join(targets) in ROOT_README_PATH.read_text(
+        encoding="utf-8"
+    )
+    selected: set[str] = set()
+    while targets:
+        service = targets.pop()
+        if service not in selected:
+            selected.add(service)
+            targets.extend(services[service].get("depends_on", {}))
+    assert selected == {
+        "migrate",
+        "api",
+        "frontend",
+        "worker",
+        "session-runner",
+        "egress-proxy",
+        "youtube-pot-provider",
+    }
+    assert all(
+        services[name].get("build", {}).get("context") != "./agent" for name in selected
+    )
+
+
 def test_frontend_compose_receives_only_required_runtime_configuration() -> None:
     expected = {
         "AUTH_WEB_COOKIE_NAME",

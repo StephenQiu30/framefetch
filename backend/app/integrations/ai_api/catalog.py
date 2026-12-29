@@ -9,6 +9,7 @@ from typing import Any
 
 import httpx
 
+from app.integrations.ai_api.http import GatewayTransport
 from app.services.ai_provider_models import (
     AiProviderConnectionTestResult,
     AiProviderEngine,
@@ -171,7 +172,8 @@ class OfficialAiProviderProbe:
                 async with httpx.AsyncClient(
                     timeout=self._timeout_seconds,
                     follow_redirects=False,
-                    transport=self._transport,
+                    transport=self._transport or GatewayTransport(engine),
+                    trust_env=False,
                 ) as client:
                     if models_supported:
                         code, payload = await _bounded_json_request(

@@ -81,10 +81,10 @@ git clone https://github.com/StephenQiu30/framefetch.git
 cd framefetch
 test -f .env || cp .env.example .env
 
-# Configure .env to reuse existing PostgreSQL, RabbitMQ, Redis, MinIO and Temporal
+# Verify the existing database, cache, object storage and message broker endpoints
 
-# Start: the migrate container applies the idempotent backend/sql/schema.sql first
-docker compose up -d --build --wait --remove-orphans
+# Start the download and import services. The migrate container applies backend/sql/schema.sql first.
+docker compose up -d --build --wait frontend worker session-runner
 ```
 
 Open the [Web workspace](http://localhost:8101), [Swagger UI](http://localhost:8111/docs) or [OpenAPI](http://localhost:8111/openapi.json). For an empty user table, first create the administrator as described below, then sign in.

@@ -81,10 +81,10 @@ git clone https://github.com/StephenQiu30/framefetch.git
 cd framefetch
 test -f .env || cp .env.example .env
 
-# 确认 .env 连接本机已运行的 PostgreSQL、RabbitMQ、Redis、MinIO 与 Temporal
+# 核对数据库、Redis、MinIO 和消息服务的实际地址与端口
 
-# 启动：migrate 容器先应用幂等的 backend/sql/schema.sql，其余服务随后启动
-docker compose up -d --build --wait --remove-orphans
+# 只启动解析、下载和导入所需的服务。migrate 先应用 backend/sql/schema.sql
+docker compose up -d --build --wait frontend worker session-runner
 ```
 
 已安装宿主平台身份时，安装流程会生成私有的 `.local-runtime/identity/runner.env`；正常 Compose 启动、重建和 watch 会自动把其中的 Runner Bearer 注入 `session-runner`，无需额外命令或手动导出环境变量。首次安装与升级步骤见[平台身份与升级](#平台身份与升级)。未安装身份时该文件可缺省，匿名平台正常运行。

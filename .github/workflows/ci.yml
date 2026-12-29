@@ -98,6 +98,29 @@ jobs:
         working-directory: backend
         run: uv run --frozen pytest -q -rs
 
+  agent-tests:
+    name: Agent tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24.15.0"
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Install locked Agent dependencies
+        working-directory: agent
+        run: npm ci --ignore-scripts
+      - name: Generate Prisma client and build Agent
+        working-directory: agent
+        run: npm run build
+      - name: Test observer, model gateway and step execution with local fixtures
+        working-directory: agent
+        run: npm test
+
   frontend-tests:
     name: Frontend tests
     runs-on: ubuntu-24.04

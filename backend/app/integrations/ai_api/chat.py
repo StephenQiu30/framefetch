@@ -277,6 +277,7 @@ class OfficialChatTransport:
         payload = await request_json(
             "POST",
             f"{self._base_url}/chat/completions",
+            engine=self._engine,
             headers={"Authorization": f"Bearer {self._api_key}"},
             body=body,
             timeout_seconds=timeout_seconds or self._timeout,

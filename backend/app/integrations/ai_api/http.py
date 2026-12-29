@@ -9,6 +9,28 @@ from typing import Any
 import httpx
 
 from app.integrations.ai_api.errors import AnalysisCliError
+from app.services.ai_provider_models import AiProviderEngine
+from app.services.ai_provider_presets import normalize_official_base_url
+
+
+class GatewayTransport(httpx.AsyncHTTPTransport):
+    """Route the two official API operations over a private Unix socket."""
+
+    def __init__(self, engine: AiProviderEngine) -> None:
+        super().__init__(uds="/run/framefetch/gateway.sock", trust_env=False)
+        self._engine = engine
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        suffix = {"GET": "/models", "POST": "/chat/completions"}.get(request.method)
+        url = str(request.url)
+        if not suffix or not url.endswith(suffix):
+            raise httpx.UnsupportedProtocol("unknown gateway operation")
+        base = normalize_official_base_url(self._engine, url.removesuffix(suffix))
+        request.url = httpx.URL("http://gateway/internal/model")
+        request.headers["host"] = "gateway"
+        request.headers["x-engine"] = self._engine.value
+        request.headers["x-official-base"] = base
+        return await super().handle_async_request(request)
 
 
 async def _await_with_cancel(coro: Any, cancel_event: asyncio.Event | None) -> Any:
@@ -44,6 +66,7 @@ async def request_json(
     method: str,
     url: str,
     *,
+    engine: AiProviderEngine,
     timeout_seconds: float,
     maximum_bytes: int,
     headers: dict[str, str] | None = None,
@@ -59,7 +82,8 @@ async def request_json(
             async with httpx.AsyncClient(
                 timeout=timeout_seconds,
                 follow_redirects=False,
-                transport=transport,
+                transport=transport or GatewayTransport(engine),
+                trust_env=False,
             ) as client:
                 async with client.stream(
                     method, url, headers=headers, json=body
@@ -98,12 +122,16 @@ async def request_json(
             "analysis_cli_timeout", no_model_execution=False
         ) from None
     except httpx.HTTPError:
-        raise AnalysisCliError("analysis_cli_failed", no_model_execution=True) from None
+        raise AnalysisCliError(
+            "analysis_cli_failed", no_model_execution=False
+        ) from None
     except (ValueError, UnicodeError):
         raise AnalysisCliError("invalid_model_output", outcome_known=True) from None
 
 
 def status_error(status: int) -> AnalysisCliError:
+    if status == 424:
+        return AnalysisCliError("invalid_model_output", outcome_known=True)
     if status in {401, 403}:
         return AnalysisCliError(
             "analysis_cli_not_authenticated", no_model_execution=True
@@ -118,6 +146,7 @@ def status_error(status: int) -> AnalysisCliError:
         )
     if status in {400, 404, 422}:
         return AnalysisCliError("analysis_cli_unsupported", no_model_execution=True)
-    if 500 <= status <= 599:
+    # The gateway maps indeterminate upstream and network errors to 502.
+    if 500 <= status <= 599 and status != 502:
         return AnalysisCliError("analysis_cli_failed", no_model_execution=True)
     return AnalysisCliError("analysis_cli_failed", no_model_execution=False)
