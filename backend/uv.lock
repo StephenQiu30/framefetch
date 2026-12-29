@@ -359,7 +359,6 @@ source = { editable = "." }
 dependencies = [
     { name = "aiokafka" },
     { name = "asyncpg" },
-    { name = "bgutil-ytdlp-pot-provider" },
     { name = "botocore" },
     { name = "cryptography" },
     { name = "email-validator" },
@@ -369,7 +368,6 @@ dependencies = [
     { name = "minio" },
     { name = "packaging" },
     { name = "pillow" },
-    { name = "playwright" },
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -385,24 +383,30 @@ dependencies = [
     { name = "websockets" },
     { name = "yt-dlp", extra = ["curl-cffi", "default"] },
     { name = "yt-dlp-ejs" },
-    { name = "yt-dlp-getpot-wpc" },
 ]
 
 [package.dev-dependencies]
 dev = [
+    { name = "bgutil-ytdlp-pot-provider" },
     { name = "botocore-stubs" },
     { name = "mypy" },
+    { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
     { name = "types-pyyaml" },
+    { name = "yt-dlp-getpot-wpc" },
+]
+runner = [
+    { name = "bgutil-ytdlp-pot-provider" },
+    { name = "playwright" },
+    { name = "yt-dlp-getpot-wpc" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "aiokafka", specifier = ">=0.15.0" },
     { name = "asyncpg", specifier = ">=0.30,<1" },
-    { name = "bgutil-ytdlp-pot-provider", specifier = "==2.0.0" },
     { name = "botocore", specifier = ">=1.40,<2" },
     { name = "cryptography", specifier = ">=45,<47" },
     { name = "email-validator", specifier = ">=2.2,<3" },
@@ -412,7 +416,6 @@ requires-dist = [
     { name = "minio", specifier = ">=7.2,<8" },
     { name = "packaging", specifier = ">=24,<27" },
     { name = "pillow", specifier = ">=12,<13" },
-    { name = "playwright", specifier = "==1.63.0" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.3,<1" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pydantic-settings", specifier = ">=2.7,<3" },
@@ -428,17 +431,24 @@ requires-dist = [
     { name = "websockets", specifier = ">=16.1,<17" },
     { name = "yt-dlp", extras = ["default", "curl-cffi"], url = "https://github.com/yt-dlp/yt-dlp/archive/51bab8a0116f4d8004c315706d809782607d5847.tar.gz" },
     { name = "yt-dlp-ejs", specifier = "==0.8.0" },
-    { name = "yt-dlp-getpot-wpc", specifier = "==1.1.2" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "bgutil-ytdlp-pot-provider", specifier = "==2.0.0" },
     { name = "botocore-stubs", specifier = ">=1.40,<2" },
     { name = "mypy", specifier = ">=1.15,<2" },
+    { name = "playwright", specifier = "==1.63.0" },
     { name = "pytest", specifier = ">=8.3,<9" },
     { name = "pytest-asyncio", specifier = ">=0.25,<1" },
     { name = "ruff", specifier = ">=0.9,<1" },
     { name = "types-pyyaml", specifier = ">=6.0,<7" },
+    { name = "yt-dlp-getpot-wpc", specifier = "==1.1.2" },
+]
+runner = [
+    { name = "bgutil-ytdlp-pot-provider", specifier = "==2.0.0" },
+    { name = "playwright", specifier = "==1.63.0" },
+    { name = "yt-dlp-getpot-wpc", specifier = "==1.1.2" },
 ]
 
 [[package]]

@@ -6,6 +6,7 @@ from tests.compose import load_compose
 
 ROOT = Path(__file__).resolve().parents[3]
 SECRETS = {
+    "AI_PROVIDER_ENCRYPTION_KEY",
     "SMTP_PASSWORD",
     "AUTH_JWT_SECRET",
     "AUTH_BOOTSTRAP_ADMIN_SECRET",
@@ -20,6 +21,7 @@ STORAGE = {"MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"}
 ALLOWED = {
     "api": STORAGE
     | {
+        "AI_PROVIDER_ENCRYPTION_KEY",
         "SMTP_PASSWORD",
         "AUTH_JWT_SECRET",
         "AUTH_BOOTSTRAP_ADMIN_SECRET",
@@ -35,6 +37,7 @@ ALLOWED = {
         "RUNNER_HMAC_SECRET",
         "REQUEST_FINGERPRINT_SECRET",
     },
+    "analysis-worker": STORAGE | {"AI_PROVIDER_ENCRYPTION_KEY"},
 }
 
 

@@ -4,7 +4,20 @@ from __future__ import annotations
 
 import hmac
 
+from cryptography.fernet import InvalidToken
+from pydantic import SecretStr
+
 from app.core.security.url_cipher import URLCipher
+
+PROVIDER_KEY_ID = "ai-provider"
+
+
+def provider_cipher(key: SecretStr | None) -> FernetAiProviderSecretCipher | None:
+    if key is None:
+        return None
+    return FernetAiProviderSecretCipher(
+        URLCipher(key.get_secret_value().encode()), key_id=PROVIDER_KEY_ID
+    )
 
 
 class FernetAiProviderSecretCipher:
@@ -27,7 +40,10 @@ class FernetAiProviderSecretCipher:
         if not hmac.compare_digest(key_id, self._key_id):
             raise ValueError("unknown AI Provider encryption key id")
         prefix = f"ai-provider:{provider_key}:"
-        plaintext = self._cipher.decrypt(ciphertext)
+        try:
+            plaintext = self._cipher.decrypt(ciphertext)
+        except (InvalidToken, UnicodeError):
+            raise ValueError("AI Provider credential cannot be read") from None
         if not plaintext.startswith(prefix):
             raise ValueError("AI Provider credential binding does not match")
         return plaintext[len(prefix) :]

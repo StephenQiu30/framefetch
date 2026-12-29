@@ -10,12 +10,12 @@ from uuid import UUID
 
 from app.core.config import Settings, get_settings_for_role
 from app.core.db import create_engine, create_session_factory
-from app.core.security.ai_provider_cipher import FernetAiProviderSecretCipher
-from app.core.security.url_cipher import URLCipher
+from app.core.security.ai_provider_cipher import provider_cipher
 from app.core.supervision import install_signal_handlers, run_resilient
 from app.integrations.messaging.envelope import EventEnvelope
 from app.integrations.messaging.kafka import KafkaConsumer, KafkaDelivery
 from app.integrations.object_storage import MinioObjectStorage
+from app.integrations.reelbench import run_reelbench
 from app.repositories.ai_provider_repository import SqlAlchemyAiProviderRepository
 from app.repositories.analysis.execution import AnalysisExecutionPersistence
 from app.repositories.analysis.repository import SqlAlchemyAnalysisRepository
@@ -36,7 +36,6 @@ from app.services.analysis_execution.video_observations import (
 )
 from app.workers.analysis.artifacts import LocalAnalysisArtifactLoader
 from app.workers.analysis.command import SkillCommand
-from app.workers.analysis.heartbeat import AnalysisWorkerHeartbeat
 from app.workers.analysis.providers import ConfiguredAnalyzerResolver
 from app.workers.analysis.screenplay_artifacts import LocalScreenplayArtifactLoader
 from app.workers.analysis.screenplay_providers import (
@@ -44,15 +43,14 @@ from app.workers.analysis.screenplay_providers import (
 )
 from app.workers.analysis.skill_activities import ClaimedSkillExecutor, SkillActivities
 from app.workers.analysis.utilities import utc_now, worker_id
+from app.workers.heartbeat import WorkerHeartbeat
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 
 @dataclass(slots=True)
 class AnalysisWorkerRuntime:
-    skills: SkillActivities
-    brokers: str
-    timeout: float
-    heartbeat: AnalysisWorkerHeartbeat
+    consumer: KafkaConsumer
+    heartbeat: WorkerHeartbeat
     storage: MinioObjectStorage
     loader: LocalAnalysisArtifactLoader
     engine: AsyncEngine
@@ -67,24 +65,15 @@ class AnalysisWorkerRuntime:
 
 
 def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
-    minio_access_key, minio_secret_key = settings.analysis_minio_credentials()
-    host_settings = settings.model_copy(
-        update={
-            "database_url": settings.analysis_database_url,
-            "minio_endpoint": settings.analysis_minio_endpoint,
-            "minio_access_key": minio_access_key,
-            "minio_secret_key": minio_secret_key,
-        }
-    )
-    engine = create_engine(host_settings.database_url)
+    cipher = provider_cipher(settings.ai_provider_encryption_key)
+    if not settings.analysis_enabled or cipher is None:
+        raise ValueError("analysis is not configured")
+    engine = create_engine(settings.database_url)
     sessions = create_session_factory(engine)
     resolver = ConfiguredAnalyzerResolver(
         settings,
         SqlAlchemyAiProviderRepository(sessions),
-        FernetAiProviderSecretCipher(
-            URLCipher(settings.url_encryption_key.get_secret_value().encode()),
-            key_id=settings.url_encryption_key_id,
-        ),
+        cipher,
     )
     runtime_worker_id = worker_id()
     worker_registry = SqlAlchemyAnalysisWorkerRegistry(
@@ -93,7 +82,7 @@ def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
         expected_message_schema_version=ANALYSIS_MESSAGE_SCHEMA_VERSION,
         stale_after=timedelta(seconds=settings.analysis_worker_stale_seconds),
     )
-    storage = MinioObjectStorage(host_settings)
+    storage = MinioObjectStorage(settings)
     loader = LocalAnalysisArtifactLoader(
         storage,
         workspace_root=settings.analysis_workspace_root,
@@ -110,21 +99,17 @@ def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
         bucket=settings.minio_bucket,
         max_source_bytes=settings.analysis_max_screenplay_bytes,
     )
+    video = VideoAnalysisExecutor(
+        repository=persistence,
+        loader=loader,
+        resolver=resolver,
+        clock=utc_now,
+        storage=storage,
+        run_native=run_reelbench,
+    )
     executors: dict[tuple[str, str], ClaimedSkillExecutor] = {
-        ("video", "structured-report"): VideoAnalysisExecutor(
-            repository=persistence,
-            loader=loader,
-            resolver=resolver,
-            clock=utc_now,
-            storage=storage,
-        ),
-        ("video", "video-article"): VideoAnalysisExecutor(
-            repository=persistence,
-            loader=loader,
-            resolver=resolver,
-            clock=utc_now,
-            storage=storage,
-        ),
+        ("video", "structured-report"): video,
+        ("video", "video-article"): video,
         ("screenplay", "screenplay-analysis"): ScreenplayAnalysisExecutor(
             repository=persistence,
             loader=screenplay_loader,
@@ -144,17 +129,26 @@ def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
             timeout_seconds=settings.analysis_timeout_seconds,
         ),
     }
+    skills = SkillActivities(repository, persistence, executors, settings)
+    consumer = KafkaConsumer.for_worker(
+        settings,
+        "analysis.requested",
+        partial(
+            process_delivery, skills=skills, timeout=settings.analysis_timeout_seconds
+        ),
+    )
     return AnalysisWorkerRuntime(
-        skills=SkillActivities(repository, persistence, executors, settings),
-        brokers=settings.kafka_bootstrap_servers,
-        timeout=settings.analysis_timeout_seconds,
-        heartbeat=AnalysisWorkerHeartbeat(
-            worker_registry,
-            worker_id=runtime_worker_id,
-            app_version=settings.app_version,
-            message_schema_version=ANALYSIS_MESSAGE_SCHEMA_VERSION,
+        consumer=consumer,
+        heartbeat=WorkerHeartbeat(
+            ready=lambda: consumer.assigned,
+            register=lambda: worker_registry.heartbeat(
+                runtime_worker_id,
+                app_version=settings.app_version,
+                message_schema_version=ANALYSIS_MESSAGE_SCHEMA_VERSION,
+                now=utc_now(),
+            ),
+            unregister=partial(worker_registry.unregister, runtime_worker_id),
             interval=settings.analysis_worker_heartbeat_seconds,
-            clock=utc_now,
         ),
         storage=storage,
         loader=loader,
@@ -165,10 +159,15 @@ def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
 
 
 async def run(settings: Settings | None = None) -> None:
-    configure_video_observation_logging()
-    runtime = build_runtime(settings or get_settings_for_role("analysis-worker"))
+    settings = settings or get_settings_for_role("analysis-worker")
     stop = asyncio.Event()
     install_signal_handlers(stop)
+    if not settings.analysis_configured:
+        # Compose keeps the process alive. Do not join a group or allocate clients.
+        await stop.wait()
+        return
+    configure_video_observation_logging()
+    runtime = build_runtime(settings)
     try:
         await runtime.loader.prepare_root()
         await runtime.screenplay_loader.prepare_root()
@@ -180,13 +179,8 @@ async def run(settings: Settings | None = None) -> None:
 
 
 async def _serve(runtime: AnalysisWorkerRuntime, stop: asyncio.Event) -> None:
-    consumer = KafkaConsumer(
-        runtime.brokers,
-        "analysis.requested",
-        partial(process_delivery, skills=runtime.skills, timeout=runtime.timeout),
-    )
     async with asyncio.TaskGroup() as tasks:
-        tasks.create_task(consumer.run(stop), name="analysis-skill-worker")
+        tasks.create_task(runtime.consumer.run(stop), name="analysis-skill-worker")
         tasks.create_task(
             run_resilient("heartbeat", runtime.heartbeat.run, stop),
             name="analysis-heartbeat",

@@ -17,6 +17,17 @@ from minio.commonconfig import CopySource
 from pydantic import SecretStr
 
 
+def test_private_storage_does_not_initialize_browser_signatures(monkeypatch):
+    def unexpected_signer(*_args, **_kwargs):
+        raise AssertionError("private workers must not create browser signers")
+
+    monkeypatch.setattr(
+        "app.integrations.object_storage.UploadSigner", unexpected_signer
+    )
+    storage = MinioObjectStorage(settings(), private=FakeMinio())
+    assert storage.bucket == settings().minio_bucket
+
+
 class FakeMinio:
     def __init__(self) -> None:
         self.calls: list[tuple[object, ...]] = []

@@ -4,7 +4,7 @@ import argparse
 import asyncio
 from datetime import UTC, datetime
 
-from app.core.config import Settings
+from app.core.config import DeliverySettings
 from app.core.db import create_engine, create_session_factory
 from app.integrations.messaging.kafka import (
     KafkaDelivery,
@@ -17,7 +17,7 @@ from app.workers.dlq.service import ALLOWED_EVENTS, DlqReplayService
 
 
 async def run(queue_name: str, actor: str, reason: str) -> None:
-    settings = Settings(service_role="worker")
+    settings = DeliverySettings()
     if queue_name not in ALLOWED_EVENTS:
         raise ValueError("unknown dead letter topic")
     engine = create_engine(settings.database_url)

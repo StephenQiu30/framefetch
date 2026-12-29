@@ -70,6 +70,7 @@ async def test_video_executor_rejects_text_only_model_before_any_model_call(
         repository=repository,  # type: ignore[arg-type]
         loader=loader,  # type: ignore[arg-type]
         resolver=TextOnlyResolver(),  # type: ignore[arg-type]
+        run_native=AsyncMock(side_effect=AssertionError("vision unavailable")),
         clock=lambda: NOW,
     )
     monitor = AnalysisLeaseMonitor(

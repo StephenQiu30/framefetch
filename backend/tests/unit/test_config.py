@@ -15,13 +15,149 @@ def test_port_bounds_are_validated() -> None:
         Settings(app_env="test", app_port=0)
 
 
+def test_maintenance_settings_ignore_unrelated_services(monkeypatch):
+    from app.core import config
+
+    monkeypatch.setenv("ANALYSIS_MAX_FRAMES", "invalid")
+    monkeypatch.setenv("APP_PORT", "invalid")
+    monkeypatch.setenv("MINIO_PUBLIC_ENDPOINT", "https://invalid.example/path")
+    database = config.DatabaseSettings(_env_file=None)
+    assert set(type(database).model_fields) == {"app_env", "database_url"}
+    delivery = config.DeliverySettings(_env_file=None)
+    assert delivery.kafka_bootstrap_servers
+    assert not hasattr(delivery, "minio_secret_key")
+    media = config.MediaWorkerSettings(_env_file=None)
+    assert media.minio_endpoint
+    for field in (
+        "minio_public_endpoint",
+        "ai_provider_encryption_key",
+        "auth_jwt_secret",
+        "url_encryption_key",
+        "runner_hmac_secret",
+    ):
+        assert not hasattr(media, field)
+    with pytest.raises(ValidationError, match="production secrets"):
+        config.DatabaseSettings(app_env="production", _env_file=None)
+    with pytest.raises(ValidationError, match="production secrets"):
+        config.MediaWorkerSettings(
+            app_env="production",
+            database_url="postgresql+asyncpg://db/video",
+            _env_file=None,
+        )
+    config.MediaWorkerSettings(
+        app_env="production",
+        database_url="postgresql+asyncpg://db/video",
+        minio_access_key="storage-user",
+        minio_secret_key="m" * 48,
+        _env_file=None,
+    )
+
+
+@pytest.mark.parametrize("valid", [False, True])
+def test_business_worker_ignores_provider_key_from_shared_environment(
+    monkeypatch, valid
+):
+    monkeypatch.setenv(
+        "AI_PROVIDER_ENCRYPTION_KEY",
+        Fernet.generate_key().decode() if valid else "invalid",
+    )
+    settings = Settings(service_role="worker", analysis_enabled=True, _env_file=None)
+    assert settings.ai_provider_encryption_key is None
+    assert not settings.analysis_configured
+
+
+@pytest.mark.parametrize("role", ["worker", "analysis-worker"])
+def test_host_workers_ignore_api_only_credentials_and_validation(monkeypatch, role):
+    monkeypatch.setenv("AUTH_JWT_SECRET", "too short for the API")
+    monkeypatch.setenv("AUTH_BOOTSTRAP_ADMIN_EMAIL", "invalid")
+    monkeypatch.setenv("SMTP_ENABLED", "true")
+    monkeypatch.setenv("SMTP_PASSWORD", "unused")
+    monkeypatch.setenv("REDIS_URL", "redis://unused")
+    monkeypatch.setenv("METRICS_ACCESS_KEY", "unused")
+    settings = Settings(service_role=role, _env_file=None)
+    assert not any(
+        field.startswith(("auth_", "smtp_"))
+        or field in {"redis_url", "metrics_access_key"}
+        for field in settings.model_fields_set
+    )
+    with pytest.raises(ValidationError):
+        Settings(service_role="api", _env_file=None)
+
+
+def test_host_analysis_drops_link_and_runner_credentials(monkeypatch):
+    monkeypatch.setenv("RUNNER_HMAC_SECRET", "unused")
+    monkeypatch.setenv("REQUEST_FINGERPRINT_SECRET", "unused")
+    key = Fernet.generate_key().decode()
+    monkeypatch.setenv("URL_ENCRYPTION_KEY", key)
+    settings = Settings(service_role="analysis-worker", _env_file=None)
+    assert not settings.model_fields_set.intersection(
+        {"url_encryption_key", "runner_hmac_secret", "request_fingerprint_secret"}
+    )
+    with pytest.raises(ValidationError, match="independent") as error:
+        Settings(
+            service_role="analysis-worker",
+            ai_provider_encryption_key=SecretStr(key),
+            _env_file=None,
+        )
+    assert key not in str(error.value)
+
+
+def test_api_role_is_owned_by_the_entrypoint(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.setenv("SERVICE_ROLE", "worker")
+    assert get_settings.__wrapped__().service_role == "api"
+
+
+@pytest.mark.parametrize("role", ["api", "analysis-worker"])
+def test_provider_key_independence_uses_validated_values(role):
+    key = Fernet.generate_key()
+    with pytest.raises(ValidationError, match="independent"):
+        Settings(
+            service_role=role,
+            _env_file=None,
+            url_encryption_key=key.decode(),
+            ai_provider_encryption_key=key,
+        )
+
+
+def test_key_configuration_rejects_noncanonical_text_without_printing_it():
+    key = Fernet.generate_key().decode()
+    with pytest.raises(ValidationError, match="Fernet") as error:
+        Settings(
+            _env_file=None, url_encryption_key=key, ai_provider_encryption_key=key + " "
+        )
+    assert key not in str(error.value)
+
+
+def test_analysis_uses_one_database_and_object_endpoint(monkeypatch):
+    monkeypatch.setenv("ANALYSIS_DATABASE_URL", "postgresql+asyncpg://other/old")
+    monkeypatch.setenv("ANALYSIS_MINIO_ENDPOINT", "other:9000")
+    settings = Settings(
+        service_role="analysis-worker",
+        _env_file=None,
+        database_url="postgresql+asyncpg://db/video",
+        minio_endpoint="store:9000",
+    )
+    assert settings.database_url == "postgresql+asyncpg://db/video"
+    assert settings.minio_endpoint == "store:9000"
+    assert not hasattr(settings, "analysis_database_url")
+    assert not hasattr(settings, "analysis_minio_endpoint")
+
+
 @pytest.mark.parametrize(
-    "field",
-    ("database_url", "analysis_database_url"),
+    "role",
+    ("api", "worker", "analysis-worker"),
 )
-def test_database_urls_require_async_postgresql(field: str) -> None:
+def test_database_urls_require_async_postgresql(role: str) -> None:
     with pytest.raises(ValidationError, match=r"postgresql\+asyncpg"):
-        Settings(app_env="test", _env_file=None, **{field: "sqlite:///video.db"})
+        Settings(
+            app_env="test",
+            _env_file=None,
+            service_role=role,
+            database_url="sqlite:///video.db",
+        )
 
 
 def test_download_limits_are_validated() -> None:
@@ -328,7 +464,7 @@ def test_production_rejects_default_url_encryption_key() -> None:
         )
 
 
-@pytest.mark.parametrize("role", ("api", "worker", "analysis-worker"))
+@pytest.mark.parametrize("role", ("api", "worker"))
 def test_production_url_key_required_only_for_consumers(role: str) -> None:
     kwargs = dict(
         _env_file=None,
@@ -347,6 +483,28 @@ def test_production_url_key_required_only_for_consumers(role: str) -> None:
     )
     with pytest.raises(ValidationError, match="production secrets"):
         Settings(**kwargs, url_encryption_key=DEFAULT_URL_ENCRYPTION_KEY)
+
+
+def test_analysis_is_optional_and_does_not_share_url_keys() -> None:
+    dedicated = Fernet.generate_key().decode()
+    base = dict(
+        app_env="production",
+        service_role="analysis-worker",
+        _env_file=None,
+        database_url="postgresql+asyncpg://app:db-password@postgres:5432/video",
+        minio_access_key="production-access",
+        minio_secret_key="m" * 48,
+        analysis_enabled=True,
+    )
+    assert not Settings(**base, ai_provider_encryption_key="").analysis_configured
+    assert Settings(**base, ai_provider_encryption_key=dedicated).analysis_configured
+    with pytest.raises(ValidationError, match="independent") as error:
+        Settings(
+            **base, ai_provider_encryption_key=dedicated, url_encryption_key=dedicated
+        )
+    assert dedicated not in str(error.value)
+    with pytest.raises(ValidationError, match="Fernet"):
+        Settings(**base, ai_provider_encryption_key="invalid")
 
 
 def test_production_worker_requires_every_background_secret() -> None:
@@ -394,7 +552,7 @@ def test_analysis_settings_retire_host_cli_configuration() -> None:
     assert "analysis_claude_model" not in type(settings).model_fields
     assert "analysis_schema_version" not in type(settings).model_fields
     assert "analysis_prompt_version" not in type(settings).model_fields
-    assert "localhost:5432" in settings.analysis_database_url
+    assert "localhost:5432" in settings.database_url
     assert not any("openai" in name for name in type(settings).model_fields)
 
 
@@ -421,7 +579,7 @@ def test_analysis_worker_uses_shared_minio_credentials() -> None:
         _env_file=None,
     )
 
-    assert settings.analysis_minio_credentials() == (access, secret)
+    assert (settings.minio_access_key, settings.minio_secret_key) == (access, secret)
 
 
 def test_environment_file_stays_at_repository_root_after_module_move() -> None:

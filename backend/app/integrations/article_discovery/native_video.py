@@ -12,8 +12,6 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
 
-from yt_dlp.utils import js_to_json  # type: ignore[import-untyped]
-
 from app.services.source_discoveries.ports import ArticleDiscoveryFailure
 
 _PAGE_INFO = re.compile(r"\bvideo_page_infos?\s*:\s*(?=[{\[])")
@@ -38,6 +36,9 @@ def native_videos(payload: str, *, max_items: int = 24) -> tuple[NativeVideo, ..
     videos: list[NativeVideo] = []
     seen: set[str] = set()
     for marker in _PAGE_INFO.finditer(payload):
+        # Do not load the extractor engine during API or worker startup.
+        from yt_dlp.utils import js_to_json  # type: ignore[import-untyped]
+
         literal = _object_literal(payload, marker.end())
         try:
             document = _JSON_STRING.sub(_numeric_coercion, js_to_json(literal))

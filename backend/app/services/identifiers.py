@@ -4,7 +4,7 @@ from enum import StrEnum
 
 
 class UrlEncryptionKeyId(StrEnum):
-    """Key labels written to encrypted URL and provider-secret records."""
+    """Key labels written to encrypted URL records."""
 
     FERNET = "fernet"
     LEGACY_FERNET = "fernet-v1"

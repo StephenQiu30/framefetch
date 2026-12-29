@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import asyncpg  # type: ignore[import-untyped]
-from app.core.config import Settings
+from app.core.config import DatabaseSettings
 from sqlalchemy.engine import make_url
 
 SCHEMA = Path(__file__).resolve().parents[2] / "sql" / "schema.sql"
@@ -42,7 +42,7 @@ async def apply_schema(database_url: str, schema: Path = SCHEMA) -> None:
 
 def main() -> int:
     # A queue-less role: migration needs only the database connection.
-    settings = Settings(service_role="schema")
+    settings = DatabaseSettings()
     try:
         asyncio.run(apply_schema(settings.database_url))
     except Exception as exc:

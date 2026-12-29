@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from app.workers.runner.provider_instances import validated_instance_hosts
+from app.services.provider_instances import validated_instance_hosts
 from app.workers.runner.version import (
     YOUTUBE_POT_PROVIDER_ATTESTATION,
     YTDLP_ENGINE_COMMIT,

@@ -14,6 +14,7 @@ from aiokafka import (  # type: ignore[import-untyped]
     TopicPartition,
 )
 
+from app.core.config import KafkaSettings
 from app.core.supervision import run_resilient
 from app.integrations.messaging.envelope import EventEnvelope, EventEnvelopeError
 
@@ -36,6 +37,18 @@ def topic_for(event: str) -> str:
         return TOPICS[event]
     except KeyError:
         raise EventEnvelopeError("unsupported Kafka event") from None
+
+
+def consumer_members(settings: KafkaSettings, event: str) -> int:
+    match event:
+        case "download.intent.requested":
+            return 2
+        case "download.requested":
+            return settings.download_worker_threads
+        case "content.import.verify.requested" | "analysis.report.publish.requested":
+            return settings.import_report_workers
+        case _:
+            return 1
 
 
 class KafkaPublisher:
@@ -171,6 +184,17 @@ async def process_record(
 
 
 class KafkaConsumer:
+    @classmethod
+    def for_worker(
+        cls, settings: KafkaSettings, event: str, handler: Handler
+    ) -> KafkaConsumer:
+        return cls(
+            settings.kafka_bootstrap_servers,
+            event,
+            handler,
+            workers=consumer_members(settings, event),
+        )
+
     def __init__(
         self,
         brokers: str,
@@ -187,6 +211,12 @@ class KafkaConsumer:
         self.drain_seconds = drain_seconds
         self.workers, self.broadcast = workers, broadcast
         self.group = self.topic + (".live-" + uuid4().hex if broadcast else ".workers")
+        self._members: set[AIOKafkaConsumer] = set()
+
+    @property
+    def assigned(self) -> bool:
+        """Read local assignments only, including changes during a rebalance."""
+        return any(member.assignment() for member in self._members)
 
     async def run(self, stop: asyncio.Event) -> None:
         if stop.is_set():
@@ -208,6 +238,7 @@ class KafkaConsumer:
         publisher = KafkaPublisher(self.brokers)
         try:
             await consumer.start()
+            self._members.add(consumer)
             while not stop.is_set():
                 batch = await consumer.getmany(timeout_ms=500, max_records=1)
                 for records in batch.values():
@@ -216,6 +247,7 @@ class KafkaConsumer:
                             return
                         await process_record(consumer, record, self.handler, publisher)
         finally:
+            self._members.discard(consumer)
             try:
                 await consumer.stop()
             finally:

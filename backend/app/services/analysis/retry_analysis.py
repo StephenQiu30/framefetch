@@ -41,6 +41,7 @@ class RetryAnalysis:
         now: Callable[[], datetime],
         new_id: Callable[[], UUID],
         skill_catalog: AnalysisSkillCatalog,
+        enabled_inputs: frozenset[AnalysisInputKind],
         max_runs_per_job: int = MAX_RUNS_PER_JOB,
         min_interval_seconds: int = MIN_RETRY_INTERVAL_SECONDS,
         retries_per_day: int = MANUAL_RETRIES_PER_DAY,
@@ -49,6 +50,7 @@ class RetryAnalysis:
         self._now = now
         self._new_id = new_id
         self._skill_catalog = skill_catalog
+        self._enabled_inputs = enabled_inputs
         self._max_runs_per_job = max_runs_per_job
         self._min_interval_seconds = min_interval_seconds
         self._retries_per_day = retries_per_day
@@ -71,9 +73,12 @@ class RetryAnalysis:
             raise AnalysisApplicationError(AnalysisApplicationErrorCode.INVALID_STATE)
         if current.input_kind not in {"video", "screenplay"}:
             raise AnalysisApplicationError(AnalysisApplicationErrorCode.INVALID_STATE)
-        skill = self._skill_catalog.resolve(
-            current.skill_id, AnalysisInputKind(current.input_kind)
-        )
+        kind = AnalysisInputKind(current.input_kind)
+        if kind not in self._enabled_inputs:
+            raise AnalysisApplicationError(
+                AnalysisApplicationErrorCode.SERVICE_UNAVAILABLE
+            )
+        skill = self._skill_catalog.resolve(current.skill_id, kind)
         if skill is None:
             raise AnalysisApplicationError(AnalysisApplicationErrorCode.SKILL_OUTDATED)
         if (

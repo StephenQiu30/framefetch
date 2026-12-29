@@ -20,6 +20,7 @@ services:
   migrate:
     build: &backend-build
       context: ./backend
+      target: runtime
     container_name: framefetch-migrate
     restart: 'no'
     read_only: true
@@ -42,6 +43,7 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     environment:
+      AI_PROVIDER_ENCRYPTION_KEY: ${AI_PROVIDER_ENCRYPTION_KEY:-}
       ANALYSIS_ENABLED: ${ANALYSIS_ENABLED:-false}
       APP_VERSION: ${APP_VERSION:-0.3.0}
       SMTP_ENABLED: ${SMTP_ENABLED:-false}
@@ -174,7 +176,9 @@ services:
       - action: rebuild
         path: ./frontend/Dockerfile
   worker:
-    build: *backend-build
+    build: &media-build
+      context: ./backend
+      target: media-worker
     container_name: framefetch-worker
     restart: unless-stopped
     stop_grace_period: 90s
@@ -209,7 +213,7 @@ services:
         condition: service_completed_successfully
     command: [python, -m, app.workers.main]
     develop: *backend-watch
-    image: framefetch:local
+    image: framefetch-worker:local
 
   model-gateway:
     build:
@@ -226,9 +230,9 @@ services:
       timeout: 5s
       retries: 3
   analysis-worker:
-    build: *backend-build
+    build: *media-build
     volumes: ['model_gateway:/run/framefetch:ro']
-    image: framefetch:local
+    image: framefetch-worker:local
     container_name: framefetch-analysis-worker
     restart: unless-stopped
     stop_grace_period: 90s
@@ -240,15 +244,13 @@ services:
       SCREENPLAY_ANALYSIS_ENABLED: ${SCREENPLAY_ANALYSIS_ENABLED:-false}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_CONTAINER_BROKERS:-host.docker.internal:29092}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
-      ANALYSIS_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
-      ANALYSIS_MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
       MINIO_BUCKET: ${MINIO_BUCKET:-video-artifacts}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-video-access}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-video-secret-change-me}
       MINIO_INTERNAL_SECURE: ${MINIO_INTERNAL_SECURE:-false}
-      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:-ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE=}
+      AI_PROVIDER_ENCRYPTION_KEY: ${AI_PROVIDER_ENCRYPTION_KEY:-}
       ANALYSIS_FFMPEG_BINARY: ${ANALYSIS_FFMPEG_BINARY:-ffmpeg}
       ANALYSIS_FFPROBE_BINARY: ${ANALYSIS_FFPROBE_BINARY:-ffprobe}
       ANALYSIS_WORKSPACE_ROOT: /tmp/framefetch-analysis
@@ -295,7 +297,9 @@ services:
       retries: 12
       start_period: 5s
   session-runner:
-    build: *backend-build
+    build:
+      context: ./backend
+      target: session-runner
     restart: unless-stopped
     stop_grace_period: 90s
     shm_size: 256m
@@ -357,7 +361,7 @@ services:
       RUNNER_YOUTUBE_POT_BASE_URL: http://youtube-pot-provider:4416
       APP_ENV: ${APP_ENV:-development}
     volumes: ['runner_work:/work', 'browser_profiles:/var/lib/framefetch-browser']
-    image: framefetch:local
+    image: framefetch-runner:local
     develop:
       watch:
       - action: rebuild

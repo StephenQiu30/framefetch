@@ -1,4 +1,4 @@
-"""Validation for exact, operator-approved federated Provider hosts."""
+"""Exact federated host validation shared by API configuration and Runner."""
 
 from __future__ import annotations
 

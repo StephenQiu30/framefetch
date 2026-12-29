@@ -38,6 +38,20 @@ USER = replace(
 )
 
 
+async def test_missing_channel_key_keeps_listing_but_blocks_probes_and_writes():
+    repository = Repository()
+    service = AiProviderService(
+        repository, None, availability=Availability(), now=lambda: NOW
+    )
+    assert len(await service.list_services(ADMIN)) == 3
+    assert not await service.agent_available(ADMIN)
+    for operation in (service.configure_service, service.test_connection):
+        with pytest.raises(AiProviderError) as error:
+            await operation(ADMIN, engine=AiProviderEngine.OPENAI, api_key="input")
+        assert error.value.code == AiProviderErrorCode.INVALID_PROFILE
+    assert not repository.items
+
+
 class Cipher:
     key_id = "fernet-test"
 

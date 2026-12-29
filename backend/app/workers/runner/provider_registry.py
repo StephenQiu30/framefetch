@@ -272,8 +272,8 @@ def configure_provider_instances(peertube_hosts: frozenset[str]) -> None:
     if not peertube_hosts:
         _ACTIVE_PROVIDER_REGISTRY = None
         return
+    from app.services.provider_instances import validated_instance_hosts
     from app.workers.runner.provider_catalog_incremental import peertube_profile
-    from app.workers.runner.provider_instances import validated_instance_hosts
 
     profile = peertube_profile(validated_instance_hosts(peertube_hosts))
     _ACTIVE_PROVIDER_REGISTRY = ProviderRegistry(

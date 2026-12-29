@@ -15,7 +15,7 @@ from minio import Minio
 from minio.commonconfig import REPLACE, CopySource
 from minio.datatypes import Part
 
-from app.core.config import Settings
+from app.core.config import MediaWorkerSettings, Settings
 from app.integrations.upload_signing import UploadSigner
 from app.services.downloads.file_delivery import download_disposition
 from app.services.imports.errors import (
@@ -49,7 +49,7 @@ class MultipartUploadPartLike(Protocol):
 class MinioObjectStorage:
     def __init__(
         self,
-        settings: Settings,
+        settings: MediaWorkerSettings,
         *,
         private: Minio | None = None,
         public: Minio | None = None,
@@ -63,20 +63,6 @@ class MinioObjectStorage:
         access_key = access_key or settings.minio_access_key.get_secret_value()
         secret_key = secret_key or settings.minio_secret_key.get_secret_value()
         self._bucket = settings.minio_bucket
-        self._upload_signer = UploadSigner(
-            settings.minio_public_origin(),
-            settings.minio_region,
-            access_key,
-            secret_key,
-        )
-        local_origin = settings.minio_local_browser_origin()
-        self._local_upload_signer = (
-            None
-            if local_origin is None
-            else UploadSigner(
-                local_origin, settings.minio_region, access_key, secret_key
-            )
-        )
         self._private = private or Minio(
             settings.minio_endpoint,
             access_key=access_key,
@@ -86,6 +72,26 @@ class MinioObjectStorage:
         )
         self._public = public
         self._local_browser = local_browser
+        self._upload_signer: UploadSigner | None = None
+        self._local_upload_signer: UploadSigner | None = None
+        if not enable_public_signing and public is None and local_browser is None:
+            return
+        if not isinstance(settings, Settings):
+            raise ValueError("browser signing requires public storage configuration")
+        if enable_public_signing or public is not None:
+            self._upload_signer = UploadSigner(
+                settings.minio_public_origin(),
+                settings.minio_region,
+                access_key,
+                secret_key,
+            )
+        local_origin = settings.minio_local_browser_origin()
+        if local_origin is not None and (
+            enable_public_signing or local_browser is not None
+        ):
+            self._local_upload_signer = UploadSigner(
+                local_origin, settings.minio_region, access_key, secret_key
+            )
         if self._public is None and enable_public_signing:
             self._public = Minio(
                 settings.minio_public_endpoint,

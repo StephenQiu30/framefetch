@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import re
 import tempfile
 from functools import lru_cache
@@ -17,14 +18,16 @@ from pydantic import (
     EmailStr,
     Field,
     SecretStr,
+    TypeAdapter,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.services.identifiers import RightsStatementVersion, UrlEncryptionKeyId
+from app.services.provider_instances import validated_instance_hosts
 from app.services.quotas import QuotaPolicy
-from app.workers.runner.provider_instances import validated_instance_hosts
 
 
 class QuotaLimits(BaseModel):
@@ -84,6 +87,9 @@ def default_rate_limits() -> dict[RateLimitOperation, RateLimitPolicy]:
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+_KEY_INPUT: TypeAdapter[SecretStr | None] = TypeAdapter(
+    SecretStr | None, config=ConfigDict(hide_input_in_errors=True)
+)
 DEFAULT_URL_ENCRYPTION_KEY = "ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE="
 
 
@@ -116,23 +122,87 @@ def _default_analysis_workspace_root() -> Path:
     return Path(tempfile.gettempdir()) / "framefetch-analysis"
 
 
-class Settings(BaseSettings):
-    """Load one validated configuration model from the root environment."""
-
+class _Environment(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=REPOSITORY_ROOT / ".env",
         env_file_encoding="utf-8",
         env_prefix="",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
+
+class DatabaseSettings(_Environment):
+    """Schema changes require just the database, even in production."""
+
     app_env: Literal["development", "test", "staging", "production"] = "development"
+    database_url: str = "postgresql+asyncpg://video:video@localhost:5432/video"
+
+    @field_validator("database_url")
+    @classmethod
+    def require_async_postgresql(cls, value: str) -> str:
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError("database URLs must use postgresql+asyncpg")
+        return value
+
+    @model_validator(mode="after")
+    def check_database(self) -> DatabaseSettings:
+        if self.app_env == "production" and any(
+            marker in self.database_url
+            for marker in ("video:video@", "replace-with", "-secret@")
+        ):
+            raise ValueError("production secrets must be explicitly configured")
+        return self
+
+
+class KafkaSettings(_Environment):
+    """Deployment checks only require broker addresses and consumer capacity."""
+
+    kafka_bootstrap_servers: str = Field(default="127.0.0.1:9092", min_length=1)
+    import_report_workers: int = Field(default=2, ge=1, le=32)
+    download_worker_threads: int = Field(default=4, ge=1, le=64)
+
+
+class DeliverySettings(DatabaseSettings, KafkaSettings):
+    """Audited replay needs the task database and broker, no storage credentials."""
+
+
+def _require_production_secrets(*secrets: SecretStr) -> None:
+    for secret in secrets:
+        value = secret.get_secret_value()
+        if (
+            not value
+            or value.startswith(("development-", "video-"))
+            or "replace-with" in value
+        ):
+            raise ValueError("production secrets must be explicitly configured")
+
+
+class MediaWorkerSettings(DeliverySettings):
+    """Private object access for a host processor, without public signing."""
+
+    minio_endpoint: str = "localhost:19190"
+    minio_access_key: SecretStr = SecretStr("video-access")
+    minio_secret_key: SecretStr = SecretStr("video-secret-change-me")
+    minio_internal_secure: bool = False
+    minio_region: str = "us-east-1"
+    minio_bucket: str = "video-artifacts"
+
+    @model_validator(mode="after")
+    def check_storage(self) -> MediaWorkerSettings:
+        if self.app_env == "production":
+            _require_production_secrets(self.minio_access_key, self.minio_secret_key)
+        return self
+
+
+class Settings(MediaWorkerSettings):
+    """Process configuration for the API and its containerized workers."""
+
     service_role: Literal[
         "api",
         "worker",
         "analysis-worker",
-        "schema",
     ] = "api"
     app_host: str = "0.0.0.0"
     app_port: int = Field(default=8111, ge=1, le=65535)
@@ -150,10 +220,6 @@ class Settings(BaseSettings):
         "development-metrics-access-key-change-me"
     )
 
-    database_url: str = "postgresql+asyncpg://video:video@localhost:5432/video"
-    kafka_bootstrap_servers: str = Field(default="127.0.0.1:9092", min_length=1)
-    import_report_workers: int = Field(default=2, ge=1, le=32)
-    download_worker_threads: int = Field(default=4, ge=1, le=64)
     outbox_batch_size: int = Field(default=50, ge=1, le=200)
     outbox_poll_interval_seconds: float = Field(default=1.0, ge=0.1, le=60)
     operation_log_retention_days: int = Field(default=180, ge=30, le=3650)
@@ -161,16 +227,10 @@ class Settings(BaseSettings):
     operation_log_purge_batch_size: int = Field(default=5000, ge=100, le=50_000)
     redis_url: str | None = None
 
-    minio_endpoint: str = "localhost:19190"
     minio_public_endpoint: str = "127.0.0.1:19190"
     minio_local_browser_endpoint: str | None = None
-    minio_access_key: SecretStr = SecretStr("video-access")
-    minio_secret_key: SecretStr = SecretStr("video-secret-change-me")
-    minio_internal_secure: bool = False
     minio_public_secure: bool = False
     minio_local_browser_secure: bool = False
-    minio_region: str = "us-east-1"
-    minio_bucket: str = "video-artifacts"
 
     auth_jwt_secret: SecretStr = SecretStr("development-jwt-secret-change-me-32-bytes")
     auth_jwt_issuer: str = Field(default="video-server", min_length=1, max_length=128)
@@ -226,6 +286,7 @@ class Settings(BaseSettings):
         "development-fingerprint-secret-change-me"
     )
     url_encryption_key: SecretStr = SecretStr(DEFAULT_URL_ENCRYPTION_KEY)
+    ai_provider_encryption_key: SecretStr | None = None
     url_encryption_key_id: str = Field(
         default=UrlEncryptionKeyId.FERNET,
         min_length=1,
@@ -337,15 +398,6 @@ class Settings(BaseSettings):
     analysis_max_image_bytes: int = Field(default=20 * 1024**2, ge=1024)
     analysis_workspace_poll_seconds: float = Field(default=0.25, ge=0.05, le=5)
     analysis_terminate_grace_seconds: float = Field(default=2, ge=0.1, le=30)
-    analysis_database_url: str = "postgresql+asyncpg://video:video@localhost:5432/video"
-    analysis_minio_endpoint: str = "localhost:19190"
-
-    @field_validator("database_url", "analysis_database_url")
-    @classmethod
-    def require_async_postgresql(cls, value: str) -> str:
-        if not value.startswith("postgresql+asyncpg://"):
-            raise ValueError("database URLs must use postgresql+asyncpg")
-        return value
 
     @field_validator("runner_workspace_root")
     @classmethod
@@ -469,13 +521,69 @@ class Settings(BaseSettings):
             raise ValueError("ARTICLE_DISCOVERY_PROXY_URL must be an HTTP authority")
         return value.rstrip("/")
 
-    @field_validator("url_encryption_key")
+    @property
+    def analysis_configured(self) -> bool:
+        return self.analysis_enabled and self.ai_provider_encryption_key is not None
+
+    @model_validator(mode="before")
     @classmethod
-    def validate_fernet_key(cls, value: SecretStr) -> SecretStr:
+    def scope_process_credentials(cls, data: object) -> object:
+        """Local entrypoints can share an env file. Keep only the role's inputs."""
+        if not isinstance(data, dict):
+            return data
+        role = data.get("service_role", "api")
+        if role in ("worker", "analysis-worker"):
+            data = {
+                name: value
+                for name, value in data.items()
+                if not name.startswith(("auth_", "smtp_"))
+                and name not in ("redis_url", "metrics_access_key")
+            }
+        if role == "worker":
+            data.pop("ai_provider_encryption_key", None)
+            return data
+
+        # Check for accidental key reuse before discarding the link key.
+        provider_key = _KEY_INPUT.validate_python(
+            data.get("ai_provider_encryption_key")
+        )
+        if provider_key and (
+            provider_key.get_secret_value() == DEFAULT_URL_ENCRYPTION_KEY
+            or provider_key
+            == _KEY_INPUT.validate_python(data.get("url_encryption_key"))
+        ):
+            raise ValueError("AI provider credentials require an independent key")
+        if role == "analysis-worker":
+            for name in (
+                "url_encryption_key",
+                "url_encryption_key_id",
+                "request_fingerprint_secret",
+                "runner_hmac_secret",
+            ):
+                data.pop(name, None)
+        return data
+
+    @field_validator("ai_provider_encryption_key", mode="before")
+    @classmethod
+    def optional_provider_key(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("ai_provider_encryption_key", "url_encryption_key")
+    @classmethod
+    def validate_fernet_key(
+        cls, value: SecretStr | None, info: ValidationInfo
+    ) -> SecretStr | None:
+        if value is None:
+            return None
+        raw = value.get_secret_value().encode()
         try:
-            Fernet(value.get_secret_value().encode())
-        except (TypeError, ValueError) as exc:
-            raise ValueError("URL_ENCRYPTION_KEY must be a Fernet key") from exc
+            Fernet(raw)
+            # Reject alternative spellings even if a decoder ignores whitespace.
+            if base64.urlsafe_b64encode(base64.urlsafe_b64decode(raw)) != raw:
+                raise ValueError
+        except (TypeError, ValueError):
+            name = (info.field_name or "key").upper()
+            raise ValueError(f"{name} must be a Fernet key in canonical form") from None
         return value
 
     @field_validator("peertube_allowed_instances")
@@ -514,65 +622,23 @@ class Settings(BaseSettings):
             raise ValueError("import multipart budget is smaller than an import limit")
         if self.app_env != "production":
             return self
-        secret_values: list[str] = []
         if self.service_role == "api":
-            secret_values.extend(
-                (
-                    self.auth_jwt_secret.get_secret_value(),
-                    self.auth_bootstrap_admin_secret.get_secret_value(),
-                    self.request_fingerprint_secret.get_secret_value(),
-                    self.runner_hmac_secret.get_secret_value(),
-                    self.metrics_access_key.get_secret_value(),
-                    self.minio_access_key.get_secret_value(),
-                    self.minio_secret_key.get_secret_value(),
-                )
+            _require_production_secrets(
+                self.auth_jwt_secret,
+                self.auth_bootstrap_admin_secret,
+                self.metrics_access_key,
             )
-        elif self.service_role == "worker":
-            secret_values.extend(
-                (
-                    self.request_fingerprint_secret.get_secret_value(),
-                    self.runner_hmac_secret.get_secret_value(),
-                    self.minio_access_key.get_secret_value(),
-                    self.minio_secret_key.get_secret_value(),
-                )
+        if self.service_role in {"api", "worker"}:
+            _require_production_secrets(
+                self.request_fingerprint_secret, self.runner_hmac_secret
             )
-        elif self.service_role == "analysis-worker":
-            secret_values.extend(
-                (
-                    self.minio_access_key.get_secret_value(),
-                    self.minio_secret_key.get_secret_value(),
-                )
-            )
-        insecure = any(
-            value.startswith(("development-", "video-")) or "replace-with" in value
-            for value in secret_values
-        )
-        insecure_urls = any(
-            marker in self.database_url
-            for marker in ("video:video@", "replace-with", "-secret@")
-        )
-        # Only processes that encrypt or decrypt URLs/provider keys receive this
-        # secret; every containerized background loop now shares the worker role.
-        default_url_key = (
-            self.service_role
-            in {
-                "api",
-                "worker",
-                "analysis-worker",
-            }
-            and self.url_encryption_key.get_secret_value() == DEFAULT_URL_ENCRYPTION_KEY
-        )
-        if insecure or insecure_urls or default_url_key:
-            raise ValueError("production secrets must be explicitly configured")
+            if self.url_encryption_key.get_secret_value() == DEFAULT_URL_ENCRYPTION_KEY:
+                raise ValueError("production secrets must be explicitly configured")
         if self.service_role == "api" and not self.redis_url:
             raise ValueError("production API requires REDIS_URL")
         if self.service_role == "api" and self.auth_bootstrap_admin_email is None:
             raise ValueError("production API requires AUTH_BOOTSTRAP_ADMIN_EMAIL")
         return self
-
-    def analysis_minio_credentials(self) -> tuple[SecretStr, SecretStr]:
-        """Return the shared MinIO credentials used by every service."""
-        return self.minio_access_key, self.minio_secret_key
 
     def minio_public_origin(self) -> str:
         """Return the validated browser-visible object storage origin."""
@@ -589,7 +655,7 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return Settings()
+    return get_settings_for_role("api")
 
 
 def get_settings_for_role(

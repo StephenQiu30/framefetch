@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.db import as_utc
@@ -42,21 +43,26 @@ class SqlAlchemyAnalysisWorkerRegistry:
     ) -> None:
         if not worker_id or not app_version or message_schema_version <= 0:
             raise ValueError("invalid analysis worker heartbeat")
+        row = AnalysisWorkerHeartbeatRow
+        heartbeat = insert(row).values(
+            worker_id=worker_id,
+            app_version=app_version,
+            message_schema_version=message_schema_version,
+            last_seen_at=now,
+        )
+        received = heartbeat.excluded
         async with self._sessions() as session, session.begin():
-            row = await session.get(AnalysisWorkerHeartbeatRow, worker_id)
-            if row is None:
-                session.add(
-                    AnalysisWorkerHeartbeatRow(
-                        worker_id=worker_id,
-                        app_version=app_version,
-                        message_schema_version=message_schema_version,
-                        last_seen_at=now,
-                    )
+            await session.execute(
+                heartbeat.on_conflict_do_update(
+                    index_elements=[row.worker_id],
+                    set_={
+                        "app_version": received.app_version,
+                        "message_schema_version": received.message_schema_version,
+                        "last_seen_at": received.last_seen_at,
+                    },
+                    where=row.last_seen_at <= received.last_seen_at,
                 )
-                return
-            row.app_version = app_version
-            row.message_schema_version = message_schema_version
-            row.last_seen_at = now
+            )
 
     async def unregister(self, worker_id: str) -> None:
         async with self._sessions() as session, session.begin():

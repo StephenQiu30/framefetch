@@ -26,6 +26,7 @@ from app.services.analysis_execution.ports import (
     ArtifactLoader,
     Clock,
     NativeReportStorage,
+    NativeVideoTool,
     VideoAnalyzer,
     call_analyzer,
     require_vision_capability,
@@ -43,12 +44,14 @@ class VideoAnalysisExecutor:
         loader: ArtifactLoader,
         resolver: AnalyzerResolver,
         clock: Clock,
+        run_native: NativeVideoTool,
         storage: NativeReportStorage | None = None,
     ) -> None:
         self._repository = repository
         self._loader = loader
         self._resolver = resolver
         self._clock = clock
+        self._run_native = run_native
         self._storage = storage
 
     async def execute(
@@ -97,6 +100,7 @@ class VideoAnalysisExecutor:
                         local.workspace,
                         local.artifact,
                         job.output_language,
+                        run_native=self._run_native,
                         max_shots=100 if job.skill_id == "video-shots" else 500,
                     ),
                     stage=AnalysisStage.PREPARING,
@@ -105,12 +109,20 @@ class VideoAnalysisExecutor:
                 request = replace(request, measured_context=measured.context)
                 if job.skill_id == "video-shots":
                     await monitor.run(
-                        lambda: extract_pairs(measured, local.artifact),
+                        lambda: extract_pairs(
+                            measured, local.artifact, self._run_native
+                        ),
                         stage=AnalysisStage.PREPARING,
                         progress=20,
                     )
                     native_result, markdown, bundle = await annotate_shots(
-                        job, request, selection, monitor, media, measured
+                        job,
+                        request,
+                        selection,
+                        monitor,
+                        media,
+                        measured,
+                        self._run_native,
                     )
                     if self._storage is None:
                         raise ValueError("native report storage is unavailable")

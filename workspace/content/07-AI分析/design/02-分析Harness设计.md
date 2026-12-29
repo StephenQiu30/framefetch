@@ -18,14 +18,17 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant W as 消息系统
     participant A as 分析 Worker
+    participant G as Pi 私有网关
     participant M as 官方模型
     API->>DB: 冻结来源和方法，提交 Run 与 Outbox
     DB-->>W: 发布者按聚合标识投递
     W->>A: analysis.requested
     A->>DB: 核对 Run 并领取，登记步骤
     alt 未执行的新步骤
-        A->>M: 受限上下文和工具描述
-        M-->>A: 工具提议或最终结果
+        A->>G: 受限上下文和工具描述
+        G->>M: 单次官方请求
+        M-->>G: 流式回应
+        G-->>A: 校验后的工具提议或最终结果
         A->>A: 校验整轮，执行只读工具和核对证据
         A->>DB: 条件写入已验证结果
     else 相同输入已有完成回执
@@ -43,6 +46,8 @@ DEC-RUN-01。消息必须携带一致的聚合标识、`job_id`、`run_id`、`ru
 
 ## 3. 工具与回执
 
+[逐镜分析适配器](../../../../backend/app/integrations/reelbench.py)只运行固定版本的脚本。分析用例通过工具接口提交目录和受控参数并校验输出。它与抽帧使用[同一进程管理实现](../../../../backend/app/integrations/process.py)，按工作目录设置临时用户目录，限制输出并回收超时进程。不得向工具继承模型和数据库凭据。传入工具的路径仍须满足本次任务的工作区约束。
+
 DEC-RUN-02。[运行时](../../../../backend/app/integrations/ai_api/tools.py)按材料注册处理器。没有策略文件就不注册资源读工具，没有视频就不装配视频观察器。工具集为空时禁止模型补充工具。所有观察均限当前任务。
 
 | 工具 | 允许的作用 | 拒绝条件 |
@@ -58,7 +63,7 @@ DEC-RUN-02。[运行时](../../../../backend/app/integrations/ai_api/tools.py)�
 
 ## 4. 取消、预算与恢复
 
-DEC-RUN-03。排队消耗同一执行时限。任务心跳和[模型步骤监控](../../../../backend/app/services/analysis_execution/monitor.py)分别检查运行所有权与外部调用。当前进程一个模型槽。取消、换代或心跳异常将取消信号传到调用方，退出路径回收心跳和已取得的槽。必须在剩余预算内发起调用。单步模型额度和步骤内工具轮次是两个计数。
+DEC-RUN-03。排队消耗同一执行时限。任务心跳和[模型步骤监控](../../../../backend/app/services/analysis_execution/monitor.py)分别检查运行所有权与外部调用。当前进程一个模型槽。取消、换代或心跳异常将取消信号传到调用方，先等待传输关闭，让私有网关收到断开信号。退出路径回收心跳和已取得的槽。必须在剩余预算内发起调用。单步模型额度和步骤内工具轮次是两个计数。
 
 DEC-RUN-04。`analysis_step_results` 使用 `(run_id, step_key)` 识别步骤。更新前核对所有者、attempt、有效期和输入摘要。
 

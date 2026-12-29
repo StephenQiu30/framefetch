@@ -458,8 +458,44 @@ def test_compose_isolates_media_dependencies_and_preserves_api_readiness() -> No
         (ROOT.parent / "docker-compose-prod.yml").read_text(encoding="utf-8"),
         "analysis-worker",
     )
-    assert "ANALYSIS_DATABASE_URL" in prod_analysis
-    assert "URL_ENCRYPTION_KEY" in prod_analysis
+    assert "DATABASE_URL:" in prod_analysis
+    for field in ("DATABASE_URL", "MINIO_ENDPOINT", "MINIO_BUCKET"):
+        assert (
+            analysis_worker["environment"][field]
+            == services["worker"]["environment"][field]
+        )
+        assert f"ANALYSIS_{field}" not in analysis_worker["environment"]
+        assert f"ANALYSIS_{field}" not in prod_analysis
+    assert "URL_ENCRYPTION_KEY" not in prod_analysis
+
+
+def test_gateway_is_the_only_writer_and_has_no_persistent_secrets() -> None:
+    services = load_compose(COMPOSE_PATH)["services"]
+    mounts = {
+        name: entry
+        for name, service in services.items()
+        for entry in service.get("volumes", [])
+        if isinstance(entry, str) and entry.startswith("model_gateway:")
+    }
+    assert mounts == {
+        "api": "model_gateway:/run/framefetch:ro",
+        "analysis-worker": "model_gateway:/run/framefetch:ro",
+        "model-gateway": "model_gateway:/run/framefetch",
+    }
+    gateway = services["model-gateway"]
+    assert not {"ports", "env_file", "environment", "secrets"} & set(gateway)
+    assert gateway["read_only"] and gateway["cap_drop"] == ["ALL"]
+    assert gateway["volumes"] == [mounts["model-gateway"]]
+    for name, service in services.items():
+        env = service.get("environment", {})
+        assert ("AI_PROVIDER_ENCRYPTION_KEY" in env) == (
+            name in {"api", "analysis-worker"}
+        )
+        assert ("URL_ENCRYPTION_KEY" in env) == (name in {"api", "worker"})
+    assert "model-gateway" not in services["api"]["depends_on"]
+    prod = (ROOT.parent / "docker-compose-prod.yml").read_text(encoding="utf-8")
+    assert "AI_PROVIDER_ENCRYPTION_KEY" not in _service_block(prod, "worker")
+    assert "URL_ENCRYPTION_KEY" not in _service_block(prod, "analysis-worker")
 
 
 def test_project_documents_container_and_complete_local_entrypoints() -> None:
@@ -632,18 +668,50 @@ def test_workspace_is_loopback_only_and_independent_of_business_services() -> No
     assert "WORKSPACE_IPV4_ADDRESS" not in environment
 
 
-def test_compose_application_roles_share_the_selected_release_image() -> None:
+def test_application_images_share_dependencies_only_with_matching_roles() -> None:
     services = load_compose(COMPOSE_PATH)["services"]
-    for name, config in services.items():
-        build = config.get("build", {})
-        if build.get("context") != "./backend":
-            continue
-        # Only the session browser has its own target: it adds Chromium.
-        if build.get("target") == "session-browser":
-            assert config["image"] == "video-session-browser:local", name
-        else:
-            assert "target" not in build, name
-            assert config["image"] == "framefetch:local", name
+    base = ("runtime", "framefetch:local")
+    media = ("media-worker", "framefetch-worker:local")
+    assert {
+        name: (service["build"].get("target"), service["image"])
+        for name, service in services.items()
+        if service.get("build", {}).get("context") == "./backend"
+    } == {
+        "api": base,
+        "migrate": base,
+        "worker": media,
+        "analysis-worker": media,
+        "session-runner": ("session-runner", "framefetch-runner:local"),
+    }
+    dockerfile = DOCKERFILE_PATH.read_text()
+    stages = {
+        name: (parent, body)
+        for parent, name, body in re.findall(
+            r"(?ms)^FROM (\S+) AS (\S+)\s+(.*?)(?=^FROM |\Z)", dockerfile
+        )
+    }
+    assert stages["runtime"][0] == "python-base"
+    assert stages["media-tools"][0] == "python-base"
+    assert stages["media-worker"][0] == stages["session-runner"][0] == "media-tools"
+    for name in ("runtime", "media-worker", "session-runner"):
+        assert "USER appuser" in stages[name][1]
+    assert "ffmpeg" in stages["media-tools"][1]
+    assert "/usr/local/bin/node" in stages["media-tools"][1]
+    assert "playwright install" in stages["session-runner"][1]
+    assert "--group runner" in stages["runner-builder"][1]
+    # yt-dlp and the YouTube helper run outside the image WORKDIR with a
+    # sanitized environment. Importability from the source directory is not enough.
+    runner = stages["session-runner"][1]
+    assert (
+        "python -I -c" in runner and "import app.workers.runner.youtube_proof" in runner
+    )
+    assert "PYTHONPATH" not in runner
+    for name in ("python-base", "runtime", "media-tools", "media-worker"):
+        assert not re.search(
+            r"chromium|playwright|xauth|runner-builder", stages[name][1]
+        )
+    for name in ("python-base", "runtime"):
+        assert not re.search(r"ffmpeg|node-runtime", stages[name][1])
 
 
 def test_runtime_base_images_are_pinned_without_host_architecture_override() -> None:

@@ -19,14 +19,15 @@
 
 **执行隔离**
 
-- 媒体工具只在 `session-runner` 中执行。Runner 不持有 PostgreSQL、消息系统、MinIO、Redis 或 AI 凭据，不挂载 Docker socket、宿主 Chrome Profile、钥匙串或 CLI 认证目录。
+- 外部平台的提取和下载只在 `session-runner` 中执行。业务与分析 Worker 只对授权的本地文件做校验、处理和抽帧。Runner 不持有 PostgreSQL、消息系统、MinIO、Redis 或 AI 凭据，不挂载 Docker socket、宿主 Chrome Profile、钥匙串或 CLI 认证目录。
 - 外部媒体流量只经过 `egress-proxy`；入口 URL 校验不替代出口层的 SSRF 防线。
 - 外部操作设置大小、时长、并发与超时上限，取消时终止整个进程组。
+- 抽帧、缩略图、原生报告与派生工具只使用显式允许的运行环境。不得继承父进程的数据库、对象存储、代理认证或模型凭据。Runner 专用出口由受控代理配置决定。
 
 **Secret**
 
 - 基础设施 Secret 只来自类型化配置与环境变量；生产必须替换 `.env.prod` 中的全部占位值，配置校验会拒绝开发密钥。
-- 管理员在 Web 中维护的 AI Provider Key 只存入加密数据库字段，仅在 AI Worker 内存中解密。
+- 管理员配置的渠道凭据在数据库中单独加密。只有管理 API 保存或探测配置、分析进程执行已授权步骤时才使用明文。两者通过私有 Unix Socket 把本次请求交给 [Pi 网关](workspace/content/07-AI分析/design/04-Agent服务与模型网关设计.md#3-模型传输)。网关不持有数据库密钥，不持久化调用凭据，不发布 TCP 端口。普通 Worker、Runner、观察器和知识站不接收模型加密密钥。
 - 任何 Secret 不进入前端、API 响应、异常、快照、测试夹具、普通日志或 Git。
 
 ## 报告漏洞

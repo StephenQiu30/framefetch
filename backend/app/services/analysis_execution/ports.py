@@ -5,6 +5,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -228,6 +229,10 @@ async def call_analyzer(
 
 type Clock = Callable[[], datetime]
 type AsyncOperation[ResultT] = Callable[[], Coroutine[Any, Any, ResultT]]
+
+
+class NativeVideoTool(Protocol):
+    async def __call__(self, directory: Path, *arguments: str) -> bytes: ...
 
 
 class NativeReportObject(Protocol):

@@ -1,54 +1,22 @@
-"""Run pinned reelbench tools outside the model's read-only boundary."""
+"""Validate measured shots and publish only a verified native report."""
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import io
 import json
-import os
-import shutil
-import signal
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from app.services.analysis.models import AnalysisReportArtifactSnapshot
-from app.services.analysis.skills.upstream_catalog import UPSTREAM_ROOT, UpstreamCatalog
+from app.services.analysis.skills.upstream_catalog import UpstreamCatalog
 from app.services.analysis_execution.errors import AnalysisArtifactError
-from app.services.analysis_execution.ports import NativeReportStorage
+from app.services.analysis_execution.ports import NativeReportStorage, NativeVideoTool
 
 MAX_SHOTS = 100
 MAX_NATIVE_BYTES = 16 * 1024**2
-SCRIPT = UPSTREAM_ROOT / "reelbench/skills/video-shots/scripts/video-shots.mjs"
-
-
-async def run_native(directory: Path, *arguments: str) -> bytes:
-    node = shutil.which("node")
-    if node is None:
-        raise AnalysisArtifactError(
-            "media_dependency_unavailable", no_model_execution=True
-        )
-    process = await asyncio.create_subprocess_exec(
-        node,
-        str(SCRIPT),
-        *arguments,
-        cwd=directory,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    try:
-        async with asyncio.timeout(600):
-            output, _ = await process.communicate()
-        if process.returncode != 0 or len(output) > MAX_NATIVE_BYTES:
-            raise AnalysisArtifactError("invalid_model_output", outcome_known=True)
-        return output
-    finally:
-        if process.returncode is None:
-            os.killpg(process.pid, signal.SIGKILL)
-            await process.wait()
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +30,12 @@ class MeasuredVideo:
 
 
 async def measure_video(
-    workspace: Path, artifact: Path, language: str, *, max_shots: int = MAX_SHOTS
+    workspace: Path,
+    artifact: Path,
+    language: str,
+    *,
+    run_native: NativeVideoTool,
+    max_shots: int = MAX_SHOTS,
 ) -> MeasuredVideo:
     UpstreamCatalog().verify("reelbench")
     root = workspace.resolve(strict=True)
@@ -91,7 +64,9 @@ async def measure_video(
     return MeasuredVideo(directory, document)
 
 
-async def extract_pairs(measured: MeasuredVideo, artifact: Path) -> None:
+async def extract_pairs(
+    measured: MeasuredVideo, artifact: Path, run_native: NativeVideoTool
+) -> None:
     directory = measured.directory
     await run_native(
         directory, "frames", "shots.json", "--video", str(artifact), "--dir", "frames"
@@ -125,7 +100,9 @@ async def extract_pairs(measured: MeasuredVideo, artifact: Path) -> None:
         raise AnalysisArtifactError("analysis_media_invalid", no_model_execution=True)
 
 
-async def native_reports(measured: MeasuredVideo) -> tuple[str, bytes, bytes]:
+async def native_reports(
+    measured: MeasuredVideo, run_native: NativeVideoTool
+) -> tuple[str, bytes, bytes]:
     directory = measured.directory
     (directory / "shots.json").write_text(measured.context, encoding="utf-8")
     await run_native(

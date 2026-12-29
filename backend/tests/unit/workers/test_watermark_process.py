@@ -1,9 +1,75 @@
 import asyncio
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from app.workers.watermark import execute_process
+from tests.process_helpers import process_exists
+
+
+@pytest.mark.parametrize("assigned", [False, True])
+async def test_watermark_heartbeat_requires_assignment_and_recovery_is_independent(
+    monkeypatch, tmp_path, assigned
+):
+    from app.workers import watermark
+
+    args = SimpleNamespace(
+        python=Path(sys.executable),
+        vsr_root=tmp_path,
+        model=tmp_path,
+        detector=tmp_path,
+        device="cpu",
+    )
+    repo = AsyncMock()
+    engine = AsyncMock()
+    recovered = asyncio.Event()
+    attempts = 0
+
+    async def recover():
+        nonlocal attempts
+        attempts += 1
+        if assigned and attempts == 1:
+            raise RuntimeError("transient cleanup failure")
+        recovered.set()
+        return []
+
+    repo.recover.side_effect = recover
+
+    async def consume(stop):
+        await recovered.wait()
+        stop.set()
+
+    consumer = SimpleNamespace(assigned=assigned, run=AsyncMock(side_effect=consume))
+    monkeypatch.setattr(watermark, "execute_process", AsyncMock())
+    monkeypatch.setattr(watermark, "create_engine", lambda _: engine)
+    monkeypatch.setattr(watermark, "create_session_factory", lambda _: None)
+    monkeypatch.setattr(watermark, "WatermarkRepository", lambda _: repo)
+    monkeypatch.setattr(watermark, "MinioObjectStorage", lambda _: Mock())
+    monkeypatch.setattr(watermark, "install_signal_handlers", lambda _: None)
+    monkeypatch.setattr(watermark.KafkaConsumer, "for_worker", lambda *_: consumer)
+    await asyncio.wait_for(watermark.serve(args), timeout=5)
+    assert attempts == (2 if assigned else 1)
+    consumer.run.assert_awaited_once()
+    if assigned:
+        repo.heartbeat_worker.assert_awaited_once()
+        repo.offline.assert_awaited_once_with(repo.heartbeat_worker.await_args.args[0])
+    else:
+        repo.heartbeat_worker.assert_not_awaited()
+        repo.offline.assert_not_awaited()
+    engine.dispose.assert_awaited_once()
+
+
+async def test_processing_does_not_inherit_worker_environment(monkeypatch):
+    monkeypatch.setenv("FRAMEFETCH_TEST_PARENT_ONLY", "1")
+    await execute_process(
+        [
+            sys.executable,
+            "-c",
+            "import os; assert 'FRAMEFETCH_TEST_PARENT_ONLY' not in os.environ",
+        ]
+    )
 
 
 async def test_cancel_reaps_actual_process_group_before_return(tmp_path: Path):
@@ -22,13 +88,12 @@ async def test_cancel_reaps_actual_process_group_before_return(tmp_path: Path):
             break
         await asyncio.sleep(0.01)
     assert marker.exists()
+    pid = int(marker.read_text())
+    assert process_exists(pid)
     cancelled.set()
     with pytest.raises(RuntimeError):
         await asyncio.wait_for(task, timeout=3)
-    import os
-
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(marker.read_text()), 0)
+    assert not process_exists(pid)
 
 
 async def test_nonzero_and_timeout_are_failures():

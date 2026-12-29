@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from unittest.mock import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,7 +12,8 @@ from app.services.analysis.errors import (
     AnalysisApplicationErrorCode,
 )
 from app.services.analysis.get_analysis import GetAnalysis
-from app.services.analysis.rules.enums import AnalysisStatus
+from app.services.analysis.retry_analysis import RetryAnalysis
+from app.services.analysis.rules.enums import AnalysisInputKind, AnalysisStatus
 from app.services.analysis.rules.result_items import Shot
 from app.services.analysis.rules.result_models import (
     AnalysisMedia,
@@ -81,6 +83,59 @@ async def saved_job(repository: FakeRepository) -> None:
     await repository.create_job_and_enqueue(
         analysis_command(source, job_id=JOB_ID), now=NOW
     )
+
+
+@pytest.mark.parametrize(
+    "kind,enabled_inputs",
+    [("video", frozenset()), ("screenplay", frozenset({AnalysisInputKind.VIDEO}))],
+)
+async def test_disabled_retries_leave_existing_job_and_outbox_untouched(
+    kind, enabled_inputs
+):
+    repository = FakeRepository()
+    await saved_job(repository)
+    before = replace(repository.jobs[JOB_ID], status="failed", input_kind=kind)
+    repository.jobs[JOB_ID] = before
+    outbox = repository.outbox_events
+    catalog = Mock()
+    retry = RetryAnalysis(
+        repository,
+        now=lambda: NOW,
+        new_id=uuid4,
+        skill_catalog=catalog,
+        enabled_inputs=enabled_inputs,
+    )
+    for owner, code in (
+        ("c" * 64, AnalysisApplicationErrorCode.NOT_FOUND),
+        (OWNER, AnalysisApplicationErrorCode.SERVICE_UNAVAILABLE),
+    ):
+        with pytest.raises(AnalysisApplicationError) as error:
+            await retry(JOB_ID, owner, "retry-once")
+        assert error.value.code is code
+    catalog.resolve.assert_not_called()
+    assert repository.jobs[JOB_ID] == before
+    assert repository.outbox_events == outbox
+    assert (
+        await GetAnalysis(repository)(JOB_ID, OWNER)
+    ).status is AnalysisStatus.FAILED
+
+
+async def test_enabled_video_retries_once_without_requiring_a_live_consumer():
+    repository = FakeRepository()
+    await saved_job(repository)
+    repository.jobs[JOB_ID] = replace(repository.jobs[JOB_ID], status="failed")
+    outbox = repository.outbox_events
+    retry = RetryAnalysis(
+        repository,
+        now=lambda: NOW,
+        new_id=uuid4,
+        skill_catalog=Mock(),
+        enabled_inputs=frozenset({AnalysisInputKind.VIDEO}),
+    )
+    first = await retry(JOB_ID, OWNER, "retry-once")
+    replay = await retry(JOB_ID, OWNER, "retry-once")
+    assert first.run_id == replay.run_id
+    assert repository.outbox_events == outbox + 1
 
 
 @pytest.mark.asyncio

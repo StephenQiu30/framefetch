@@ -26,6 +26,7 @@ from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
 from app.services.analysis_execution.native_video import MeasuredVideo, native_reports
 from app.services.analysis_execution.ports import (
     AnalyzerSelection,
+    NativeVideoTool,
     call_analyzer,
     require_vision_capability,
 )
@@ -99,6 +100,7 @@ async def annotate_shots(
     monitor: AnalysisLeaseMonitor,
     media: AnalysisMedia,
     measured: MeasuredVideo,
+    run_native: NativeVideoTool,
 ) -> tuple[StructuredReportResult, str, bytes]:
     require_vision_capability(selection)
     if not getattr(selection.analyzer, "supports_skill_images", False):
@@ -171,7 +173,7 @@ async def annotate_shots(
         for original, annotation in zip(batch, annotations.shots, strict=True):
             original.update(annotation.model_dump(exclude={"id"}, by_alias=True))
             original["subjects"] = []
-    markdown, _html, bundle = await native_reports(measured)
+    markdown, _html, bundle = await native_reports(measured, run_native)
     sections = tuple(
         StructuredReportSection(
             id=f"shots-{start:03}",

@@ -23,7 +23,7 @@
 
 - 复用已有 PostgreSQL、Kafka、Redis、MinIO。不得另起、重建或覆盖数据。`docker-compose.yml` 通过已有服务地址连接，生产显式加载 `.env.prod` 与 `docker-compose-prod.yml`。仅无现成服务时才显式启动 `docker-compose-env.yml`。
 - 不覆盖 `.env` 和 `.env.prod`，仅在缺失时按对应示例创建。结构变化使用 `backend/sql/schema.sql` 幂等应用到现有项目库。空库验证仅用隔离测试库或 CI。
-- `analysis-worker` 在服务端 Compose 内，凭加密保存的官方 API Key 直连方舟、DeepSeek、OpenAI。容器不得挂载或复制宿主 CLI 认证目录。改动 Skill、工具和模型调用前查[分析 Harness](workspace/content/07-AI分析/design/02-分析Harness设计.md)。
+- 管理端探测和 `analysis-worker` 推理只走 [Pi 私有模型网关](workspace/content/07-AI分析/design/04-Agent服务与模型网关设计.md#3-模型传输)。API 与分析进程按操作读取加密保存的渠道凭据，网关仅在本次请求中使用。禁止直连回退、跨渠道重发或把模型加密密钥交给普通 Worker。容器不得挂载或复制宿主 CLI 认证目录。改动 Skill、工具和模型调用前查[分析 Harness](workspace/content/07-AI分析/design/02-分析Harness设计.md)。
 - API 客户端、扩展 manifest 和配对配置只用生成命令更新。锁文件交给包管理器。上游 Skill 保持原字节，适配放在上游目录之外。
 
 ## 验证与交付

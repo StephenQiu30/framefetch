@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import Text, cast, func, select
+from sqlalchemy import Text, cast, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -410,6 +410,6 @@ class WatermarkRepository(RepositoryBase):
 
     async def offline(self, worker: str) -> None:
         async with self._sessions() as session, session.begin():
-            row = await session.get(WatermarkWorkerRow, worker)
-            if row is not None:
-                await session.delete(row)
+            await session.execute(
+                delete(WatermarkWorkerRow).where(WatermarkWorkerRow.id == worker)
+            )

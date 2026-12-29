@@ -11,52 +11,62 @@ import asyncio
 import json
 import os
 import shutil
-import signal
 import tempfile
 from collections.abc import Coroutine
 from contextlib import suppress
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from app.core.config import Settings
+from app.core.config import MediaWorkerSettings
 from app.core.db import create_engine, create_session_factory
+from app.core.supervision import install_signal_handlers, run_resilient
 from app.integrations.messaging.envelope import EventEnvelope
 from app.integrations.messaging.kafka import KafkaConsumer, KafkaDelivery
 from app.integrations.object_storage import MinioObjectStorage
+from app.integrations.process import (
+    ProcessSupervisor,
+    ProcessTimeoutError,
+    tool_environment,
+)
 from app.repositories.watermark import MAX_OUTPUT_BYTES, WatermarkRepository
+from app.workers.heartbeat import WorkerHeartbeat
 
 
 async def execute_process(
     command: list[str], *, timeout: float = 1800, cancelled: asyncio.Event | None = None
 ) -> None:
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    waiting = asyncio.create_task(process.wait())
-    stopping = asyncio.create_task(cancelled.wait()) if cancelled else None
-    try:
-        done, _ = await asyncio.wait(
-            {waiting, stopping} if stopping else {waiting},
-            timeout=timeout,
-            return_when=asyncio.FIRST_COMPLETED,
+    if cancelled is not None and cancelled.is_set():
+        raise RuntimeError("processing cancelled")
+    with tempfile.TemporaryDirectory(prefix="framefetch-processing-") as directory:
+        cwd = Path(directory)
+        environment = tool_environment(cwd)
+        for name in ("CUDA_VISIBLE_DEVICES", "PYTORCH_ENABLE_MPS_FALLBACK"):
+            if name in os.environ:
+                environment[name] = os.environ[name]
+        operation = asyncio.create_task(
+            ProcessSupervisor().run(
+                command, cwd=cwd, timeout_seconds=timeout, env=environment
+            )
         )
-        if waiting not in done or waiting.result() != 0:
-            raise RuntimeError("processing failed, timed out or cancelled")
-    finally:
-        if process.returncode is None:
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            await process.wait()
-        for task in (waiting, stopping):
-            if task is not None:
+        stopping = asyncio.create_task(cancelled.wait()) if cancelled else None
+        try:
+            if stopping is not None:
+                await asyncio.wait(
+                    {operation, stopping}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if stopping.done():
+                    raise RuntimeError("processing cancelled")
+            if (await operation).returncode != 0:
+                raise RuntimeError("processing failed")
+        except ProcessTimeoutError:
+            raise RuntimeError("processing timed out") from None
+        finally:
+            tasks = (operation, stopping) if stopping is not None else (operation,)
+            for task in tasks:
                 task.cancel()
-        await asyncio.gather(
-            *(t for t in (waiting, stopping) if t is not None), return_exceptions=True
-        )
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def settle_storage[T](operation: Coroutine[Any, Any, T]) -> T:
@@ -186,20 +196,17 @@ async def serve(args: argparse.Namespace) -> None:
         str(args.detector.resolve()),
     ]
     await execute_process(command, timeout=120)
-    settings = Settings()
+    settings = MediaWorkerSettings()
     engine = create_engine(settings.database_url)
     repo = WatermarkRepository(create_session_factory(engine))
     storage = MinioObjectStorage(settings)
     worker = f"watermark-{uuid4()}"
 
     stop = asyncio.Event()
-    loop = asyncio.get_running_loop()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, stop.set)
+    install_signal_handlers(stop)
 
-    async def maintain() -> None:
+    async def maintain(stop: asyncio.Event) -> None:
         while not stop.is_set():
-            await repo.heartbeat_worker(worker)
             for key in await repo.recover():
                 with suppress(Exception):
                     await storage.delete(key)
@@ -226,25 +233,24 @@ async def serve(args: argparse.Namespace) -> None:
             return
         await message.ack()
 
-    maintenance = asyncio.create_task(maintain())
-    consumer = asyncio.create_task(
-        KafkaConsumer(
-            settings.kafka_bootstrap_servers, "watermark.requested", consume
-        ).run(stop)
+    consumer = KafkaConsumer.for_worker(settings, "watermark.requested", consume)
+    heartbeat = WorkerHeartbeat(
+        ready=lambda: consumer.assigned,
+        register=partial(repo.heartbeat_worker, worker),
+        unregister=partial(repo.offline, worker),
+        interval=30,
     )
     try:
-        done, _ = await asyncio.wait(
-            {consumer, maintenance}, return_when=asyncio.FIRST_COMPLETED
-        )
-        for task in done:
-            task.result()
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(consumer.run(stop))
+            tasks.create_task(run_resilient("watermark-heartbeat", heartbeat.run, stop))
+            tasks.create_task(run_resilient("watermark-cleanup", maintain, stop))
     finally:
-        consumer.cancel()
-        await asyncio.gather(consumer, return_exceptions=True)
-        maintenance.cancel()
-        await asyncio.gather(maintenance, return_exceptions=True)
-        await repo.offline(worker)
-        await engine.dispose()
+        stop.set()
+        try:
+            await heartbeat.close()
+        finally:
+            await engine.dispose()
 
 
 def main() -> None:

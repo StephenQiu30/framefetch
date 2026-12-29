@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import subprocess
+import sys
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -35,6 +37,41 @@ def test_business_logic_is_independent_of_http_and_io() -> None:
                 _matches(module, prefix)
                 for prefix in (*OUTER_APP_LAYERS, *INFRASTRUCTURE_PACKAGES)
             ), f"{source.relative_to(APP_ROOT)} imports {module}"
+
+
+def test_service_configuration_does_not_depend_on_worker_implementation() -> None:
+    for module in _imported_modules(APP_ROOT / "core/config.py"):
+        assert not _matches(module, "app.workers"), module
+
+
+def test_services_do_not_launch_media_tools_or_depend_on_runner_internals() -> None:
+    for source in (APP_ROOT / "services").rglob("*.py"):
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in {
+                    "create_subprocess_exec",
+                    "create_subprocess_shell",
+                    "Popen",
+                }, source.relative_to(APP_ROOT)
+    for source in (APP_ROOT / "integrations" / "ai_api").rglob("*.py"):
+        for module in _imported_modules(source):
+            assert not _matches(module, "app.workers"), module
+
+
+def test_business_entrypoints_do_not_import_extraction_or_browser_engines() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, app.main, app.workers.main, app.workers.analysis.main;"
+            " loaded = {'yt_dlp', 'playwright', 'nodriver'} & sys.modules.keys();"
+            " assert not loaded, loaded",
+        ],
+        check=True,
+        cwd=APP_ROOT.parent,
+        timeout=90,
+    )
 
 
 def test_fastapi_layout_and_route_dependencies() -> None:

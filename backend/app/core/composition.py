@@ -16,7 +16,7 @@ from app.core.runtime import (
     MediaImportUseCases,
     SourceDiscoveryUseCases,
 )
-from app.core.security.ai_provider_cipher import FernetAiProviderSecretCipher
+from app.core.security.ai_provider_cipher import provider_cipher
 from app.core.security.url_cipher import URLCipher
 from app.integrations.ai_api.catalog import OfficialAiProviderProbe
 from app.integrations.analysis_skill_catalog import BuiltinAnalysisSkillCatalog
@@ -90,6 +90,7 @@ from app.services.analysis.get_latest_analysis import (
     GetLatestDownloadAnalysis,
 )
 from app.services.analysis.retry_analysis import RetryAnalysis
+from app.services.analysis.rules.enums import AnalysisInputKind
 from app.services.auth.email_verification import EmailVerification
 from app.services.auth.service import AuthService
 from app.services.auth.user_service import UserService
@@ -233,12 +234,9 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
     )
     ai_provider_service = AiProviderService(
         ai_provider_repository,
-        FernetAiProviderSecretCipher(
-            URLCipher(settings.url_encryption_key.get_secret_value().encode()),
-            key_id=settings.url_encryption_key_id,
-        ),
+        provider_cipher(settings.ai_provider_encryption_key),
         now=clock,
-        availability=analysis_availability,
+        availability=analysis_availability if settings.analysis_configured else None,
         probe=OfficialAiProviderProbe(),
     )
     storage_file_service = StorageFileService(
@@ -423,6 +421,11 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
     )
     get_analysis = GetAnalysis(analysis_repository)
     skill_catalog = BuiltinAnalysisSkillCatalog()
+    enabled_inputs: set[AnalysisInputKind] = set()
+    if settings.analysis_configured:
+        enabled_inputs.add(AnalysisInputKind.VIDEO)
+        if settings.screenplay_analysis_enabled:
+            enabled_inputs.add(AnalysisInputKind.SCREENPLAY)
     analysis_use_cases = AnalysisUseCases(
         list_analysis_skills=skill_catalog.list,
         create_analysis=CreateAnalysis(
@@ -432,7 +435,7 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
             new_id=uuid4,
             max_attempts=1,
             skill_catalog=skill_catalog,
-            enabled=settings.analysis_enabled,
+            enabled=AnalysisInputKind.VIDEO in enabled_inputs,
         ),
         create_document_analysis=CreateDocumentAnalysis(
             repository=analysis_repository,
@@ -441,7 +444,7 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
             new_id=uuid4,
             max_attempts=1,
             skill_catalog=skill_catalog,
-            enabled=settings.analysis_enabled and settings.screenplay_analysis_enabled,
+            enabled=AnalysisInputKind.SCREENPLAY in enabled_inputs,
             max_source_characters=settings.analysis_screenplay_single_call_characters,
         ),
         retry_analysis=RetryAnalysis(
@@ -449,6 +452,7 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
             now=clock,
             new_id=uuid4,
             skill_catalog=skill_catalog,
+            enabled_inputs=frozenset(enabled_inputs),
         ),
         get_content_source=GetContentSource(analysis_repository),
         list_content_versions=ListContentVersions(analysis_repository),

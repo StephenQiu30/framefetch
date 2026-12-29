@@ -83,7 +83,7 @@ class AiProviderService:
     def __init__(
         self,
         repository: AiProviderRepository,
-        cipher: AiProviderSecretCipher,
+        cipher: AiProviderSecretCipher | None,
         *,
         now: Callable[[], datetime] = _utc_now,
         availability: AnalysisAgentAvailability | None = None,
@@ -108,7 +108,7 @@ class AiProviderService:
 
     async def agent_available(self, actor: CurrentUser) -> bool:
         _require_admin(actor)
-        if self._availability is None:
+        if self._availability is None or self._cipher is None:
             return False
         return await self._availability.is_available(self._now())
 
@@ -123,6 +123,8 @@ class AiProviderService:
         activate: bool = True,
     ) -> AiProviderServiceView:
         _require_admin(actor)
+        if self._cipher is None:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
         current = await self._repository.get_profile(engine.value)
         current_preset = (
             preset_for_profile(engine, current.base_url)
@@ -152,6 +154,7 @@ class AiProviderService:
                 current is None
                 or current.credential_ciphertext is None
                 or current.credential_key_id is None
+                or current.credential_key_id != self._cipher.key_id
                 or endpoint_changed
             ):
                 raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
@@ -196,6 +199,8 @@ class AiProviderService:
         api_key: str | None = None,
     ) -> AiProviderConnectionTestResult:
         _require_admin(actor)
+        if self._cipher is None:
+            raise AiProviderError(AiProviderErrorCode.INVALID_PROFILE)
         if self._probe is None:
             raise RuntimeError("AI provider connection probe is not configured")
 
