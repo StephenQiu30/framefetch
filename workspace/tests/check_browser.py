@@ -1,11 +1,15 @@
 """Exercise the local production site with the project's Playwright installation."""
 
+import os
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import Page, expect, sync_playwright
 
-SITE = "http://127.0.0.1:8130"
+PORT = int(os.getenv("FRAMEFETCH_WORKSPACE_TEST_PORT", "8130"))
+if not 0 < PORT <= 65535:
+    raise ValueError("invalid loopback port")
+SITE = f"http://127.0.0.1:{PORT}"
 ROOT = Path(__file__).resolve().parents[1]
 RESOLVER = "/docs/03-链接解析/design/01-解析引擎设计"
 

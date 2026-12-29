@@ -1,31 +1,27 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
+import { snapshot } from '../scripts/serve.mjs';
 import { documents, workspace } from './documents.mjs';
 
 const pages = documents();
 const active = pages.filter((p) => !p.archived);
 
 async function launch(t) {
-  const root = resolve(workspace, '.next/standalone');
-  // Mirror the runtime stage of the Dockerfile, including the files Next omits.
-  for (const path of ['public', '.next/static'])
-    await cp(resolve(workspace, path), resolve(root, path), {
-      recursive: true,
-    });
+  const release = snapshot(workspace);
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
   const { port } = socket.address();
   await new Promise((done) => socket.close(done));
   const server = spawn(process.execPath, ['server.js'], {
-    cwd: root,
+    cwd: release.path,
     env: {
       ...process.env,
       HOSTNAME: '127.0.0.1',
@@ -39,6 +35,7 @@ async function launch(t) {
   t.after(async () => {
     if (server.exitCode === null) server.kill();
     await exit;
+    release.remove();
   });
   return { port, server };
 }

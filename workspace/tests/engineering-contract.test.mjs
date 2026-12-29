@@ -4,13 +4,16 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempDisposableSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import { snapshot } from '../scripts/serve.mjs';
 import { entries, read, repo, workspace } from './documents.mjs';
 
 const resolver = read('content/03-链接解析/design/01-解析引擎设计.md');
@@ -214,6 +217,39 @@ test('documented Kafka routing and dead-letter replays match the service allowli
     3,
     'permitted replays',
   );
+});
+
+test('a rebuild cannot remove files from the running knowledge service', () => {
+  const source = mkdtempDisposableSync(
+    resolve(tmpdir(), 'framefetch-fixture-'),
+  );
+  try {
+    for (const dir of ['.next/standalone/.next', '.next/static', 'public'])
+      mkdirSync(resolve(source.path, dir), { recursive: true });
+    for (const path of ['.next/BUILD_ID', '.next/standalone/.next/BUILD_ID'])
+      writeFileSync(resolve(source.path, path), 'first');
+    const assets = [
+      ['.next/standalone/server.js', 'server.js'],
+      ['.next/static/site.css', '.next/static/site.css'],
+      ['public/logo.svg', 'public/logo.svg'],
+    ];
+    for (const [file] of assets)
+      writeFileSync(resolve(source.path, file), 'old');
+    const app = snapshot(source.path);
+    try {
+      for (const [file, published] of assets) {
+        writeFileSync(resolve(source.path, file), 'new');
+        assert.equal(readFileSync(resolve(app.path, published), 'utf8'), 'old');
+      }
+    } finally {
+      app.remove();
+    }
+    assert.equal(existsSync(app.path), false);
+    writeFileSync(resolve(source.path, '.next/BUILD_ID'), 'second');
+    assert.throws(() => snapshot(source.path), /build/i);
+  } finally {
+    source.remove();
+  }
 });
 
 test('the knowledge service uses one loopback port and shares no business runtime', () => {

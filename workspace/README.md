@@ -14,6 +14,8 @@ docker compose up -d --build --wait workspace
 
 ## 本地检查
 
+本机验证生产版本时，在本目录执行 `pnpm build` 和 `pnpm start`。启动器将同一构建的服务、静态资源和公开文件复制到独立的临时目录。不要直接在 `.next/standalone` 内启动长期进程，下一次构建会清理该位置。只在构建与独立测试成功后切换原服务。
+
 完整检出仓库，在根目录运行 `node backend/scripts/check_docs.mjs`，然后在本目录执行以下命令。跨语言契约测试使用 Python 3.12 标准库，优先读取 `PYTHON` 指定的解释器，其次使用后端虚拟环境或系统 Python。构建、启动和阅读知识站只需要 Node 工具链。
 
 ```sh
@@ -33,6 +35,8 @@ node --test tests/markdown-standalone.test.mjs
 ## 浏览器检查
 
 在已有 Chrome 的机器上启动当前版本的知识站，然后从仓库根目录执行下列命令。脚本使用后端已锁定的 Playwright 和独立浏览上下文，不读取个人浏览器资料。
+
+如果默认端口正在提供旧版本，可在另一工作目录构建待验版本，通过 `node scripts/serve.mjs --hostname 127.0.0.1 --port 18130` 启动临时副本。将本次测试的 `FRAMEFETCH_WORKSPACE_TEST_PORT` 设为 `18130`，原文测试与浏览器检查就会读取同一副本。正式入口仍使用 8130。
 
 ```sh
 uv run --project backend --frozen python workspace/tests/check_browser.py
