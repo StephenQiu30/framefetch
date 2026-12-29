@@ -103,5 +103,23 @@ def test_runtime_package_probe_accepts_version_drift_but_requires_binaries(
     assert readiness._runtime_packages_ready(wrong_pot) is True
 
 
+@pytest.mark.parametrize("suffix", ["", ".exe"])
+def test_engine_must_match_interpreter_scripts_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    configured = settings(tmp_path)
+    binary = "yt-dlp" + suffix
+    monkeypatch.setattr(
+        readiness.sys, "executable", str(tmp_path / ("python" + suffix))
+    )
+    monkeypatch.setattr(readiness, "_package_record", lambda _: ("installed", None))
+    monkeypatch.setattr(readiness.shutil, "which", lambda _: str(tmp_path / binary))
+    assert readiness._runtime_packages_ready(configured)
+    monkeypatch.setattr(
+        readiness.shutil, "which", lambda _: str(tmp_path.parent / binary)
+    )
+    assert not readiness._runtime_packages_ready(configured)
+
+
 async def _always_ready(_url: str) -> bool:
     return True

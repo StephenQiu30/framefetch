@@ -1,28 +1,34 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 from pathlib import Path
 
 import pytest
-from app.workers.runner.process import ProcessSupervisor, ProcessTimeoutError
+from app.integrations.process import ProcessSupervisor, ProcessTimeoutError
+from tests.process_helpers import process_exists
 
 
 def python_command(source: str, *args: str) -> tuple[str, ...]:
     return (sys.executable, "-c", source, *args)
 
 
-def process_exists(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError as exc:
-        if os.name == "nt" and exc.winerror == 87:
-            return False
-        raise
-    return True
+async def test_default_process_environment_is_local_and_restricted(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("FRAMEFETCH_TEST_PARENT_ONLY", "1")
+    monkeypatch.setenv("NODE_OPTIONS", "--trace-warnings")
+    result = await ProcessSupervisor().run(
+        python_command(
+            "import os,pathlib; "
+            "assert 'FRAMEFETCH_TEST_PARENT_ONLY' not in os.environ; "
+            "assert 'NODE_OPTIONS' not in os.environ; "
+            "assert pathlib.Path.home() == pathlib.Path.cwd()"
+        ),
+        cwd=tmp_path,
+        timeout_seconds=5,
+    )
+    assert result.returncode == 0
 
 
 async def wait_until_missing(pid: int) -> None:

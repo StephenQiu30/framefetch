@@ -6,13 +6,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from app.integrations.process import ProcessResult
 from app.workers.runner.commands import MediaCommands
 from app.workers.runner.engine import identity
 from app.workers.runner.engine.browser import youtube
 from app.workers.runner.engine.layers.browser import BrowserLayer
 from app.workers.runner.engine.layers.http import HttpLayer
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessResult
 from app.workers.runner.provider_registry import provider_request
 from app.workers.runner.service import MediaRunnerService
 from app.workers.runner.youtube_proof import main

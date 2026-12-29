@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from app.integrations.process import ProcessSupervisor, ProcessTimeoutError
+
 ProcessRunner = Callable[[tuple[str, ...], float], Awaitable[bool]]
 
 logger = logging.getLogger(__name__)
@@ -93,23 +95,13 @@ class ArtifactThumbnailRecovery:
 
 
 async def _run_process(command: tuple[str, ...], timeout_seconds: float) -> bool:
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
     try:
-        async with asyncio.timeout(timeout_seconds):
-            return await process.wait() == 0
-    except TimeoutError:
-        process.kill()
-        await process.wait()
+        result = await ProcessSupervisor().run(
+            command, cwd=Path(command[-1]).parent, timeout_seconds=timeout_seconds
+        )
+        return result.returncode == 0
+    except ProcessTimeoutError:
         return False
-    except asyncio.CancelledError:
-        process.kill()
-        await process.wait()
-        raise
 
 
 def _read_jpeg(path: Path, max_bytes: int) -> bytes | None:

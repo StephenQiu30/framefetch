@@ -203,10 +203,19 @@ def test_identity_token_is_only_in_session_runner_environment():
 
 def render_routes(tmp_path, *, ipv4=None, **environment):
     import os
+    import shutil
     import subprocess
 
+    shell = Path("/bin/sh")
+    path = os.pathsep.join((str(tmp_path), os.defpath))
+    if os.name == "nt":
+        git = shutil.which("git")
+        assert git, "The egress tests need the POSIX shell from Git for Windows"
+        shell = Path(git).parents[1] / "usr/bin/sh.exe"
+        path = os.pathsep.join((str(tmp_path), str(shell.parent)))
+        environment["SystemRoot"] = os.environ["SystemRoot"]
     executable = tmp_path / "squid"
-    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.write_text("#!/bin/sh\nexit 0\n", newline="\n")
     executable.chmod(0o700)
     resolver = tmp_path / "getent"
     resolver.write_text(
@@ -215,28 +224,30 @@ def render_routes(tmp_path, *, ipv4=None, **environment):
             f'printf "%s STREAM\\n%s DGRAM\\n" "{ipv4}" "{ipv4}"\n'
             if ipv4
             else "exit 2\n"
-        )
+        ),
+        newline="\n",
     )
     resolver.chmod(0o700)
     routes = tmp_path / "routes.conf"
     hosts = tmp_path / "hosts.input"
     hosts.write_text(
         "127.0.0.1 localhost\n192.0.2.1 host.docker.internal\n"
-        "fdc4::254 host.docker.internal gateway-alias\n198.51.100.1 unrelated-host\n"
+        "fdc4::254 host.docker.internal gateway-alias\n198.51.100.1 unrelated-host\n",
+        newline="\n",
     )
     script = (
         (CONFIG_ROOT / "start.sh")
         .read_text()
-        .replace("/tmp/egress-routes.conf", str(routes))
-        .replace("/etc/hosts", str(hosts))
-        .replace("/tmp/identity-hosts", str(tmp_path / "identity-hosts"))
+        .replace("/tmp/egress-routes.conf", routes.name)
+        .replace("/etc/hosts", hosts.name)
+        .replace("/tmp/identity-hosts", "identity-hosts")
     )
     result = subprocess.run(
-        ["/bin/sh"],
-        input=script,
-        text=True,
+        [str(shell)],
+        cwd=tmp_path,
+        input=script.encode(),
         capture_output=True,
-        env={"PATH": str(tmp_path) + ":" + os.defpath, **environment},
+        env={"PATH": path, **environment},
     )
     return result, routes.read_text() if routes.exists() else ""
 

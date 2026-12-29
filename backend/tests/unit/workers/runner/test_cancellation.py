@@ -6,8 +6,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
+from app.integrations.process import ProcessResult
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessResult
 from app.workers.runner.service import MediaRunnerService
 from helpers import download_request, result, settings, split_media_info
 

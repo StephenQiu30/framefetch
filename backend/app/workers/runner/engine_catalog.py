@@ -11,9 +11,9 @@ import shutil
 import sys
 from pathlib import Path
 
+from app.integrations.process import ProcessSupervisor
 from app.schemas.engine_catalog import EngineCandidateResponse, EngineCatalogResponse
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessSupervisor
 from app.workers.runner.readiness import _package_record
 from app.workers.runner.settings import RunnerSettings
 from app.workers.runner.version import (

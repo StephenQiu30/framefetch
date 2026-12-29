@@ -1,3 +1,5 @@
+"""Bounded, cancellable execution of local tools, independent of worker roles."""
+
 from __future__ import annotations
 
 import asyncio
@@ -8,6 +10,23 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+
+
+def tool_environment(cwd: Path) -> dict[str, str]:
+    """Pass executable lookup and a private home, never the service environment."""
+    environment = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(cwd),
+        "XDG_CONFIG_HOME": str(cwd),
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+    }
+    if os.name == "nt":
+        environment["USERPROFILE"] = str(cwd)
+        for name in ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT"):
+            if value := os.environ.get(name):
+                environment[name] = value
+    return environment
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +40,7 @@ class ProcessResult:
 
 class ProcessTimeoutError(TimeoutError):
     def __init__(self, result: ProcessResult) -> None:
-        super().__init__("runner command exceeded its wall-clock timeout")
+        super().__init__("command exceeded its wall-clock timeout")
         self.result = result
 
 
@@ -63,7 +82,8 @@ class ProcessSupervisor:
         if timeout_seconds <= 0:
             raise ValueError("process timeout must be positive")
 
-        process = await _create_process(command, cwd, env, input_bytes)
+        environment = tool_environment(cwd) if env is None else env
+        process = await _create_process(command, cwd, environment, input_bytes)
         assert process.stdout is not None
         assert process.stderr is not None
         combined = asyncio.create_task(
@@ -171,7 +191,7 @@ class ProcessSupervisor:
 async def _create_process(
     command: tuple[str, ...],
     cwd: Path,
-    env: Mapping[str, str] | None,
+    env: Mapping[str, str],
     input_bytes: bytes | None,
 ) -> asyncio.subprocess.Process:
     stdin = (
@@ -179,24 +199,16 @@ async def _create_process(
         if input_bytes is not None
         else asyncio.subprocess.DEVNULL
     )
-    if os.name == "nt":
-        return await asyncio.create_subprocess_exec(
-            *command,
-            cwd=cwd,
-            env=None if env is None else dict(env),
-            stdin=stdin,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            creationflags=int(getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)),
-        )
     return await asyncio.create_subprocess_exec(
         *command,
         cwd=cwd,
-        env=None if env is None else dict(env),
+        env=dict(env),
         stdin=stdin,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        start_new_session=True,
+        start_new_session=os.name != "nt",
+        creationflags=int(getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        | int(getattr(subprocess, "CREATE_NO_WINDOW", 0)),
     )
 
 

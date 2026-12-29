@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from app.integrations.process import ProcessResult
 from app.workers.runner.contracts import DownloadRequest
-from app.workers.runner.process import ProcessResult
 from app.workers.runner.provider_registry import provider_request
 from app.workers.runner.service import MediaRunnerService
 from app.workers.runner.settings import RunnerSettings

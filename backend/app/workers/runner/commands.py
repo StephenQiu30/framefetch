@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from typing import Any, Protocol
 
 import httpx
+from app.integrations.process import ProcessResult, ProcessTimeoutError
 from app.services.downloads.rules.enums import Container, MediaKind
 from app.services.downloads.rules.frame_rate import needs_local_frame_rate_probe
 from app.services.downloads.rules.frame_timeline import (
@@ -37,7 +38,6 @@ from app.workers.runner.metadata import (
     collection_fallback_assets,
     normalize_media_payload,
 )
-from app.workers.runner.process import ProcessResult, ProcessTimeoutError
 from app.workers.runner.provider_errors import (
     ProviderFailureContext,
     classify_provider_failure,

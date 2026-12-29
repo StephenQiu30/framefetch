@@ -453,7 +453,7 @@ async def test_cancel_waiting_for_cleanup_rejects_new_admission(tmp_path):
                 headers=signed_headers(cancel_path, b"{}", "pending_cancel_nonce_123"),
             )
         )
-        await entered.wait()
+        await asyncio.wait_for(entered.wait(), timeout=5)
         path = "/internal/inspect"
         body = json.dumps(inspect_document("https://media.example.com/video")).encode()
         response = await http.post(
@@ -498,7 +498,7 @@ async def test_cancel_after_handler_validation_before_work_start_rejects_late_wo
                 headers=signed_headers(path, body, "delayed_entry_nonce_123"),
             )
         )
-        await admitted.wait()
+        await asyncio.wait_for(admitted.wait(), timeout=5)
         cancel_path = "/internal/tasks/parse_fixture/cancel"
         ack = await http.post(
             cancel_path,
@@ -546,7 +546,7 @@ async def test_concurrent_cleanup_acks_keep_admission_blocked_until_both_complet
                 headers=signed_headers(path, b"{}", "concurrent_first_nonce"),
             )
         )
-        await entered[0].wait()
+        await asyncio.wait_for(entered[0].wait(), timeout=5)
         second = asyncio.create_task(
             http.post(
                 path,
@@ -554,7 +554,7 @@ async def test_concurrent_cleanup_acks_keep_admission_blocked_until_both_complet
                 headers=signed_headers(path, b"{}", "concurrent_second_nonce"),
             )
         )
-        await entered[1].wait()
+        await asyncio.wait_for(entered[1].wait(), timeout=5)
         released[0].set()
         first_ack = await first
         inspect_path = "/internal/inspect"
@@ -627,7 +627,7 @@ async def test_previously_authenticated_delayed_request_rechecks_signature_age(
                 headers=signed_headers(path, body, "authenticated_old_nonce"),
             )
         )
-        await admitted.wait()
+        await asyncio.wait_for(admitted.wait(), timeout=5)
         cancel_path = "/internal/tasks/parse_fixture/cancel"
         ack = await http.post(
             cancel_path,
@@ -688,7 +688,7 @@ async def test_cancel_cleanup_longer_than_signed_lifetime_keeps_pending_barrier(
                 ),
             )
         )
-        await entered.wait()
+        await asyncio.wait_for(entered.wait(), timeout=5)
         now += timedelta(seconds=10)
         path = "/internal/inspect"
         body = json.dumps(

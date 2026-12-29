@@ -2,10 +2,10 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from app.integrations.process import ProcessResult
 from app.services.downloads.rules.content_restrictions import ContentRestriction
 from app.workers.runner.commands import MediaCommands
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessResult
 from app.workers.runner.provider_errors import (
     ProviderFailureContext,
     classify_provider_failure,

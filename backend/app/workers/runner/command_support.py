@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 from typing import Any
 
+from app.integrations.process import ProcessSupervisor
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessSupervisor
 from app.workers.runner.settings import RunnerSettings
 
 

@@ -63,7 +63,9 @@ async def _tcp_ready(url: str) -> bool:
 
 def _runtime_packages_ready(settings: RunnerSettings) -> bool:
     executable = shutil.which(settings.runner_ytdlp_bin)
-    installed_binary = Path(sys.executable).parent / "yt-dlp"
+    interpreter = Path(sys.executable)
+    suffix = ".exe" if interpreter.suffix.lower() == ".exe" else ""
+    installed_binary = interpreter.with_name(f"yt-dlp{suffix}")
     if executable is None or Path(executable).resolve() != installed_binary.resolve():
         return False
     yt_dlp = _package_record("yt-dlp")

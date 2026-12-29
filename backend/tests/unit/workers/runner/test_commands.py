@@ -9,11 +9,11 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from app.integrations.process import ProcessResult, ProcessTimeoutError
 from app.services.downloads.rules.enums import Container
 from app.services.provider_failures import FailureEvidenceKind, FailurePhase
 from app.workers.runner import commands as commands_module
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessResult, ProcessTimeoutError
 from app.workers.runner.provider_errors import ProviderFailureContext
 from helpers import bound_builder as YtDlpCommandBuilder
 from helpers import bound_commands as MediaCommands

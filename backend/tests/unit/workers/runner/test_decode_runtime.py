@@ -6,9 +6,9 @@ import shutil
 import subprocess
 
 import pytest
+from app.integrations.process import ProcessSupervisor
 from app.services.provider_failures import FailureEvidenceKind, FailurePhase
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessSupervisor
 from helpers import bound_commands, settings
 
 

@@ -10,8 +10,8 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from app.integrations.process import ProcessResult, ProcessTimeoutError
 from app.workers.runner.errors import RunnerFailure
-from app.workers.runner.process import ProcessResult, ProcessTimeoutError
 from app.workers.runner.provider_registry import provider_request
 from app.workers.runner.service import MediaRunnerService
 from helpers import download_request, result, settings, split_media_info

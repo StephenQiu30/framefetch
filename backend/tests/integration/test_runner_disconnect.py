@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import socket
 import sys
 from contextlib import suppress
@@ -8,8 +7,9 @@ from contextlib import suppress
 import httpx
 import pytest
 import uvicorn
+from app.integrations.process import ProcessSupervisor
 from app.workers.runner.main import create_app
-from app.workers.runner.process import ProcessSupervisor
+from tests.process_helpers import process_exists
 from tests.unit.workers.runner.api_helpers import (
     FakeService,
     inspect_document,
@@ -49,9 +49,18 @@ async def test_http_disconnect_terminates_real_media_process(
 
     from app.workers.runner.engine import identity
 
-    # This real-process/disconnect test runs on macOS too. Identity tmpfs has
-    # its own Linux runtime acceptance; keep this isolated startup boundary.
-    monkeypatch.setattr(identity, "_is_tmpfs", lambda _: True)
+    # The test never fetches an identity. The Linux tmpfs / uid checks are
+    # exercised on POSIX; Windows has neither getuid nor POSIX permissions.
+    if sys.platform == "win32":
+        from app.workers.runner import main
+
+        def empty_identity_root(root):
+            assert root == tmp_path / "framefetch-identity"
+            root.mkdir()
+
+        monkeypatch.setattr(main, "initialize_identity_tmpfs", empty_identity_root)
+    else:
+        monkeypatch.setattr(identity, "_is_tmpfs", lambda _: True)
     configured = settings(tmp_path).model_copy(
         update={"runner_identity_tmpfs_root": tmp_path / "framefetch-identity"}
     )
@@ -108,13 +117,12 @@ async def test_http_disconnect_terminates_real_media_process(
                         )
                     await asyncio.sleep(0.01)
                 pid = int(pid_file.read_text())
-                os.kill(pid, 0)
+                assert process_exists(pid)
                 request.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await request
                 await cleaned.wait()
-                with pytest.raises(ProcessLookupError):
-                    os.kill(pid, 0)
+                assert not process_exists(pid)
     finally:
         if request is not None:
             request.cancel()

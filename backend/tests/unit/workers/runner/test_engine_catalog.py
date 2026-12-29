@@ -2,10 +2,10 @@ import asyncio
 
 import pytest
 from api_helpers import FakeService, settings, signed_headers
+from app.integrations.process import ProcessResult, ProcessSupervisor
 from app.workers.runner.engine_catalog import RunnerEngineCatalog
 from app.workers.runner.errors import RunnerFailure
 from app.workers.runner.main import create_app
-from app.workers.runner.process import ProcessResult, ProcessSupervisor
 from app.workers.runner.version import YTDLP_ENGINE_COMMIT
 from fastapi.testclient import TestClient
 

@@ -2,10 +2,10 @@ import shutil
 import subprocess
 
 import pytest
+from app.integrations.process import ProcessSupervisor
 from app.services.downloads.rules.enums import FpsBucket
 from app.services.downloads.rules.frame_rate import probe_frame_rate
 from app.workers.runner.commands import MediaCommands
-from app.workers.runner.process import ProcessSupervisor
 from helpers import settings
 
 
