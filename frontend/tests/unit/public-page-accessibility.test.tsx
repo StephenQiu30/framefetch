@@ -1,5 +1,6 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import AboutPage from '@/app/about/page';
 import GuidePage from '@/app/guide/page';
 import SelfHostingPage from '@/app/self-hosting/page';
@@ -69,4 +70,48 @@ describe('public page list semantics', () => {
       }
     },
   );
+
+  it.each([
+    ['部署目录', SelfHostingPage],
+    ['关于帧取目录', AboutPage],
+  ])('provides keyboard destinations for %s', (name, Page) => {
+    render(<Page />);
+    const links = screen
+      .getByRole('navigation', { name })
+      .querySelectorAll('a');
+    expect(links).toHaveLength(4);
+    for (const link of links) {
+      const target = document.getElementById(link.hash.slice(1));
+      expect(target?.tagName).toBe('SECTION');
+      expect(target).toHaveAttribute('tabindex', '-1');
+    }
+  });
+
+  it('copies exactly the displayed command and selects it if clipboard access fails', async () => {
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('denied'));
+    vi.stubGlobal(
+      'navigator',
+      Object.create(navigator, { clipboard: { value: { writeText } } }),
+    );
+    try {
+      render(<SelfHostingPage />);
+      const command = screen.getByRole('textbox', {
+        name: '检查服务健康状态命令',
+      }) as HTMLTextAreaElement;
+      const copy = screen.getByRole('button', {
+        name: '复制检查服务健康状态命令',
+      });
+      fireEvent.click(copy);
+      expect(writeText).toHaveBeenCalledWith(command.value);
+      fireEvent.click(copy);
+      await waitFor(() => expect(command).toHaveFocus());
+      expect(command.selectionStart).toBe(0);
+      expect(command.selectionEnd).toBe(command.value.length);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

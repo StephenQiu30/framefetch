@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { buttonVariants } from '@/components/ui/button';
 import {
   NavigationMenuItem,
   NavigationMenuLink,
@@ -23,7 +24,11 @@ export function MobileNavigationLink({
         <NavigationMenuLink
           active={active}
           asChild
-          className="w-full justify-start"
+          className={buttonVariants({
+            variant: active ? 'secondary' : 'ghost',
+            size: 'lg',
+            className: 'w-full justify-start',
+          })}
         >
           <Link
             aria-current={active ? 'page' : undefined}

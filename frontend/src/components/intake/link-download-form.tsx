@@ -9,6 +9,7 @@ import {
 import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { useLocale } from '@/lib/i18n/i18n-provider';
 
 export function LinkDownloadForm({
   busy,
@@ -17,6 +18,7 @@ export function LinkDownloadForm({
   invalid,
   onInspect,
   onUrlChange,
+  readOnly = false,
   url,
 }: {
   busy: boolean;
@@ -24,9 +26,12 @@ export function LinkDownloadForm({
   hasResult: boolean;
   invalid: boolean;
   onInspect: () => void;
-  onUrlChange: (value: string) => void;
   url: string;
-}) {
+} & (
+  | { readOnly: true; onUrlChange?: never }
+  | { readOnly?: false; onUrlChange: (value: string) => void }
+)) {
+  const en = useLocale() === 'en-US';
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     onInspect();
@@ -45,7 +50,7 @@ export function LinkDownloadForm({
     event.preventDefault();
     const start = event.currentTarget.selectionStart ?? url.length;
     const end = event.currentTarget.selectionEnd ?? start;
-    onUrlChange(
+    onUrlChange?.(
       `${url.slice(0, start)}${pasted.replace(/\s+/g, ' ')}${url.slice(end)}`.slice(
         0,
         4096,
@@ -60,16 +65,21 @@ export function LinkDownloadForm({
           <Input
             aria-describedby={invalid ? 'download-workspace-error' : undefined}
             aria-invalid={invalid || undefined}
-            aria-label="公开视频地址"
+            aria-label={en ? 'Public video URL' : '公开视频地址'}
             autoComplete="url"
             controlSize="xl"
             disabled={disabled}
             id="public-media-input"
             maxLength={4096}
-            onChange={(event) => onUrlChange(event.target.value)}
+            onChange={(event) => onUrlChange?.(event.target.value)}
             onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            placeholder="粘贴公开媒体链接或完整分享文案"
+            onPaste={readOnly ? undefined : handlePaste}
+            readOnly={readOnly}
+            placeholder={
+              en
+                ? 'Paste a public media link or share text'
+                : '粘贴公开媒体链接或完整分享文案'
+            }
             value={url}
           />
         </div>
@@ -79,7 +89,17 @@ export function LinkDownloadForm({
           ) : (
             <DownloadSimple aria-hidden data-icon="inline-start" />
           )}
-          {busy ? '解析中…' : hasResult ? '重新解析' : '解析媒体'}
+          {en
+            ? busy
+              ? 'Inspecting…'
+              : hasResult
+                ? 'Inspect again'
+                : 'Inspect link'
+            : busy
+              ? '解析中…'
+              : hasResult
+                ? '重新解析'
+                : '解析媒体'}
         </IntakeSubmitButton>
       </IntakeControlRow>
     </Form>

@@ -20,6 +20,8 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -190,6 +192,13 @@ export function DataTable<T extends RowData>({
                             </DropdownMenuCheckboxItem>
                           ))}
                       </DropdownMenuGroup>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={table.getIsAllColumnsVisible()}
+                        onSelect={() => table.resetColumnVisibility()}
+                      >
+                        恢复默认列
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableHead>

@@ -38,6 +38,16 @@ describe('upload form entry states', () => {
     ).toHaveAccessibleDescription(
       '支持 MP4 格式。选择文件后，点击“上传视频”开始导入。',
     );
+    const picker = screen.getByRole('button', { name: '选择本地 MP4 视频' });
+    fireEvent.drop(picker, {
+      dataTransfer: { files: [mediaFile], types: ['Files'] },
+    });
+    expect(actions.onFileSelect).toHaveBeenCalledWith(mediaFile);
+    fireEvent.drop(picker, {
+      dataTransfer: { files: [mediaFile, mediaFile], types: ['Files'] },
+    });
+    expect(actions.onFileSelect).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('一次只能选择一个文件');
     fireEvent.submit(form as HTMLFormElement);
     expect(actions.onStart).not.toHaveBeenCalled();
 

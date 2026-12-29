@@ -1,8 +1,8 @@
 import { ArrowClockwise } from '@phosphor-icons/react';
+import { AdminPageNavigation } from '@/components/admin/admin-page-navigation';
 import type { BulkDeleteOptions } from '@/components/layout/bulk-delete-selection';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import { PagePagination } from '@/components/layout/page-pagination';
 import { Button } from '@/components/ui/button';
 
@@ -65,7 +65,7 @@ export function AdminUsersScreen({
   return (
     <div aria-busy={result.loading} className="flex flex-col gap-6">
       <div>
-        <PageNavigation fallbackHref="/account" />
+        <AdminPageNavigation current="/admin/users" fallbackHref="/account" />
         <PageHeader
           description="查找账户，并在不离开当前页面的情况下调整角色与启用状态。"
           title="用户管理"

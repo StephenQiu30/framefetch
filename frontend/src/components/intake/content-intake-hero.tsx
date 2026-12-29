@@ -1,13 +1,65 @@
 'use client';
 
-import { Eraser, FileText, FileVideo, LinkSimple } from '@phosphor-icons/react';
+import {
+  ClockCounterClockwise,
+  Eraser,
+  FileText,
+  FileVideo,
+  LinkSimple,
+} from '@phosphor-icons/react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
-
 import { PageHeader } from '@/components/layout/page-header';
+import { SurfaceLight } from '@/components/layout/surface-light';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/lib/i18n/i18n-provider';
 
 export type IntakeMode = 'link' | 'video' | 'screenplay' | 'watermark';
+
+const headings = {
+  link: ['intake.downloadTitle', 'intake.downloadDescription'],
+  video: ['intake.videoTitle', 'intake.videoDescription'],
+  screenplay: ['intake.screenplayTitle', 'intake.screenplayDescription'],
+  watermark: ['intake.watermarkTitle', 'intake.watermarkDescription'],
+} as const;
+
+export function IntakeSurface({
+  mode,
+  children,
+  sampleDescription,
+}: {
+  mode: IntakeMode;
+  children: ReactNode;
+  sampleDescription?: string;
+}) {
+  const t = useT();
+  const [title, description] = headings[mode];
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        size={sampleDescription ? 'default' : 'lg'}
+        titleAs={sampleDescription ? 'h2' : 'h1'}
+        title={t(title)}
+        description={sampleDescription ?? t(description)}
+        action={
+          sampleDescription ? undefined : (
+            <Button asChild variant="outline">
+              <Link href="/history/activity">
+                <ClockCounterClockwise aria-hidden data-icon="inline-start" />
+                {t('chrome.activity')}
+              </Link>
+            </Button>
+          )
+        }
+      />
+      <div className="relative isolate rounded-xl bg-muted/60 p-3 sm:p-5">
+        <SurfaceLight />
+        <div className="relative">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 export function ContentIntakeHero({
   disabled,
@@ -28,21 +80,7 @@ export function ContentIntakeHero({
 }) {
   const t = useT();
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        size="lg"
-        description={
-          mode === 'watermark'
-            ? t('intake.watermarkDescription')
-            : t('intake.downloadDescription')
-        }
-        title={
-          mode === 'watermark'
-            ? t('intake.watermarkTitle')
-            : t('intake.downloadTitle')
-        }
-      />
-
+    <IntakeSurface mode={mode}>
       <Tabs
         className="w-full gap-4"
         onValueChange={(value) => onModeChange(value as IntakeMode)}
@@ -83,6 +121,6 @@ export function ContentIntakeHero({
         <TabsContent value="video">{videoForm}</TabsContent>
         <TabsContent value="screenplay">{screenplayForm}</TabsContent>
       </Tabs>
-    </div>
+    </IntakeSurface>
   );
 }

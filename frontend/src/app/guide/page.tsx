@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
+import { SectionNavigation } from '@/components/layout/section-navigation';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { breadcrumbList, JsonLd } from '@/components/seo/json-ld';
 import { Button } from '@/components/ui/button';
@@ -106,22 +107,11 @@ export default function GuidePage() {
         </ItemContent>
       </Item>
       <SplitLayout columns="sidebar-start">
-        <NavigationMenu
-          aria-label="指南目录"
-          className="w-full max-w-none self-start"
-          orientation="vertical"
-          viewport={false}
-        >
-          <NavigationMenuList className="w-full flex-col items-stretch gap-4">
-            {sections.map(({ id, title: sectionTitle }) => (
-              <NavigationMenuItem key={id}>
-                <NavigationMenuLink asChild>
-                  <Link href={`#${id}`}>{sectionTitle}</Link>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-            ))}
-          </NavigationMenuList>
-        </NavigationMenu>
+        <SectionNavigation
+          label="指南目录"
+          vertical
+          items={sections.map(({ id, title }) => ({ id, title }))}
+        />
         <ItemGroup className="gap-6" role="presentation">
           {sections.map(
             ({ id, title: sectionTitle, paragraphs, source, sourceLabel }) => (
@@ -129,7 +119,8 @@ export default function GuidePage() {
                 <section
                   id={id}
                   aria-labelledby={`${id}-title`}
-                  className="scroll-mt-24"
+                  className="scroll-mt-4"
+                  tabIndex={-1}
                 >
                   <ItemContent className="gap-4">
                     <ItemTitle className="line-clamp-none">

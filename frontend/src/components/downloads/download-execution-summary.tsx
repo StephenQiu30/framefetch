@@ -1,41 +1,33 @@
 import { CheckIcon, ClockIcon } from '@phosphor-icons/react';
 import { ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Spinner } from '@/components/ui/spinner';
-import {
-  DownloadStatusCode,
-  downloadStageLabels,
-} from './download-state-model';
-
-const stages = Object.entries(downloadStageLabels).map(([code, label]) => ({
-  code,
-  label,
-}));
+import { useT } from '@/lib/i18n/i18n-provider';
+import { DownloadStatusCode, downloadStages } from './download-state-model';
 
 export function DownloadExecutionSummary({
   job,
 }: {
   job: API.DownloadResponse;
 }) {
-  const current = job.stage
-    ? stages.findIndex((stage) => stage.code === job.stage)
-    : -1;
+  const t = useT();
+  const current = job.stage ? downloadStages.indexOf(job.stage) : -1;
   return (
     <section
       aria-labelledby="download-stages-title"
       className="@container flex flex-col gap-3"
     >
       <ItemTitle>
-        <h3 id="download-stages-title">处理阶段</h3>
+        <h3 id="download-stages-title">{t('download.stages')}</h3>
       </ItemTitle>
       <ol className="grid grid-cols-3 gap-x-3 gap-y-4 @sm:grid-cols-5">
-        {stages.map((stage, index) => {
+        {downloadStages.map((stage, index) => {
           const done =
             job.status === DownloadStatusCode.Succeeded ||
             (current >= 0 && index < current);
           const isCurrent = index === current;
           return (
             <li
-              key={stage.code}
+              key={stage}
               className="flex min-w-0 flex-col items-start gap-1"
               aria-current={isCurrent ? 'step' : undefined}
             >
@@ -48,9 +40,17 @@ export function DownloadExecutionSummary({
                   <ClockIcon aria-hidden />
                 )}
               </ItemMedia>
-              <ItemTitle className="line-clamp-none">{stage.label}</ItemTitle>
+              <ItemTitle className="line-clamp-none">
+                {t(`download.${stage}`)}
+              </ItemTitle>
               <ItemDescription>
-                {done ? '已完成' : isCurrent ? '当前阶段' : '等待处理'}
+                {t(
+                  done
+                    ? 'download.done'
+                    : isCurrent
+                      ? 'download.current'
+                      : 'download.waiting',
+                )}
               </ItemDescription>
             </li>
           );

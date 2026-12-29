@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { SplitLayout } from '@/components/layout/split-layout';
@@ -48,7 +49,7 @@ export function AuthPageFrame({
           className="hidden flex-col justify-center lg:flex"
           data-slot="auth-intro-panel"
         >
-          <ItemContent className="w-full max-w-md flex-none gap-8">
+          <ItemContent className="w-full max-w-md flex-none gap-6 py-6">
             <div className="flex flex-col gap-3">
               <p className="text-sm font-medium text-muted-foreground">
                 {t('auth.kicker')}
@@ -60,25 +61,33 @@ export function AuthPageFrame({
                 {t('auth.summary')}
               </p>
             </div>
-            <ul className="flex flex-col gap-4">
-              <li className="flex flex-col gap-1">
-                <span className="font-medium">{t('auth.downloadTitle')}</span>
-                <span className="text-sm leading-6 text-muted-foreground">
-                  {t('auth.downloadBody')}
-                </span>
-              </li>
-              <li className="flex flex-col gap-1">
-                <span className="font-medium">{t('auth.playTitle')}</span>
-                <span className="text-sm leading-6 text-muted-foreground">
-                  {t('auth.playBody')}
-                </span>
-              </li>
-              <li className="flex flex-col gap-1">
-                <span className="font-medium">{t('auth.analysisTitle')}</span>
-                <span className="text-sm leading-6 text-muted-foreground">
-                  {t('auth.analysisBody')}
-                </span>
-              </li>
+            <ul className="flex flex-col gap-5">
+              {(
+                [
+                  ['dusk', 'download'],
+                  ['ridge', 'play'],
+                  ['city', 'analysis'],
+                ] as const
+              ).map(([image, topic]) => (
+                <li key={topic} className="flex items-center gap-4">
+                  <Image
+                    src={`/${image}.svg`}
+                    width={112}
+                    height={63}
+                    unoptimized
+                    alt=""
+                    className="w-1/4 rounded-lg"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <span className="font-medium">
+                      {t(`auth.${topic}Title`)}
+                    </span>
+                    <span className="text-sm leading-6 text-muted-foreground">
+                      {t(`auth.${topic}Body`)}
+                    </span>
+                  </div>
+                </li>
+              ))}
             </ul>
           </ItemContent>
         </Item>

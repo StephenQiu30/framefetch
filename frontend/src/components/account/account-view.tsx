@@ -60,7 +60,8 @@ type Notice = { text: string } | null;
 const MAX_AVATAR_UPLOAD_BYTES = 4 * 1024 * 1024;
 const AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const formClassName = 'mt-6 max-w-5xl';
-const summaryClassName = 'flex min-w-0 flex-col gap-4 self-start';
+const summaryClassName =
+  'flex min-w-0 flex-col gap-5 self-start rounded-xl bg-muted/50 p-5';
 const identityClassName =
   'flex flex-wrap items-center gap-3 lg:flex-col lg:items-start';
 
@@ -81,7 +82,7 @@ export function AccountView() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!user) return;
+    if (!user || saving) return;
     const value = normalizeUsername(username);
     const validationError = validateUsername(value);
     if (validationError) {
@@ -172,7 +173,7 @@ export function AccountView() {
       <>
         <PageNavigation fallbackHref="/" />
         <PageHeader
-          description="管理用户名与头像；管理员还可调整账户身份。"
+          description="更新头像与用户名，查看登录邮箱和账户身份。"
           title="个人资料"
         />
         <SplitLayout
@@ -231,7 +232,7 @@ export function AccountView() {
     <>
       <PageNavigation fallbackHref="/" />
       <PageHeader
-        description="管理用户名与头像；管理员还可调整账户身份。"
+        description="更新头像与用户名，查看登录邮箱和账户身份。"
         title="个人资料"
       />
 
@@ -326,6 +327,7 @@ export function AccountView() {
                 </FieldLabel>
                 <Input
                   aria-describedby="username-help"
+                  disabled={saving}
                   id="username"
                   onChange={(event) => {
                     setUsername(event.target.value);
@@ -383,22 +385,35 @@ export function AccountView() {
                 tone="error"
               />
             ) : null}
-            <Button
-              className="mt-3 self-start"
-              disabled={saving || unchanged}
-              type="submit"
-            >
-              {saving ? (
-                <Spinner
-                  aria-hidden
-                  data-icon="inline-start"
-                  role="presentation"
-                />
-              ) : (
-                <FloppyDisk aria-hidden data-icon="inline-start" />
-              )}
-              {saving ? '正在保存' : '保存资料'}
-            </Button>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button disabled={saving || unchanged} type="submit">
+                {saving ? (
+                  <Spinner
+                    aria-hidden
+                    data-icon="inline-start"
+                    role="presentation"
+                  />
+                ) : (
+                  <FloppyDisk aria-hidden data-icon="inline-start" />
+                )}
+                {saving ? '正在保存' : '保存资料'}
+              </Button>
+              {!unchanged ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={saving}
+                  onClick={() => {
+                    setUsername(user.username);
+                    setSelectedRole(user.role);
+                    setNotice(null);
+                    document.getElementById('username')?.focus();
+                  }}
+                >
+                  撤销更改
+                </Button>
+              ) : null}
+            </div>
           </FieldSet>
         </SplitLayout>
       </Form>

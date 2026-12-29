@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
+import { SectionNavigation } from '@/components/layout/section-navigation';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { breadcrumbList, JsonLd } from '@/components/seo/json-ld';
-import { Field, FieldLabel } from '@/components/ui/field';
 import {
   Item,
   ItemContent,
@@ -17,9 +17,9 @@ import {
   NavigationMenuLink,
   NavigationMenuList,
 } from '@/components/ui/navigation-menu';
-import { Textarea } from '@/components/ui/textarea';
 import { publicMetadata } from '@/lib/public-metadata';
 import { absoluteUrl, siteConfig } from '@/lib/site';
+import { CommandField } from './command-field';
 
 const title = '自托管部署指南：用 Docker Compose 运行帧取 Framefetch';
 const description =
@@ -113,7 +113,10 @@ export default function SelfHostingPage() {
       <div>
         <JsonLd data={structuredData} />
         <PageNavigation fallbackHref="/" />
-        <PageHeader title="自托管部署指南" description={description} />
+        <PageHeader
+          title="自托管部署指南"
+          description="从准备环境到创建首个管理员，用 Docker Compose 在自己的设备上运行帧取。"
+        />
       </div>
       <Item variant="muted">
         <ItemContent>
@@ -123,9 +126,19 @@ export default function SelfHostingPage() {
           </ItemDescription>
         </ItemContent>
       </Item>
+      <SectionNavigation
+        label="部署目录"
+        items={[
+          { id: 'requirements', title: '环境要求' },
+          { id: 'steps', title: '部署步骤' },
+          { id: 'ai-analysis', title: 'AI 分析' },
+          { id: 'production', title: '上线检查' },
+        ]}
+      />
       <SplitLayout columns="primary">
         <section
           id="steps"
+          tabIndex={-1}
           aria-labelledby="steps-title"
           className="flex flex-col gap-4"
         >
@@ -135,7 +148,7 @@ export default function SelfHostingPage() {
           <ol className="flex min-w-0 flex-col gap-4">
             {steps.map(({ id, title: stepTitle, text, code }, index) => (
               <Item asChild key={id} variant="muted">
-                <li id={id} className="scroll-mt-24">
+                <li id={id} className="scroll-mt-4">
                   <ItemContent className="min-w-0 gap-4">
                     <ItemTitle className="line-clamp-none">
                       <h3>
@@ -145,18 +158,11 @@ export default function SelfHostingPage() {
                     <ItemDescription className="line-clamp-none">
                       {text}
                     </ItemDescription>
-                    <Field>
-                      <FieldLabel htmlFor={`${id}-command`}>
-                        {stepTitle}命令
-                      </FieldLabel>
-                      <Textarea
-                        id={`${id}-command`}
-                        readOnly
-                        rows={code.split('\n').length + 1}
-                        value={code}
-                        wrap="off"
-                      />
-                    </Field>
+                    <CommandField
+                      id={`${id}-command`}
+                      code={code}
+                      title={stepTitle}
+                    />
                   </ItemContent>
                 </li>
               </Item>
@@ -165,7 +171,11 @@ export default function SelfHostingPage() {
         </section>
         <ItemGroup className="gap-6 self-start" role="presentation">
           <Item asChild variant="muted">
-            <section id="requirements" aria-labelledby="requirements-title">
+            <section
+              id="requirements"
+              tabIndex={-1}
+              aria-labelledby="requirements-title"
+            >
               <ItemContent className="gap-4">
                 <ItemTitle className="line-clamp-none">
                   <h2 id="requirements-title">运行帧取需要准备什么？</h2>
@@ -179,7 +189,7 @@ export default function SelfHostingPage() {
             </section>
           </Item>
           <Item asChild variant="muted">
-            <section id="ai-analysis" aria-labelledby="ai-title">
+            <section id="ai-analysis" tabIndex={-1} aria-labelledby="ai-title">
               <ItemContent className="gap-4">
                 <ItemTitle className="line-clamp-none">
                   <h2 id="ai-title">AI 视频分析是否必须启用？</h2>
@@ -197,7 +207,11 @@ export default function SelfHostingPage() {
             </section>
           </Item>
           <Item asChild variant="muted">
-            <section id="production" aria-labelledby="production-title">
+            <section
+              id="production"
+              tabIndex={-1}
+              aria-labelledby="production-title"
+            >
               <ItemContent className="gap-4">
                 <ItemTitle>
                   <h2 id="production-title">公开上线前应检查什么？</h2>

@@ -181,6 +181,7 @@ describe('quick parse', () => {
   it.each([
     ['上传本地视频', '本地视频'],
     ['上传剧本文档', '剧本文档'],
+    ['视频去水印', '视频去水印'],
   ])('opens the %s workspace from ⌘K', (action, tabName) => {
     render(<Harness />);
     fireEvent.keyDown(document, { key: 'k', metaKey: true });

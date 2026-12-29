@@ -43,6 +43,16 @@ describe('account role editing', () => {
     runtime.setUser.mockReset();
   });
 
+  it('can discard draft changes without contacting the server', () => {
+    render(<AccountView />);
+    const name = screen.getByRole('textbox', { name: '用户名' });
+    fireEvent.change(name, { target: { value: 'Unsaved' } });
+    fireEvent.click(screen.getByRole('button', { name: '撤销更改' }));
+    expect(name).toHaveValue(runtime.user.username);
+    expect(name).toHaveFocus();
+    expect(runtime.updateUser).not.toHaveBeenCalled();
+    expect(runtime.updateAccess).not.toHaveBeenCalled();
+  });
   it('lets an administrator select a role and saves it through the admin API', async () => {
     runtime.updateAccess.mockResolvedValue({
       role: 'user',

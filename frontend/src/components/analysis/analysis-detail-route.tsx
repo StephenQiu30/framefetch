@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { getAnalysisHistoryRecord, listAnalysisRuns } from '@/api/analyses';
 import AnalysisDeleteDialog from '@/components/analysis/analysis-delete-dialog';
@@ -22,6 +22,7 @@ import ContentResultView from '@/components/content/content-result-view';
 import { historyRecordLabel } from '@/components/intake/history-record-presentation';
 import { DataTable } from '@/components/layout/data-table';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
+import { markNavigationPush } from '@/components/layout/navigation-state';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
@@ -35,6 +36,7 @@ import { ScreenplayResultView } from '@/components/screenplay/screenplay-result-
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ItemDescription, ItemTitle } from '@/components/ui/item';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { localizedErrorMessage } from '@/lib/error-messages';
 import { privateQueryKey } from '@/lib/query-keys';
@@ -103,6 +105,7 @@ function AnalysisDetailContent({
     | API.ContentCreationHistoryRecordResponse
     | API.SkillAnalysisHistoryRecordResponse;
 }) {
+  const router = useRouter();
   const kind =
     record.record_type === 'skill_analysis'
       ? 'skill'
@@ -125,6 +128,23 @@ function AnalysisDetailContent({
     : record.download_id
       ? `/downloads/detail?jobId=${encodeURIComponent(record.download_id)}`
       : null;
+  const canReviewVideo =
+    kind === 'video' &&
+    Boolean(record.download_id) &&
+    !record.document_id &&
+    record.source_availability === 'available';
+  function reviewTime(timeMs: number) {
+    if (
+      !sourceHref ||
+      !canReviewVideo ||
+      !Number.isSafeInteger(timeMs) ||
+      timeMs < 0
+    )
+      return;
+    const target = `${sourceHref}&analysisId=${encodeURIComponent(record.id)}&timeMs=${timeMs}`;
+    markNavigationPush(target);
+    router.push(target);
+  }
   const allHref = record.document_id
     ? `/history/activity?document_id=${encodeURIComponent(record.document_id)}`
     : record.download_id
@@ -134,18 +154,20 @@ function AnalysisDetailContent({
     <>
       <PageHeader
         title={<span className="[overflow-wrap:anywhere]">{record.title}</span>}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline">
+              <Link href={allHref}>查看本素材全部记录</Link>
+            </Button>
+            {sourceHref && record.source_availability === 'available' ? (
+              <Button asChild variant="outline">
+                <Link href={sourceHref}>查看源文件 / 新建分析</Link>
+              </Button>
+            ) : null}
+          </div>
+        }
         description={`${historyRecordLabel(record)} · ${skillName} · ${record.output_language}`}
       />
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button asChild variant="outline">
-          <Link href={allHref}>查看本素材全部记录</Link>
-        </Button>
-        {sourceHref && record.source_availability === 'available' ? (
-          <Button asChild variant="outline">
-            <Link href={sourceHref}>查看源文件 / 新建分析</Link>
-          </Button>
-        ) : null}
-      </div>
       {record.source_availability === 'unavailable' ? (
         <ItemDescription className="line-clamp-none mt-4">
           源文件不可用，无法重新执行；已有分析结果仍可查看。
@@ -179,7 +201,7 @@ function AnalysisDetailContent({
       {job ? (
         <>
           <div
-            className="mt-8 flex flex-wrap items-center gap-3"
+            className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-muted/50 p-4"
             aria-live="polite"
           >
             <Badge variant="secondary">
@@ -239,6 +261,13 @@ function AnalysisDetailContent({
                 ))
               : null}
           </div>
+          {active ? (
+            <Progress
+              className="mt-4"
+              aria-label="分析进度"
+              value={job.progress}
+            />
+          ) : null}
           {confirmRetry ? (
             <FeedbackNotice
               className="mt-5"
@@ -285,6 +314,7 @@ function AnalysisDetailContent({
             />
           ) : isVideoAnalysisResult(job.result, job.input_kind) ? (
             <AnalysisVideoResult
+              onSelectTime={canReviewVideo ? reviewTime : undefined}
               result={job.result}
               reportMarkdown={job.report_markdown}
             />
@@ -421,7 +451,10 @@ export function AnalysisRuns({
           ]}
         />
       ) : null}
-      {runs.data ? (
+      {runs.data && !runs.data.items.length && !runs.error ? (
+        <ItemDescription>还没有运行记录。</ItemDescription>
+      ) : null}
+      {runs.data && (runs.data.items.length > 0 || cursors.length > 1) ? (
         <PagePagination
           pageSize={pageSize}
           onPageSizeChange={(size) => {

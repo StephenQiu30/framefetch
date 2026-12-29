@@ -33,13 +33,17 @@ it('loads ten read-only records, opens details and filters administrator actions
   expect(
     screen.queryByRole('button', { name: /批量|重试任务|删除记录/ }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '查看删除用户详情' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看详情，删除用户' }));
   expect(await screen.findByRole('dialog')).toHaveTextContent('resource-id');
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
   await waitFor(() =>
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
   );
   mockHttpResponses({ items: [], total: 0, page: 1, page_size: 10 });
+  const filters = screen.getByRole('button', { name: '筛选' });
+  expect(filters).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(filters);
+  expect(filters).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(screen.getByRole('combobox', { name: '操作范围' }));
   fireEvent.click(await screen.findByRole('option', { name: '管理员操作' }));
   await waitFor(() =>
@@ -47,6 +51,16 @@ it('loads ten read-only records, opens details and filters administrator actions
       admin_only: true,
       page: 1,
     }),
+  );
+  expect(
+    await screen.findByRole('heading', { name: '没有匹配的操作日志' }),
+  ).toBeVisible();
+  expect(filters).toHaveTextContent('筛选 (1)');
+  mockHttpResponses({ items: [item], total: 1, page: 1, page_size: 10 });
+  fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+  expect(await screen.findByText('删除用户')).toBeVisible();
+  expect(screen.getByRole('combobox', { name: '操作范围' })).toHaveTextContent(
+    '全部操作',
   );
 });
 it('shows empty state without a permanent spinner', async () => {
@@ -61,9 +75,12 @@ it('includes the whole selected end minute', async () => {
   mockHttpResponses({ items: [], total: 0, page: 1, page_size: 10 });
   render(<OperationLogsView />);
   await screen.findByRole('heading', { name: '暂无操作日志' });
+  mockHttpResponses({ items: [item], total: 1, page: 1, page_size: 10 });
   fireEvent.change(screen.getByLabelText('结束时间'), {
     target: { value: '2026-09-25T10:30' },
   });
+  expect(await screen.findByText('删除用户')).toBeVisible();
+  expect(httpRequests()).toHaveLength(2);
   await waitFor(() =>
     expect(httpRequests().at(-1)?.params).toMatchObject({
       created_to: new Date(

@@ -14,7 +14,6 @@ import {
 import { PublicHomeFaq } from '@/components/intake/public-home-faq';
 import { PageHeader } from '@/components/layout/page-header';
 import { SplitLayout } from '@/components/layout/split-layout';
-import { SurfaceLight } from '@/components/layout/surface-light';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -25,6 +24,7 @@ import {
 } from '@/components/ui/item';
 import { useLocale, useT } from '@/lib/i18n/i18n-provider';
 import { siteConfig, sourceRepositories } from '@/lib/site';
+import { ProductPreview } from './product-preview';
 import styles from './public-home.module.css';
 
 export function PublicHome() {
@@ -54,7 +54,7 @@ export function PublicHome() {
 
   return (
     <div
-      className="inner-page flex flex-col gap-12"
+      className="inner-page flex flex-col gap-12 sm:gap-16"
       data-home-view-root="public"
     >
       <div className={styles.intro}>
@@ -87,41 +87,52 @@ export function PublicHome() {
             </Button>
           </div>
         </div>
-        <div aria-hidden="true" className={styles.frames}>
-          <div className={styles.frame}>
-            <SurfaceLight />
-          </div>
-        </div>
+        <ProductPreview />
       </div>
       <SplitLayout columns="primary">
         <section
           aria-labelledby="capabilities-title"
-          className="flex flex-col gap-4"
+          className="flex scroll-mt-4 flex-col gap-4"
           id="capabilities"
+          tabIndex={-1}
         >
-          <ItemTitle>
-            <h2 id="capabilities-title">{t('home.capabilitiesTitle')}</h2>
-          </ItemTitle>
+          <h2
+            className="text-xl font-semibold tracking-tight sm:text-2xl"
+            id="capabilities-title"
+          >
+            {t('home.capabilitiesTitle')}
+          </h2>
           <PublicHomeCapabilities items={capabilities} />
         </section>
         <section
           aria-labelledby="workflow-title"
           className="flex flex-col gap-4"
         >
-          <ItemTitle>
-            <h2 id="workflow-title">{t('home.workflowTitle')}</h2>
-          </ItemTitle>
+          <h2
+            className="text-xl font-semibold tracking-tight sm:text-2xl"
+            id="workflow-title"
+          >
+            {t('home.workflowTitle')}
+          </h2>
           <PublicHomeWorkflow items={workflow} label={t('home.workflowList')} />
         </section>
       </SplitLayout>
-      <SplitLayout columns="primary" id="architecture">
+      <SplitLayout
+        columns="primary"
+        className="scroll-mt-4"
+        id="architecture"
+        tabIndex={-1}
+      >
         <section
           aria-labelledby="architecture-title"
-          className="flex flex-col gap-4"
+          className="flex scroll-mt-4 flex-col gap-4"
         >
-          <ItemTitle>
-            <h2 id="architecture-title">{t('home.architectureTitle')}</h2>
-          </ItemTitle>
+          <h2
+            className="text-xl font-semibold tracking-tight sm:text-2xl"
+            id="architecture-title"
+          >
+            {t('home.architectureTitle')}
+          </h2>
           <Item variant="muted">
             <ItemContent>
               <ItemTitle>{t('home.architectureItemTitle')}</ItemTitle>
@@ -148,9 +159,12 @@ export function PublicHome() {
         className="flex flex-col gap-4"
         id="repositories"
       >
-        <ItemTitle>
-          <h2 id="repositories-title">{t('home.repositoriesTitle')}</h2>
-        </ItemTitle>
+        <h2
+          className="text-xl font-semibold tracking-tight sm:text-2xl"
+          id="repositories-title"
+        >
+          {t('home.repositoriesTitle')}
+        </h2>
         <ItemGroup className="grid gap-4 md:grid-cols-3">
           {sourceRepositories.map(({ name, href, text, english }) => (
             <Item variant="muted" key={name} role="listitem">

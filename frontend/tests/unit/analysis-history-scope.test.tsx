@@ -6,10 +6,11 @@ import { analysisJob } from '../fixtures/analysis-fixtures';
 import { httpRequests } from '../helpers/http';
 import { render } from '../helpers/query-render';
 
+const openSource = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
   useSearchParams: () =>
     new URLSearchParams({ analysisId: 'historical-content' }),
-  useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ back: vi.fn(), push: openSource }),
 }));
 
 describe('retired content history', () => {
@@ -120,3 +121,38 @@ describe('historical analysis retry', () => {
     },
   );
 });
+
+it.each(['available', 'unavailable'])(
+  'enables timecode navigation only for an available video (%s)',
+  async (source_availability) => {
+    openSource.mockReset();
+    const job = { ...analysisJob('succeeded'), id: 'historical-content' };
+    vi.mocked(httpClient.request).mockImplementation(async (config) => {
+      const payload = config.url?.endsWith('/history-record')
+        ? {
+            ...job,
+            record_type: 'video_analysis',
+            download_id: 'sample-job',
+            title: '分镜报告',
+            source_availability,
+          }
+        : config.url === '/api/analysis-skills'
+          ? []
+          : config.url?.endsWith('/runs')
+            ? { items: [], next_before_run_no: null }
+            : job;
+      return { data: { code: 'ok', message: 'OK', data: payload } } as never;
+    });
+    render(<AnalysisDetailRoute />);
+    const time = await screen.findByRole('button', { name: '0:30' });
+    fireEvent.click(time);
+    if (source_availability === 'available') {
+      expect(openSource).toHaveBeenCalledWith(
+        '/downloads/detail?jobId=sample-job&analysisId=historical-content&timeMs=30000',
+      );
+    } else {
+      expect(time).toBeDisabled();
+      expect(openSource).not.toHaveBeenCalled();
+    }
+  },
+);

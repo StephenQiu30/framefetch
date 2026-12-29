@@ -68,6 +68,7 @@ export function ScreenplayUploadForm({
 
   const filePicker = (
     <IntakePickerButton
+      onFileSelect={onFileSelect}
       aria-describedby={describedBy}
       aria-invalid={fileInvalid || undefined}
       className="w-full"

@@ -21,15 +21,13 @@ describe('locale selection', () => {
   it('translates shared navigation and API errors', () => {
     render(
       <I18nProvider locale="en-US">
-        <DesktopNavigation
-          documentsActive={false}
-          historyActive={false}
-          homeActive
-          providersActive={false}
-          publicView={false}
-        />
+        <DesktopNavigation pathname="/" publicView={false} />
+        <LocaleToggle />
       </I18nProvider>,
     );
+    expect(
+      screen.getByRole('button', { name: '中文 Switch to Chinese' }),
+    ).toBeVisible();
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute(
       'href',
       '/',
@@ -46,7 +44,7 @@ describe('locale selection', () => {
     const reload = vi.fn();
     vi.spyOn(window.location, 'reload').mockImplementation(reload);
     render(<LocaleToggle />);
-    fireEvent.click(screen.getByRole('button', { name: '切换到英文' }));
+    fireEvent.click(screen.getByRole('button', { name: 'EN 切换到英文' }));
     expect(document.cookie).toContain('framefetch-locale=en-US');
     expect(reload).toHaveBeenCalledOnce();
   });

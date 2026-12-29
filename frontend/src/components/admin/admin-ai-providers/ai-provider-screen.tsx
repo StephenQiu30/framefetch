@@ -1,8 +1,8 @@
 import { ArrowClockwise, CheckCircle } from '@phosphor-icons/react';
+import { AdminPageNavigation } from '@/components/admin/admin-page-navigation';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -71,7 +71,7 @@ export function AiProviderScreen({
   return (
     <div aria-busy={loading} className="flex flex-col gap-6">
       <div>
-        <PageNavigation fallbackHref="/" />
+        <AdminPageNavigation current="/admin/ai-providers" fallbackHref="/" />
         <PageHeader
           description="选择官方 AI 服务并填入 API Key，保存后即用于后续视频与文档分析。"
           title="AI 服务"

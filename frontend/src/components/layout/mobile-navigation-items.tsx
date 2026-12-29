@@ -1,27 +1,25 @@
+'use client';
 import {
   BookOpenIcon,
-  ChartLineUpIcon,
   ClockCounterClockwiseIcon,
   DesktopTowerIcon,
   FileTextIcon,
   GithubLogoIcon,
-  HardDrivesIcon,
   HouseIcon,
   InfoIcon,
   ListBulletsIcon,
   PulseIcon,
-  RobotIcon,
   StackIcon,
   UserCircleIcon,
   UserPlusIcon,
-  UsersThreeIcon,
 } from '@phosphor-icons/react';
 import { type ReactNode, useId } from 'react';
+import { adminDestinations } from '@/components/layout/admin-destinations';
 
 import { MobileNavigationLink as MobileLink } from '@/components/layout/mobile-navigation-link';
 import { NavigationMenuList } from '@/components/ui/navigation-menu';
 import { useT } from '@/lib/i18n/i18n-provider';
-import { siteConfig } from '@/lib/site';
+import { isPublicPage, siteConfig } from '@/lib/site';
 
 export function MobileNavigationItems({
   pathname,
@@ -38,24 +36,46 @@ export function MobileNavigationItems({
           <HouseIcon aria-hidden />
           {t('chrome.home')}
         </MobileLink>
-        <MobileLink active={pathname === '/history'} href="/history">
-          <ClockCounterClockwiseIcon aria-hidden />
-          {t('chrome.history')}
-        </MobileLink>
-        <MobileLink
-          active={pathname.startsWith('/documents')}
-          href="/documents"
-        >
-          <FileTextIcon aria-hidden />
-          {t('chrome.documents')}
-        </MobileLink>
-        <MobileLink
-          active={pathname.startsWith('/providers')}
-          href="/providers"
-        >
-          <PulseIcon aria-hidden />
-          {t('chrome.providers')}
-        </MobileLink>
+        {!user && isPublicPage(pathname) ? (
+          <>
+            <MobileLink href="/#preview">
+              <DesktopTowerIcon aria-hidden />
+              {t('chrome.preview')}
+            </MobileLink>
+            <MobileLink href="/#capabilities">
+              <StackIcon aria-hidden />
+              {t('chrome.productCapabilities')}
+            </MobileLink>
+            <MobileLink href="/#architecture">
+              <DesktopTowerIcon aria-hidden />
+              {t('chrome.selfHostedArchitecture')}
+            </MobileLink>
+          </>
+        ) : (
+          <>
+            <MobileLink
+              active={pathname === '/history' || pathname === '/history/'}
+              href="/history"
+            >
+              <ClockCounterClockwiseIcon aria-hidden />
+              {t('chrome.history')}
+            </MobileLink>
+            <MobileLink
+              active={pathname.startsWith('/documents')}
+              href="/documents"
+            >
+              <FileTextIcon aria-hidden />
+              {t('chrome.documents')}
+            </MobileLink>
+            <MobileLink
+              active={pathname.startsWith('/providers')}
+              href="/providers"
+            >
+              <PulseIcon aria-hidden />
+              {t('chrome.providers')}
+            </MobileLink>
+          </>
+        )}
         {user ? (
           <>
             <MobileLink
@@ -90,48 +110,16 @@ export function MobileNavigationItems({
       </MobileNavigationSection>
       {user?.role === 'admin' ? (
         <MobileNavigationSection title={t('chrome.admin')}>
-          <MobileLink
-            active={pathname.startsWith('/admin/operation-logs')}
-            href="/admin/operation-logs"
-          >
-            <ListBulletsIcon aria-hidden />
-            {t('chrome.operationLogs')}
-          </MobileLink>
-          <MobileLink
-            active={pathname.startsWith('/admin/ai-providers')}
-            href="/admin/ai-providers"
-          >
-            <RobotIcon aria-hidden />
-            {t('chrome.aiProviders')}
-          </MobileLink>
-          <MobileLink
-            active={pathname.startsWith('/admin/analytics')}
-            href="/admin/analytics"
-          >
-            <ChartLineUpIcon aria-hidden />
-            {t('chrome.analytics')}
-          </MobileLink>
-          <MobileLink
-            active={pathname.startsWith('/admin/files')}
-            href="/admin/files"
-          >
-            <HardDrivesIcon aria-hidden />
-            {t('chrome.files')}
-          </MobileLink>
-          <MobileLink
-            active={pathname.startsWith('/admin/providers')}
-            href="/admin/providers"
-          >
-            <StackIcon aria-hidden />
-            {t('chrome.catalog')}
-          </MobileLink>
-          <MobileLink
-            active={pathname.startsWith('/admin/users')}
-            href="/admin/users"
-          >
-            <UsersThreeIcon aria-hidden />
-            {t('chrome.users')}
-          </MobileLink>
+          {adminDestinations.map(({ href, icon: Icon, labelKey }) => (
+            <MobileLink
+              key={href}
+              active={pathname.startsWith(href)}
+              href={href}
+            >
+              <Icon aria-hidden />
+              {t(labelKey)}
+            </MobileLink>
+          ))}
         </MobileNavigationSection>
       ) : null}
       <MobileNavigationSection title={t('chrome.resources')}>

@@ -11,11 +11,6 @@ export function LocaleToggle() {
 
   return (
     <Button
-      aria-label={
-        next === 'en-US'
-          ? t('locale.switchToEnglish')
-          : t('locale.switchToChinese')
-      }
       onClick={() => {
         // Cookie Store is unavailable in some browsers this app still runs in.
         // biome-ignore lint/suspicious/noDocumentCookie: fallback for browsers without cookieStore
@@ -27,6 +22,11 @@ export function LocaleToggle() {
       variant="ghost"
     >
       {next === 'en-US' ? t('locale.englishShort') : t('locale.chineseShort')}
+      <span className="sr-only">
+        {next === 'en-US'
+          ? t('locale.switchToEnglish')
+          : t('locale.switchToChinese')}
+      </span>
     </Button>
   );
 }

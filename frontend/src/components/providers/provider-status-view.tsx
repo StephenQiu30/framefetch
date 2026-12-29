@@ -3,9 +3,10 @@
 import {
   ArrowClockwiseIcon,
   FunnelX,
+  MagnifyingGlassIcon,
   ShieldCheckIcon,
 } from '@phosphor-icons/react';
-import { type KeyboardEvent, useMemo, useState } from 'react';
+import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
@@ -19,6 +20,11 @@ import { isDownloadEnabled } from '@/components/providers/provider-availability'
 import { ProviderStatusItem } from '@/components/providers/provider-status-item';
 import { useProviderStatuses } from '@/components/providers/use-provider-statuses';
 import { Button } from '@/components/ui/button';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '@/components/ui/input-group';
 import {
   Item,
   ItemContent,
@@ -47,10 +53,30 @@ export function ProviderStatusView() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const providers = state.data?.items ?? EMPTY_PROVIDERS;
+  const [query, setQuery] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const needle = query.trim().toLowerCase();
   const filtered = useMemo(
-    () => providers.filter((item) => matchesFilter(item, filter)),
-    [filter, providers],
+    () =>
+      providers.filter(
+        (item) =>
+          matchesFilter(item, filter) &&
+          (!needle ||
+            [
+              item.display_name,
+              item.key,
+              ...item.hosts,
+              ...item.host_suffixes,
+            ].some((value) => value.toLowerCase().includes(needle))),
+      ),
+    [filter, providers, needle],
   );
+  function reset() {
+    setQuery('');
+    setFilter('all');
+    setPage(1);
+    input.current?.focus();
+  }
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visibleProviders = filtered.slice(
@@ -121,7 +147,23 @@ export function ProviderStatusView() {
         ) : null}
         {state.data ? (
           <>
-            <div className="flex justify-end">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <InputGroup className="sm:max-w-sm">
+                <InputGroupInput
+                  type="search"
+                  aria-label="搜索平台"
+                  placeholder="搜索平台名称或域名"
+                  ref={input}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                />
+                <InputGroupAddon>
+                  <MagnifyingGlassIcon aria-hidden />
+                </InputGroupAddon>
+              </InputGroup>
               <ToggleGroup
                 type="single"
                 aria-label="筛选平台状态"
@@ -197,7 +239,18 @@ export function ProviderStatusView() {
               </div>
             ) : (
               <PageEmptyNotice
-                description="切换状态筛选，查看其他平台。"
+                description={
+                  providers.length
+                    ? '试试其他平台名称或域名，也可以清除当前筛选。'
+                    : '平台列表暂时为空，请稍后刷新。'
+                }
+                action={
+                  providers.length ? (
+                    <Button onClick={reset} variant="outline">
+                      清除筛选
+                    </Button>
+                  ) : undefined
+                }
                 icon={<FunnelX aria-hidden />}
                 title="没有匹配的平台"
               />

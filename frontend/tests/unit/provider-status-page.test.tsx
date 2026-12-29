@@ -25,6 +25,25 @@ describe('provider status page', () => {
     runtime.listProviders.mockReset();
   });
 
+  it('combines local platform search and reset without another request', async () => {
+    runtime.listProviders.mockResolvedValue(statuses());
+    render(<ProviderStatusView />);
+    const input = await screen.findByRole('searchbox', { name: '搜索平台' });
+    fireEvent.change(input, { target: { value: ' YOUtube ' } });
+    expect(screen.getByText('YouTube')).toBeVisible();
+    expect(screen.queryByText('哔哩哔哩')).not.toBeInTheDocument();
+    for (const value of ['youtu.be', 'YOUTUBE.COM']) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.getByText('YouTube')).toBeVisible();
+      expect(screen.queryByText('TikTok')).not.toBeInTheDocument();
+    }
+    fireEvent.change(input, { target: { value: 'no-such-service' } });
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(screen.getByText('哔哩哔哩')).toBeVisible();
+    expect(input).toHaveFocus();
+    expect(runtime.listProviders).toHaveBeenCalledTimes(1);
+  });
+
   it('shows registration and identity without retired verification evidence', async () => {
     runtime.listProviders.mockResolvedValue(statuses());
     render(<ProviderStatusView />);
@@ -239,6 +258,8 @@ function statuses(): API.ProviderListResponse {
         ...provider,
         key: 'youtube',
         display_name: 'YouTube',
+        hosts: ['youtu.be'],
+        host_suffixes: ['youtube.com'],
         identity: 'prefer',
         capabilities: ['single_video', 'audio_video_split'],
       },

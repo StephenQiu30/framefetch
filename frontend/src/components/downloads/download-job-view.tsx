@@ -5,7 +5,7 @@ import type { MediaPlayerInstance } from '@vidstack/react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DownloadDeleteDialog } from '@/components/downloads/download-delete-dialog';
 import DownloadState, {
   DownloadCancelAction,
@@ -79,10 +79,12 @@ const AnalysisPanel = dynamic(
 export default function DownloadJobView({
   jobId,
   analysisId,
+  initialTimeMs,
   pollIntervalMs = 1500,
 }: {
   jobId: string;
   analysisId?: string;
+  initialTimeMs?: number;
   pollIntervalMs?: number;
 }) {
   const router = useRouter();
@@ -105,7 +107,7 @@ export default function DownloadJobView({
   const extractor = platform ?? state.job?.extractor_key ?? null;
   const duration = state.job?.duration_seconds ?? undefined;
 
-  function selectTime(milliseconds: number) {
+  const selectTime = useCallback((milliseconds: number) => {
     const player = playerRef.current;
     if (!player?.state.canPlay || !Number.isFinite(milliseconds)) return;
     const seconds = Math.max(0, milliseconds / 1000);
@@ -114,7 +116,18 @@ export default function DownloadJobView({
       : seconds;
     player.el?.scrollIntoView({ block: 'center', behavior: 'instant' });
     player.el?.focus({ preventScroll: true });
-  }
+  }, []);
+
+  const lastSeek = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (initialTimeMs === undefined) {
+      lastSeek.current = undefined;
+      return;
+    }
+    if (!previewReady || lastSeek.current === initialTimeMs) return;
+    lastSeek.current = initialTimeMs;
+    selectTime(initialTimeMs);
+  }, [initialTimeMs, previewReady, selectTime]);
 
   async function retry() {
     const retried = await state.retry();
@@ -485,6 +498,7 @@ export default function DownloadJobView({
               <section
                 className="mt-8"
                 id="download-analysis"
+                tabIndex={-1}
                 aria-label="AI 分析"
               >
                 <DeferredContent

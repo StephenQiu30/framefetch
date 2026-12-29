@@ -142,7 +142,7 @@ export function LoginView() {
           ) : null}
         </Button>
       </Form>
-      <FieldDescription className="mt-7">
+      <FieldDescription className="mt-6 flex flex-wrap items-center gap-1">
         还没有账户？{' '}
         <Button asChild variant="link">
           <Link href={`/user/register${search}`}>创建账户</Link>

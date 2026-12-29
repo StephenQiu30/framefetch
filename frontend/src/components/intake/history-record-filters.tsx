@@ -7,6 +7,8 @@ import {
   DEFAULT_PAGE_SIZE,
   PAGE_SIZE_OPTIONS,
 } from '@/components/layout/page-pagination';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
   Select,
@@ -138,7 +140,7 @@ export function HistoryRecordFilters({
     ['screenplay', '剧本解析'],
   ];
   return (
-    <div className="mt-8 flex flex-col gap-4">
+    <div className="mt-6 flex flex-col gap-4 rounded-xl bg-muted/40 p-4 sm:p-5">
       <ToggleGroup
         type="single"
         value={category}
@@ -214,7 +216,16 @@ export function HistoryRecordFilters({
           />
         ) : null}
         {search.get('document_id') || search.get('download_id') ? (
-          <span>仅查看此素材的记录</span>
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary">仅查看此素材的记录</Badge>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => update({ document_id: '', download_id: '' })}
+            >
+              查看全部素材
+            </Button>
+          </div>
         ) : null}
       </div>
     </div>
@@ -234,7 +245,7 @@ function FilterSelect({
 }) {
   const id = useId();
   return (
-    <Field className="w-40">
+    <Field className="min-w-0 flex-1 sm:w-48 sm:flex-none">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger id={id} className="w-full">

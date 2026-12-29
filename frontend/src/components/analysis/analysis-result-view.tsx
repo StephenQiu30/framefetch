@@ -1,7 +1,6 @@
 'use client';
 
 import { Images, Sparkle } from '@phosphor-icons/react';
-import { cn } from 'cn';
 
 import type { ReactNode } from 'react';
 
@@ -35,8 +34,8 @@ export default function AnalysisResultView({
   result: API.VideoAnalysisResultResponse;
 }) {
   return (
-    <Tabs className="mt-10 gap-0" defaultValue={defaultView}>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-5">
+    <Tabs className="mt-6 gap-5" defaultValue={defaultView}>
+      <div className="grid grid-cols-2 gap-4 rounded-xl bg-muted/50 p-4 sm:grid-cols-4 sm:gap-5 sm:p-6">
         <Metric label="分镜数量" value={`${result.shot_count}`} />
         <Metric label="场景数量" value={`${result.scenes.length}`} />
         <Metric
@@ -45,7 +44,7 @@ export default function AnalysisResultView({
         />
         <Metric label="视觉资产" value={`${result.assets.length}`} />
       </div>
-      <div className="mt-8 w-full">
+      <div className="w-full max-w-prose">
         <ItemTitle className="line-clamp-none">
           <h3>视觉摘要</h3>
         </ItemTitle>
@@ -53,8 +52,8 @@ export default function AnalysisResultView({
           {result.summary.text}
         </ItemDescription>
       </div>
-      <div className="mt-10 overflow-x-auto">
-        <TabsList className="w-max" variant="line">
+      <div className="min-w-0 overflow-x-auto pb-1">
+        <TabsList aria-label="分析结果视图" className="w-max" variant="line">
           <ResultTab value="scenes">场景</ResultTab>
           <ResultTab value="shots">分镜</ResultTab>
           <ResultTab value="highlights">高光</ResultTab>
@@ -68,11 +67,12 @@ export default function AnalysisResultView({
         <AnalysisSceneList onSelectTime={onSelectTime} scenes={result.scenes} />
       </TabsContent>
       <TabsContent value="shots">
-        <ol className={cn('gap-2')}>
+        <ol className="flex flex-col gap-2">
           {result.shots.map((shot) => (
             <Item
               asChild
-              className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]"
+              className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]"
+              variant="muted"
               key={shot.id}
             >
               <li>
@@ -103,7 +103,7 @@ export default function AnalysisResultView({
       </TabsContent>
       <TabsContent value="highlights">
         {result.highlights.length ? (
-          <ul className={cn('gap-2')}>
+          <ul className="flex flex-col gap-2">
             {result.highlights.map((highlight) => (
               <Item asChild className="block" key={highlight.id}>
                 <li>
@@ -136,7 +136,7 @@ export default function AnalysisResultView({
       </TabsContent>
       <TabsContent value="assets">
         {result.assets.length ? (
-          <ul className={cn('gap-2')}>
+          <ul className="flex flex-col gap-2">
             {result.assets.map((asset) => (
               <Item asChild className="block" key={asset.id}>
                 <li>

@@ -9,9 +9,10 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { useLocale } from '@/lib/i18n/i18n-provider';
 import { audioCodecLabel } from '@/lib/media-format';
 
-const fpsLabels = {
+const zhFpsLabels = {
   fps_30: '最高 30 FPS',
   fps_60: '最高 60 FPS',
   above_60: '高帧率',
@@ -28,6 +29,14 @@ export default function FormatPicker({
   onChange: (id: string) => void;
   selectedId: string;
 }) {
+  const en = useLocale() === 'en-US';
+  const fpsLabels = en
+    ? {
+        fps_30: 'Up to 30 fps',
+        fps_60: 'Up to 60 fps',
+        above_60: 'High frame rate',
+      }
+    : zhFpsLabels;
   if (!formats.length) {
     return (
       <PageEmptyNotice
@@ -41,7 +50,7 @@ export default function FormatPicker({
 
   return (
     <RadioGroup
-      aria-label="选择下载版本"
+      aria-label={en ? 'Choose download quality' : '选择下载版本'}
       className="scrollbar-thin min-h-0 lg:flex-1 lg:content-start lg:overflow-y-auto"
       onValueChange={onChange}
       value={selectedId}

@@ -83,6 +83,17 @@ describe('administrator storage management', () => {
       screen.queryByRole('columnheader', { name: '上传人' }),
     ).not.toBeInTheDocument();
     expect(within(file).getByText('上传人：alice')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: '显示列' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: '恢复默认列' }),
+    );
+    expect(
+      screen.getByRole('columnheader', { name: '上传人' }),
+    ).toBeInTheDocument();
+    expect(within(file).getByText('alice')).toBeInTheDocument();
   });
 
   it('paginates persistent files and cleans files older than 30 days by default', async () => {

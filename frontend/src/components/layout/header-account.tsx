@@ -1,17 +1,9 @@
 'use client';
 
-import {
-  ChartLineUpIcon,
-  HardDrivesIcon,
-  ListBulletsIcon,
-  RobotIcon,
-  SignOutIcon,
-  StackIcon,
-  UserCircleIcon,
-  UsersThreeIcon,
-} from '@phosphor-icons/react';
+import { SignOutIcon, UserCircleIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { adminDestinations } from '@/components/layout/admin-destinations';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -29,29 +21,19 @@ import { avatarUrl } from '@/lib/avatar';
 import { useT } from '@/lib/i18n/i18n-provider';
 
 type HeaderAccountProps = {
-  analyticsActive: boolean;
-  aiProvidersActive: boolean;
-  catalogActive: boolean;
-  filesActive: boolean;
   loading: boolean;
   onSignOut: () => void;
   pathname: string;
   signingOut: boolean;
   user?: API.UserResponse;
-  usersActive: boolean;
 };
 
 export function HeaderAccount({
-  analyticsActive,
-  aiProvidersActive,
-  catalogActive,
-  filesActive,
   loading,
   onSignOut,
   pathname,
   signingOut,
   user,
-  usersActive,
 }: HeaderAccountProps) {
   const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -128,7 +110,7 @@ export function HeaderAccount({
           <DropdownMenuContent
             align="end"
             aria-label={t('chrome.accountMenuLabel')}
-            className="w-56"
+            className="w-60"
             onCloseAutoFocus={(event) => {
               if (openedByHover.current) {
                 event.preventDefault();
@@ -149,78 +131,39 @@ export function HeaderAccount({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
-                <Link href="/account">
-                  <UserCircleIcon aria-hidden className="size-4" />
+                <Link
+                  aria-current={
+                    pathname.startsWith('/account') ? 'page' : undefined
+                  }
+                  href="/account"
+                >
+                  <UserCircleIcon aria-hidden />
                   {t('chrome.account')}
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuGroup>
             {user.role === 'admin' ? (
               <DropdownMenuGroup>
-                <DropdownMenuItem asChild>
-                  <Link
-                    aria-current={
-                      pathname.startsWith('/admin/operation-logs')
-                        ? 'page'
-                        : undefined
-                    }
-                    href="/admin/operation-logs"
-                  >
-                    <ListBulletsIcon aria-hidden />
-                    {t('chrome.operationLogs')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link
-                    aria-current={filesActive ? 'page' : undefined}
-                    href="/admin/files"
-                  >
-                    <HardDrivesIcon aria-hidden className="size-4" />
-                    {t('chrome.files')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link
-                    aria-current={aiProvidersActive ? 'page' : undefined}
-                    href="/admin/ai-providers"
-                  >
-                    <RobotIcon aria-hidden className="size-4" />
-                    {t('chrome.aiProviders')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link
-                    aria-current={analyticsActive ? 'page' : undefined}
-                    href="/admin/analytics"
-                  >
-                    <ChartLineUpIcon aria-hidden className="size-4" />
-                    {t('chrome.analytics')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link
-                    aria-current={catalogActive ? 'page' : undefined}
-                    href="/admin/providers"
-                  >
-                    <StackIcon aria-hidden className="size-4" />
-                    {t('chrome.catalog')}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link
-                    aria-current={usersActive ? 'page' : undefined}
-                    href="/admin/users"
-                  >
-                    <UsersThreeIcon aria-hidden className="size-4" />
-                    {t('chrome.users')}
-                  </Link>
-                </DropdownMenuItem>
+                <DropdownMenuLabel>{t('chrome.admin')}</DropdownMenuLabel>
+                {adminDestinations.map(({ href, icon: Icon, labelKey }) => (
+                  <DropdownMenuItem asChild key={href}>
+                    <Link
+                      aria-current={
+                        pathname.startsWith(href) ? 'page' : undefined
+                      }
+                      href={href}
+                    >
+                      <Icon aria-hidden />
+                      {t(labelKey)}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
               </DropdownMenuGroup>
             ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem disabled={signingOut} onSelect={onSignOut}>
-                <SignOutIcon aria-hidden className="size-4" />
+                <SignOutIcon aria-hidden />
                 {signingOut ? t('chrome.signingOut') : t('chrome.signOut')}
               </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -229,7 +172,7 @@ export function HeaderAccount({
       ) : (
         <Button asChild className="w-full" size="lg" variant="ghost">
           <Link href={`/user/login?redirect=${encodeURIComponent(pathname)}`}>
-            <UserCircleIcon aria-hidden className="" />
+            <UserCircleIcon aria-hidden />
             <span>{t('chrome.accountMenu')}</span>
           </Link>
         </Button>

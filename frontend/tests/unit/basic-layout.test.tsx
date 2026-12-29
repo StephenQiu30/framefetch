@@ -56,6 +56,38 @@ describe('BasicLayout', () => {
     runtime.user = undefined;
   });
 
+  it('exposes the active resource from the desktop keyboard menu', async () => {
+    runtime.pathname = '/guide/';
+    render(<BasicLayout>页面内容</BasicLayout>);
+    const trigger = screen.getByRole('button', { name: '资源' });
+    expect(trigger).toHaveAttribute('aria-current', 'location');
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const guide = await screen.findByRole('menuitem', { name: '使用指南' });
+    expect(guide).toHaveAttribute('aria-current', 'page');
+    fireEvent.keyDown(guide, { key: 'Escape' });
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('offers public sections in the top sheet without private workspace links', () => {
+    render(<BasicLayout>页面内容</BasicLayout>);
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    const sheet = screen.getByRole('dialog', { name: '导航' });
+    expect(sheet).toHaveAttribute('data-side', 'top');
+    const menu = within(sheet);
+    expect(menu.getByRole('link', { name: '产品能力' })).toHaveAttribute(
+      'href',
+      '/#capabilities',
+    );
+    expect(menu.getByRole('link', { name: '自托管架构' })).toHaveAttribute(
+      'href',
+      '/#architecture',
+    );
+    expect(
+      menu.queryByRole('link', { name: '下载记录' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps initial and asynchronously updated content visible without an entrance transition', async () => {
     const content = (title: string) => (
       <BasicLayout>

@@ -95,7 +95,14 @@ export function IntentHistory({
   );
   return (
     <div className="inner-page">
-      <PageNavigation fallbackHref="/" />
+      <PageNavigation
+        fallbackHref="/"
+        action={
+          <Button asChild variant="ghost">
+            <Link href="/history">下载记录</Link>
+          </Button>
+        }
+      />
       <PageHeader
         action={
           <DropdownMenu>
@@ -112,6 +119,7 @@ export function IntentHistory({
                     ['link', '粘贴链接'],
                     ['video', '上传视频'],
                     ['screenplay', '上传剧本'],
+                    ['watermark', '视频去水印'],
                   ] as const
                 ).map(([mode, label]) => (
                   <DropdownMenuItem key={mode} asChild>

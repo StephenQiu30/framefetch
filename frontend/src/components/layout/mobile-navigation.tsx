@@ -1,7 +1,7 @@
 'use client';
 
 import { ListIcon, SignOutIcon } from '@phosphor-icons/react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { MobileNavigationItems } from '@/components/layout/mobile-navigation-items';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -39,32 +39,48 @@ export function MobileNavigation({
   const t = useT();
   const navigationTitleRef = useRef<HTMLHeadingElement>(null);
 
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open || !window.matchMedia) return;
+    const breakpoint = getComputedStyle(document.documentElement)
+      .getPropertyValue('--breakpoint-lg')
+      .trim();
+    if (!breakpoint) return;
+    const desktop = window.matchMedia(`(min-width: ${breakpoint})`);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setOpen(false);
+    };
+    desktop.addEventListener('change', onChange);
+    return () => desktop.removeEventListener('change', onChange);
+  }, [open]);
+
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button
           aria-label={t('chrome.openNavigation')}
           className="lg:hidden"
           disabled={loading}
-          size="icon"
+          size="icon-lg"
           variant="ghost"
         >
           <ListIcon aria-hidden />
         </Button>
       </SheetTrigger>
       <SheetContent
-        className="max-h-dvh overflow-hidden"
+        className="max-h-dvh overflow-hidden data-[side=top]:border-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           navigationTitleRef.current?.focus();
         }}
-        side="right"
+        side="top"
       >
         <SheetHeader className="shrink-0">
           <SheetTitle ref={navigationTitleRef} tabIndex={-1}>
             {t('chrome.navigation')}
           </SheetTitle>
-          <SheetDescription>
+          <SheetDescription className="sr-only">
             {t('chrome.navigationDescription')}
           </SheetDescription>
         </SheetHeader>

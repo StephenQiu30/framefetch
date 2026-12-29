@@ -54,6 +54,11 @@ export default function DownloadHistoryView() {
   const { history, setHistory } = useWorkspaceState();
   const { page, searchInput, search, status } = history;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const filtered = Boolean(search || status);
+  function resetFilters() {
+    setHistory({ page: 1, searchInput: '', search: '' });
+    document.getElementById('history-search')?.focus();
+  }
   const operations = useDownloadActions();
   const actionError = operations.error;
   const scope = useRequestScope('download-history');
@@ -199,7 +204,8 @@ export default function DownloadHistoryView() {
                 setHistory((current) => ({ ...current, searchInput }));
               }}
               onKeyDown={(event) => {
-                if (event.key !== 'Enter') return;
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing)
+                  return;
                 event.preventDefault();
                 applySearch();
               }}
@@ -248,17 +254,24 @@ export default function DownloadHistoryView() {
             </SelectContent>
           </Select>
         </Field>
-        <Button
-          className="w-full sm:w-auto"
-          aria-busy={state.refreshing}
-          disabled={state.refreshing}
-          onClick={state.retry}
-          type="button"
-          variant="outline"
-        >
-          <ArrowClockwise data-icon="inline-start" />
-          {state.refreshing ? '更新中…' : '刷新'}
-        </Button>
+        <div className="flex gap-2">
+          {filtered && items.length > 0 ? (
+            <Button type="button" variant="ghost" onClick={resetFilters}>
+              清除筛选
+            </Button>
+          ) : null}
+          <Button
+            className="w-full sm:w-auto"
+            aria-busy={state.refreshing}
+            disabled={state.refreshing}
+            onClick={state.retry}
+            type="button"
+            variant="outline"
+          >
+            <ArrowClockwise data-icon="inline-start" />
+            {state.refreshing ? '更新中…' : '刷新'}
+          </Button>
+        </div>
       </FieldGroup>
 
       {state.error && !state.data ? (
@@ -309,7 +322,7 @@ export default function DownloadHistoryView() {
       <DownloadHistoryList
         toolbar={
           items.length > 0 ? (
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               <BulkSelectionBar
                 count={selection.selected.length}
                 busy={actionsBusy}
@@ -375,6 +388,7 @@ export default function DownloadHistoryView() {
           toggle: selection.toggle,
           busy: actionsBusy,
         }}
+        onResetFilters={filtered ? resetFilters : undefined}
         data={state.data}
         loading={state.loading}
         onDownload={(item) => void download(item)}
@@ -383,7 +397,7 @@ export default function DownloadHistoryView() {
         pendingActions={operations.pendingActions}
       />
 
-      {state.data ? (
+      {state.data && (state.data.total > 0 || page > 1) ? (
         <PagePagination
           pageSize={pageSize}
           busy={state.refreshing}

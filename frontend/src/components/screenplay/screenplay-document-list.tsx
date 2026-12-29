@@ -17,6 +17,7 @@ import {
 } from '@/components/screenplay/screenplay-document-format';
 import { ScreenplayUploadDialog } from '@/components/screenplay/screenplay-upload-dialog';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Item, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -154,11 +155,20 @@ function DocumentRowColumns(
       cell: (document) => {
         const pending = pendingDeleteId === document.id;
         return (
-          <ScreenplayDocumentDeleteDialog
-            busy={pending}
-            compact
-            onDelete={() => onDelete(document)}
-          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link
+                href={`/documents/detail?documentId=${encodeURIComponent(document.id)}`}
+              >
+                打开
+              </Link>
+            </Button>
+            <ScreenplayDocumentDeleteDialog
+              busy={pending}
+              compact
+              onDelete={() => onDelete(document)}
+            />
+          </div>
         );
       },
     },

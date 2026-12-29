@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
+import { SectionNavigation } from '@/components/layout/section-navigation';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { breadcrumbList, JsonLd } from '@/components/seo/json-ld';
 import { Button } from '@/components/ui/button';
@@ -78,11 +79,24 @@ export default function AboutPage() {
       <div>
         <JsonLd data={structuredData} />
         <PageNavigation fallbackHref="/" />
-        <PageHeader title="关于帧取" description={description} />
+        <PageHeader
+          title="关于帧取"
+          description="一个可以自己部署的开源视频工作台。整理有权使用的视频与剧本，在同一个地方查看素材、分镜和分析报告。"
+        />
       </div>
+      <SectionNavigation
+        label="关于帧取目录"
+        items={[
+          { id: 'audience', title: '适用人群' },
+          { id: 'principles', title: '设计原则' },
+          { id: 'boundaries', title: '使用边界' },
+          { id: 'repositories', title: '源代码' },
+        ]}
+      />
       <SplitLayout>
         <section
           id="audience"
+          tabIndex={-1}
           aria-labelledby="audience-title"
           className="flex flex-col gap-4"
         >
@@ -104,6 +118,7 @@ export default function AboutPage() {
         </section>
         <section
           id="principles"
+          tabIndex={-1}
           aria-labelledby="principles-title"
           className="flex flex-col gap-4"
         >
@@ -125,7 +140,11 @@ export default function AboutPage() {
         </section>
       </SplitLayout>
       <Item asChild variant="muted">
-        <section id="boundaries" aria-labelledby="boundaries-title">
+        <section
+          id="boundaries"
+          tabIndex={-1}
+          aria-labelledby="boundaries-title"
+        >
           <ItemContent className="gap-4">
             <ItemTitle>
               <h2 id="boundaries-title">下载与使用边界</h2>
@@ -145,6 +164,7 @@ export default function AboutPage() {
       </Item>
       <section
         id="repositories"
+        tabIndex={-1}
         aria-labelledby="repositories-title"
         className="flex flex-col gap-4"
       >

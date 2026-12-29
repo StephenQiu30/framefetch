@@ -28,6 +28,7 @@ import { FieldDescription, FieldGroup } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { InputGroupInput } from '@/components/ui/input-group';
 import { ItemTitle } from '@/components/ui/item';
+import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { authRedirect } from '@/lib/auth-redirect';
 import { useT } from '@/lib/i18n/i18n-provider';
@@ -199,7 +200,7 @@ export function RegisterView() {
     >
       <ol
         aria-label={t('auth.registerSteps')}
-        className="mb-7 flex flex-wrap items-center gap-x-6 gap-y-3"
+        className="mb-3 flex flex-wrap items-center justify-between gap-2"
       >
         {steps.map((id, index) => {
           const current = id === step;
@@ -218,6 +219,12 @@ export function RegisterView() {
           );
         })}
       </ol>
+      <Progress
+        className="mb-6"
+        aria-label={t('auth.registerSteps')}
+        aria-valuetext={t(stepLabel[step])}
+        value={((stepIndex + 1) / steps.length) * 100}
+      />
       <Form
         aria-busy={submitting || verifying || delivery.sending}
         className="flex flex-col gap-7"
@@ -410,7 +417,7 @@ export function RegisterView() {
           </FieldGroup>
         ) : null}
       </Form>
-      <FieldDescription className="mt-7">
+      <FieldDescription className="mt-6 flex flex-wrap items-center gap-1">
         已有账户？{' '}
         <Button asChild variant="link">
           <Link href={`/user/login${search}`}>返回登录</Link>

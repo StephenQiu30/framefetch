@@ -71,6 +71,7 @@ export function MediaUploadForm({
       <IntakeControlRow data-invalid={fileInvalid || undefined}>
         <div className="min-w-0 flex-1">
           <IntakePickerButton
+            onFileSelect={onFileSelect}
             aria-describedby={describedBy}
             aria-invalid={fileInvalid || undefined}
             className="w-full"

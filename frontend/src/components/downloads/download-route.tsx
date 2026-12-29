@@ -11,7 +11,19 @@ export default function DownloadRoute() {
   const searchParams = useSearchParams();
   const jobId = searchParams?.get('jobId')?.trim() ?? '';
   const analysisId = searchParams?.get('analysisId')?.trim() || undefined;
-  if (jobId) return <DownloadJobView jobId={jobId} analysisId={analysisId} />;
+  const time = searchParams?.get('timeMs');
+  const milliseconds = time && /^\d+$/.test(time) ? Number(time) : NaN;
+  const initialTimeMs =
+    analysisId && Number.isSafeInteger(milliseconds) ? milliseconds : undefined;
+  if (jobId)
+    return (
+      <DownloadJobView
+        key={jobId}
+        jobId={jobId}
+        analysisId={analysisId}
+        initialTimeMs={initialTimeMs}
+      />
+    );
   if (analysisId)
     return (
       <div className="inner-page">

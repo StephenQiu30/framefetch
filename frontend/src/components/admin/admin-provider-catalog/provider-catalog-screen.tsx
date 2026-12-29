@@ -5,12 +5,12 @@ import {
   Plus,
 } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
+import { AdminPageNavigation } from '@/components/admin/admin-page-navigation';
 import type { BulkDeleteOptions } from '@/components/layout/bulk-delete-selection';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import {
   DEFAULT_PAGE_SIZE,
   PagePagination,
@@ -61,7 +61,10 @@ export function ProviderCatalogScreen({
   return (
     <div aria-busy={result.loading} className="flex flex-col gap-6">
       <div>
-        <PageNavigation fallbackHref="/providers" />
+        <AdminPageNavigation
+          current="/admin/providers"
+          fallbackHref="/providers"
+        />
         <PageHeader
           action={
             <Button onClick={onCreate}>

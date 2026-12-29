@@ -4,11 +4,11 @@ import type { ReactNode } from 'react';
 import { AnalyticsKpis } from '@/components/admin/admin-analytics/analytics-kpis';
 import { AnalyticsLoading } from '@/components/admin/admin-analytics/analytics-states';
 import { DailyTrendChart } from '@/components/admin/admin-analytics/daily-trend-chart';
+import { AdminPageNavigation } from '@/components/admin/admin-page-navigation';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import { Button } from '@/components/ui/button';
 import { ItemDescription } from '@/components/ui/item';
 import {
@@ -86,7 +86,10 @@ export function AdminAnalyticsScreen({
       value={tab}
     >
       <div>
-        <PageNavigation fallbackHref="/account" />
+        <AdminPageNavigation
+          current="/admin/analytics"
+          fallbackHref="/account"
+        />
         <PageHeader
           action={
             <div className="flex items-end gap-2 sm:items-center">

@@ -3,6 +3,7 @@
 import { ArrowRightIcon, DownloadSimpleIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import {
+  displaySourceLabel,
   downloadStatusLabels,
   isActiveDownloadStatus,
   statusVariant,
@@ -60,7 +61,12 @@ export function RecentDownloads() {
       {history.data && !items.length ? (
         <PageEmptyNotice
           compact
-          description="粘贴视频链接后，下载任务会显示在这里。"
+          description="解析链接或导入视频后，最近四个任务会显示在这里。"
+          action={
+            <Button variant="outline" asChild>
+              <Link href="/guide/">了解如何开始</Link>
+            </Button>
+          }
           icon={<DownloadSimpleIcon aria-hidden />}
           title="还没有下载记录"
         />
@@ -89,7 +95,10 @@ function RecentDownloadItem({
   return (
     <Item asChild className="flex-col items-stretch gap-3">
       <Link href={`/downloads/detail?jobId=${encodeURIComponent(item.id)}`}>
-        <div className="relative w-full" data-slot="recent-download-cover">
+        <div
+          className="relative w-full overflow-hidden rounded-lg"
+          data-slot="recent-download-cover"
+        >
           <MediaCover
             alt={`${item.title} 媒体封面`}
             compact
@@ -101,13 +110,12 @@ function RecentDownloadItem({
             }}
             src={item.thumbnail_url}
           />
-          <Badge
-            className="absolute left-3 top-3"
-            variant={statusVariant(item.status)}
-          >
-            {downloadStatusLabels[item.status]}
-            {active ? ` ${item.progress}%` : ''}
-          </Badge>
+          <div className="absolute left-3 top-3 flex rounded-md bg-background">
+            <Badge variant={statusVariant(item.status)}>
+              {downloadStatusLabels[item.status]}
+              {active ? ` ${item.progress}%` : ''}
+            </Badge>
+          </div>
           {active ? (
             <Progress
               className="absolute inset-x-0 bottom-0"
@@ -151,13 +159,6 @@ function RecentLoading() {
       </div>
     </>
   );
-}
-
-function displaySourceLabel(item: API.DownloadHistoryItemResponse) {
-  return item.source_kind === 'remote_provider' &&
-    item.source_label === 'WechatChannelsPublic'
-    ? '微信视频号'
-    : item.source_label;
 }
 
 const relativeFormatter = new Intl.RelativeTimeFormat('zh-CN', {

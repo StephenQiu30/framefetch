@@ -30,9 +30,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { formatDuration } from '@/lib/format';
+import { useT } from '@/lib/i18n/i18n-provider';
 import { audioCodecLabel } from '@/lib/media-format';
 
 type InspectionWorkspaceProps = {
+  embedded?: boolean;
   busy: boolean;
   inspection: API.InspectionResponse;
   onChange: (id: string) => void;
@@ -43,12 +45,15 @@ type InspectionWorkspaceProps = {
 
 export default function InspectionWorkspace({
   busy,
+  embedded = false,
   inspection,
   onChange,
   onCreate,
   onUseUpload,
   selectedId,
 }: InspectionWorkspaceProps) {
+  const t = useT();
+  const Heading = embedded ? 'h3' : 'h2';
   const downloadable = inspection.access_decision === 'downloadable';
   const selected = downloadable
     ? inspection.formats.find((item) => item.id === selectedId)
@@ -73,12 +78,12 @@ export default function InspectionWorkspace({
     <div data-slot="inspection-result">
       <SplitLayout columns="primary" data-slot="inspection-layout">
         <section
-          aria-label="媒体信息"
+          aria-label={t('inspection.mediaInfo')}
           className="flex min-w-0 flex-col gap-4 sm:gap-6"
         >
           <div data-slot="media-result-frame">
             <MediaCover
-              alt={`${inspection.title} 媒体封面`}
+              alt={t('inspection.cover', { title: inspection.title })}
               fallback={{
                 detail: inspectionDetailLabel(
                   inspection,
@@ -93,29 +98,37 @@ export default function InspectionWorkspace({
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Badge variant="secondary">{platform}</Badge>
-            <FieldDescription>{scopeLabel(inspection)}</FieldDescription>
+            <FieldDescription>{scopeLabel(inspection, t)}</FieldDescription>
           </div>
-          <PageHeader title={inspection.title} />
+          <PageHeader
+            titleAs={embedded ? 'h2' : 'h1'}
+            title={inspection.title}
+          />
           <dl
-            aria-label="媒体规格"
+            aria-label={t('inspection.specs')}
             className="grid grid-cols-2 gap-4 sm:grid-cols-4"
           >
             {inspection.duration_seconds > 0 ? (
               <Metadata
-                label="时长"
+                label={t('inspection.duration')}
                 value={formatDuration(inspection.duration_seconds)}
               />
             ) : null}
             {best ? (
-              <Metadata label="最高画质" value={`${best.height}P`} />
+              <Metadata
+                label={t('inspection.highestQuality')}
+                value={`${best.height}P`}
+              />
             ) : null}
             <Metadata
-              label="可选格式"
-              value={`${downloadable ? inspection.formats.length : 0} 种`}
+              label={t('inspection.formats')}
+              value={t('inspection.count', {
+                count: downloadable ? inspection.formats.length : 0,
+              })}
             />
             <Metadata
-              label="来源"
-              value={sourceOriginLabel(inspection.source_origin)}
+              label={t('inspection.source')}
+              value={t(`inspection.${inspection.source_origin}`)}
             />
             {gallery ? (
               <Metadata
@@ -136,7 +149,7 @@ export default function InspectionWorkspace({
           ) : null}
         </section>
         <section
-          aria-label="下载设置"
+          aria-label={t('inspection.settings')}
           className="flex min-h-0 flex-col gap-6 lg:contain-size"
         >
           <Item
@@ -145,13 +158,13 @@ export default function InspectionWorkspace({
           >
             <ItemContent className="min-h-0 gap-4">
               <ItemTitle>
-                <h2>
+                <Heading>
                   {downloadable
                     ? gallery || collection
                       ? '下载内容'
-                      : '画质预设'
+                      : t('inspection.quality')
                     : decisionTitle(inspection)}
-                </h2>
+                </Heading>
               </ItemTitle>
               {downloadable ? (
                 <FormatPicker
@@ -176,7 +189,7 @@ export default function InspectionWorkspace({
                 <FieldGroup className="grid sm:grid-cols-2">
                   <Field>
                     <FieldLabel htmlFor="inspection-container">
-                      保存格式
+                      {t('inspection.container')}
                     </FieldLabel>
                     <Select disabled value={selected.plan.container_preference}>
                       <SelectTrigger
@@ -198,7 +211,7 @@ export default function InspectionWorkspace({
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="inspection-format">
-                      下载规格
+                      {t('inspection.preset')}
                     </FieldLabel>
                     <Input
                       id="inspection-format"
@@ -209,22 +222,23 @@ export default function InspectionWorkspace({
                 </FieldGroup>
                 <dl className="grid grid-cols-2 gap-4">
                   <Metadata
-                    label="兼容策略"
+                    label={t('inspection.compatibility')}
                     value={compatibilityLabel(
                       selected.plan.compatibility_profile,
+                      t,
                     )}
                   />
                   <Metadata
-                    label="视频编码"
+                    label={t('inspection.videoCodec')}
                     value={selected.plan.video_codec_family.toUpperCase()}
                   />
                   <Metadata
-                    label="音频编码"
+                    label={t('inspection.audioCodec')}
                     value={audioCodecLabel(selected.plan.audio_codec_family)}
                   />
                 </dl>
                 <FieldDescription>
-                  保存格式由所选画质方案决定。下载完成后校验文件完整性。
+                  {t('inspection.explanation')}
                 </FieldDescription>
               </>
             ) : (gallery || collection) && selected ? (
@@ -258,7 +272,7 @@ export default function InspectionWorkspace({
                 onClick={onCreate}
               >
                 <DownloadSimple data-icon="inline-start" />
-                {busy ? '正在创建任务…' : '开始下载'}
+                {busy ? t('inspection.creating') : t('inspection.start')}
               </Button>
             ) : null}
           </div>
@@ -316,33 +330,25 @@ function inspectionDetailLabel(
   return '封面未提供';
 }
 
-function scopeLabel(inspection: API.InspectionResponse) {
+function scopeLabel(
+  inspection: API.InspectionResponse,
+  t: ReturnType<typeof useT>,
+) {
+  const basis = inspection.rights_basis;
   const scope =
-    inspection.rights_basis === 'public_access'
-      ? '公开内容'
-      : inspection.rights_basis === 'official_asset_grant'
-        ? '官方分享文件'
-        : inspection.rights_basis === 'owner_authorized_export'
-          ? '已授权导出'
-          : inspection.rights_basis === 'user_provided'
-            ? '用户提供的文件'
-            : '内容范围尚未确认';
+    basis === 'public_access' ||
+    basis === 'official_asset_grant' ||
+    basis === 'owner_authorized_export' ||
+    basis === 'user_provided'
+      ? t(`inspection.${basis}`)
+      : t('inspection.unconfirmed');
   return inspection.execution_context
-    ? `${scope} · ${inspection.execution_context.identity_used ? '使用 Chrome 身份' : '未使用平台身份'}`
+    ? `${scope} · ${t(inspection.execution_context.identity_used ? 'inspection.signedIn' : 'inspection.anonymous')}`
     : scope;
 }
 
-function compatibilityLabel(value: string) {
-  if (value === 'quality') return '画质优先';
-  if (value === 'smallest') return '体积优先';
-  return '均衡';
-}
-
-function sourceOriginLabel(origin: API.SourceOrigin) {
-  return {
-    public_url: '公开视频链接',
-    discovered_item: '来源中的媒体',
-    official_asset: '官方文件',
-    verified_import: '已验证导入',
-  }[origin];
+function compatibilityLabel(value: string, t: ReturnType<typeof useT>) {
+  if (value === 'quality') return t('inspection.best');
+  if (value === 'smallest') return t('inspection.smallest');
+  return t('inspection.balanced');
 }

@@ -10,6 +10,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { DownloadDeleteDialog } from '@/components/downloads/download-delete-dialog';
 import {
   DownloadStatusCode,
+  displaySourceLabel,
   downloadRecovery,
   downloadStatusLabels,
   isActiveDownloadStatus,
@@ -36,11 +37,13 @@ import {
   ItemMedia,
   ItemTitle,
 } from '@/components/ui/item';
+import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 
 export default function DownloadHistoryList({
   data,
+  onResetFilters,
   loading,
   onDownload,
   onDelete,
@@ -50,6 +53,7 @@ export default function DownloadHistoryList({
   toolbar,
 }: {
   toolbar?: ReactNode;
+  onResetFilters?: () => void;
   data: API.DownloadHistoryResponse | null;
   loading: boolean;
   onDownload: (item: API.DownloadHistoryItemResponse) => void;
@@ -147,9 +151,24 @@ export default function DownloadHistoryList({
       {data && !data.items.length ? (
         <PageEmptyNotice
           compact
-          description="调整筛选条件，或新建一个下载任务。"
+          description={
+            onResetFilters
+              ? '调整关键词或清除筛选，查看全部任务。'
+              : '从链接解析或导入本地视频后，可以在这里查看进度、保存文件和开始分析。'
+          }
+          action={
+            onResetFilters ? (
+              <Button variant="outline" onClick={onResetFilters}>
+                清除筛选
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link href="/">前往工作台</Link>
+              </Button>
+            )
+          }
           icon={<DownloadSimple aria-hidden />}
-          title="没有匹配的下载记录"
+          title={onResetFilters ? '没有匹配的下载记录' : '还没有下载记录'}
         />
       ) : null}
     </div>
@@ -162,7 +181,7 @@ function HistoryContent({ item }: { item: API.DownloadHistoryItemResponse }) {
   const recovery = downloadRecovery(item);
   return (
     <Item asChild className="flex-nowrap">
-      <Link aria-label={item.title} href={detailHref}>
+      <Link href={detailHref}>
         <ItemMedia className="hidden w-24 sm:block">
           <MediaCover
             alt={`${item.title} 媒体封面`}
@@ -203,6 +222,13 @@ function HistoryContent({ item }: { item: API.DownloadHistoryItemResponse }) {
             {downloadStatusLabels[item.status]}
             {isActiveDownloadStatus(item.status) ? ` · ${item.progress}%` : ''}
           </Badge>
+          {isActiveDownloadStatus(item.status) ? (
+            <Progress
+              aria-label={`${item.title} 下载进度`}
+              value={item.progress}
+              className="mt-1 max-w-48"
+            />
+          ) : null}
           {recovery === 'reparse' ? (
             <p>媒体信息已变化，需重新解析并确认画质</p>
           ) : recovery === 'reimport' ? (
@@ -212,13 +238,6 @@ function HistoryContent({ item }: { item: API.DownloadHistoryItemResponse }) {
       </Link>
     </Item>
   );
-}
-
-function displaySourceLabel(item: API.DownloadHistoryItemResponse) {
-  return item.source_kind === 'remote_provider' &&
-    item.source_label === 'WechatChannelsPublic'
-    ? '微信视频号'
-    : item.source_label;
 }
 
 function HistoryActions({

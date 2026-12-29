@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { PublicHome } from '@/components/intake/public-home';
@@ -82,6 +82,25 @@ describe('PublicHome', () => {
 
     expect(workflow.tagName).toBe('OL');
     expect(within(workflow).getAllByRole('listitem')).toHaveLength(4);
+  });
+
+  it('can collapse and reopen all FAQ items, including after individual toggles', () => {
+    render(<PublicHome />);
+    const collapse = screen.getByRole('button', { name: '全部收起' });
+    const questions = screen
+      .getAllByRole('button')
+      .filter(
+        (button) => button.getAttribute('data-slot') === 'accordion-trigger',
+      );
+    expect(questions.length).toBeGreaterThan(1);
+    fireEvent.click(collapse);
+    for (const question of questions)
+      expect(question).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(questions[0]);
+    expect(questions[0]).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '全部展开' }));
+    for (const question of questions)
+      expect(question).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('keeps the welcome page free of structural card and separator chrome', () => {

@@ -9,7 +9,7 @@ type PageHeaderProps = {
   size?: 'default' | 'lg';
   titleClassName?: string;
   titleId?: string;
-  titleAs?: 'h1' | 'p';
+  titleAs?: 'h1' | 'h2' | 'p';
 };
 
 export function PageHeader({
@@ -53,7 +53,7 @@ export function PageHeader({
         ) : null}
       </div>
       {action ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 [&>*]:max-w-full md:justify-end md:pt-0.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 [&>*]:max-w-full md:justify-end md:pt-0.5 md:shrink-0 md:max-w-1/2">
           {action}
         </div>
       ) : null}

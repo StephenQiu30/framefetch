@@ -10,7 +10,6 @@ import {
   Item,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemTitle,
 } from '@/components/ui/item';
 
@@ -48,31 +47,29 @@ export function StorageFileList({
               className:
                 'w-full whitespace-normal [overflow-wrap:anywhere] lg:w-2/5',
               cell: (item) => (
-                <ItemGroup>
-                  <Item size="xs">
-                    <ItemContent className="min-w-0">
-                      <ItemTitle
-                        className="w-full line-clamp-2 [overflow-wrap:anywhere]"
-                        title={item.name}
-                      >
-                        {item.name}
-                      </ItemTitle>
-                      <ItemDescription className="[overflow-wrap:anywhere] lg:hidden">
-                        上传人：{item.uploader_username ?? '未知上传人'}
-                      </ItemDescription>
-                      <ItemDescription className="lg:hidden">
-                        {storageCategoryLabels[item.category]} ·{' '}
-                        {formatStorageSize(item.size_bytes)} ·{' '}
-                        {item.object_count} 个对象
-                      </ItemDescription>
-                      <ItemDescription className="lg:hidden">
-                        <time dateTime={item.created_at}>
-                          {formatStorageDate(item.created_at)}
-                        </time>
-                      </ItemDescription>
-                    </ItemContent>
-                  </Item>
-                </ItemGroup>
+                <Item size="xs">
+                  <ItemContent className="min-w-0">
+                    <ItemTitle
+                      className="w-full line-clamp-2 [overflow-wrap:anywhere]"
+                      title={item.name}
+                    >
+                      {item.name}
+                    </ItemTitle>
+                    <ItemDescription className="[overflow-wrap:anywhere] lg:hidden">
+                      上传人：{item.uploader_username ?? '未知上传人'}
+                    </ItemDescription>
+                    <ItemDescription className="lg:hidden">
+                      {storageCategoryLabels[item.category]} ·{' '}
+                      {formatStorageSize(item.size_bytes)} · {item.object_count}{' '}
+                      个对象
+                    </ItemDescription>
+                    <ItemDescription className="lg:hidden">
+                      <time dateTime={item.created_at}>
+                        {formatStorageDate(item.created_at)}
+                      </time>
+                    </ItemDescription>
+                  </ItemContent>
+                </Item>
               ),
             },
             {

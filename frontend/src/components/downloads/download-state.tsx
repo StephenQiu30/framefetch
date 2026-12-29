@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/item';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
+import { useT } from '@/lib/i18n/i18n-provider';
 
 import { DownloadExecutionSummary } from './download-execution-summary';
 import {
@@ -61,23 +62,29 @@ type Props = {
 export default function DownloadState({
   job,
   recoveryAction,
+  simulated = false,
 }: {
   job: API.DownloadResponse;
   recoveryAction?: ReactNode;
+  simulated?: boolean;
 }) {
+  const t = useT();
   const active = isActiveDownloadStatus(job.status);
   const complete = job.status === DownloadStatusCode.Succeeded;
   const recovery = downloadRecovery(job);
 
   return (
-    <section aria-label="下载进度与执行" className="flex flex-col gap-6">
+    <section
+      aria-label={t('download.execution')}
+      className="flex flex-col gap-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ItemTitle>
           <h2 id="download-status-title">
             {active
-              ? '下载进度'
+              ? t('download.progress')
               : complete && job.file_available && job.media_kind === 'video'
-                ? '文件已就绪'
+                ? t(simulated ? 'download.demoReady' : 'download.ready')
                 : statusHeading(job)}
           </h2>
         </ItemTitle>
@@ -88,14 +95,16 @@ export default function DownloadState({
               : statusVariant(job.status)
           }
         >
-          {statusLabels[job.status]}
+          {simulated
+            ? t(complete ? 'download.demoSucceeded' : 'download.demoRunning')
+            : statusLabels[job.status]}
         </Badge>
       </div>
       {active ? (
         <>
           <PageHeader title={`${job.progress}%`} titleAs="p" size="lg" />
           <Progress
-            aria-label={`下载进度 ${job.progress}%`}
+            aria-label={`${t('download.progress')} ${job.progress}%`}
             value={job.progress}
           />
           <DownloadExecutionSummary job={job} />
@@ -107,15 +116,19 @@ export default function DownloadState({
             <ShieldCheck aria-hidden />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle>已通过最终文件校验</ItemTitle>
+            <ItemTitle>
+              {t(simulated ? 'download.demoVerified' : 'download.verified')}
+            </ItemTitle>
             <ItemDescription>
-              文件完整性验证通过，可保存到本机。
+              {t(simulated ? 'download.demoNext' : 'download.save')}
             </ItemDescription>
           </ItemContent>
         </Item>
       ) : null}
       <ItemDescription className="line-clamp-none">
-        {statusDescription(job)}
+        {simulated
+          ? t(complete ? 'download.demoLocal' : 'download.demoActive')
+          : statusDescription(job)}
       </ItemDescription>
       {job.status === DownloadStatusCode.Failed ? (
         <FeedbackNotice

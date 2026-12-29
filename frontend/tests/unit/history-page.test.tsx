@@ -88,6 +88,26 @@ describe('download history', () => {
     );
   });
 
+  it('distinguishes a first download from a filtered list with no matches', async () => {
+    runtime.getDownloadHistory.mockResolvedValue({
+      ...history(),
+      items: [],
+      total: 0,
+    });
+    render(<DownloadHistoryView />);
+    expect(await screen.findByText('还没有下载记录')).toBeVisible();
+    const search = screen.getByRole('textbox', { name: '搜索下载记录' });
+    fireEvent.change(search, { target: { value: '未匹配' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: '清除筛选' }));
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
+    expect(await screen.findByText('还没有下载记录')).toBeVisible();
+    expect(
+      screen.queryByRole('navigation', { name: '下载记录分页' }),
+    ).toBeNull();
+  });
+
   it('shows pagination without redundant totals after loading', async () => {
     let resolveHistory!: (value: API.DownloadHistoryResponse) => void;
     runtime.getDownloadHistory.mockReturnValue(
@@ -115,7 +135,7 @@ describe('download history', () => {
     render(<DownloadHistoryView />);
 
     expect(
-      await screen.findByRole('link', { name: '示例视频' }),
+      await screen.findByRole('link', { name: /示例视频/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '返回上一步' })).toHaveAttribute(
@@ -127,15 +147,16 @@ describe('download history', () => {
       '/',
     );
     expect(screen.queryByText('共 1 项')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '示例视频' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /示例视频/ })).toHaveAttribute(
       'href',
       '/downloads/detail?jobId=history-job-1',
     );
-    const detailLink = screen.getByRole('link', { name: '示例视频' });
+    const detailLink = screen.getByRole('link', { name: /示例视频/ });
     expect(
       within(detailLink).getByRole('img', { name: '示例视频（暂无封面）' }),
     ).toBeVisible();
     expect(detailLink).toHaveTextContent('链接下载');
+    expect(detailLink).toHaveAccessibleName(/示例视频.*链接下载/);
     expect(screen.getAllByText('链接下载')).toHaveLength(2);
 
     fireEvent.pointerDown(
@@ -166,7 +187,7 @@ describe('download history', () => {
 
     const detailHref = '/downloads/detail?jobId=history-job-1';
     expect(
-      await screen.findByRole('link', { name: '示例视频' }),
+      await screen.findByRole('link', { name: /示例视频/ }),
     ).toHaveAttribute('href', detailHref);
     fireEvent.pointerDown(
       screen.getByRole('button', { name: '示例视频 的操作' }),
@@ -363,7 +384,7 @@ describe('download history', () => {
   it('submits a trimmed title search from the keyboard', async () => {
     runtime.getDownloadHistory.mockResolvedValue(history());
     render(<DownloadHistoryView />);
-    await screen.findByRole('link', { name: '示例视频' });
+    await screen.findByRole('link', { name: /示例视频/ });
 
     const input = screen.getByRole('textbox', { name: '搜索下载记录' });
     fireEvent.change(input, { target: { value: '  示例视频  ' } });
@@ -385,7 +406,7 @@ describe('download history', () => {
   it('uses one consistent control height for the filter toolbar', async () => {
     runtime.getDownloadHistory.mockResolvedValue(history());
     const { container } = render(<DownloadHistoryView />);
-    await screen.findByRole('link', { name: '示例视频' });
+    await screen.findByRole('link', { name: /示例视频/ });
 
     const fieldGroup = container.querySelector('[data-slot="field-group"]');
     const inputGroup = container.querySelector('[data-slot="input-group"]');
@@ -403,7 +424,7 @@ describe('download history', () => {
   it('submits the search when the colored search icon is clicked', async () => {
     runtime.getDownloadHistory.mockResolvedValue(history());
     render(<DownloadHistoryView />);
-    await screen.findByRole('link', { name: '示例视频' });
+    await screen.findByRole('link', { name: /示例视频/ });
 
     const input = screen.getByRole('textbox', { name: '搜索下载记录' });
     fireEvent.change(input, { target: { value: ' 夹克  ' } });

@@ -161,21 +161,27 @@ export default function ScreenplayDocumentDetailView({
               </div>
             }
           />
-          <Badge
-            aria-live="polite"
-            className="mt-4"
-            variant={documentStatusVariant(state.document.status)}
-          >
-            {documentStatusLabels[state.document.status]}
-          </Badge>
-          <div className="mt-6">
-            <Button asChild variant="outline">
-              <Link
-                href={`/history/activity?document_id=${encodeURIComponent(documentId)}`}
-              >
-                查看全部解析与分析
-              </Link>
-            </Button>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <Badge
+              aria-live="polite"
+              variant={documentStatusVariant(state.document.status)}
+            >
+              {documentStatusLabels[state.document.status]}
+            </Badge>
+            <div className="flex flex-wrap gap-2">
+              {state.document.status === ImportStatusCode.Ready ? (
+                <Button asChild>
+                  <a href="#document-analysis">前往文档分析</a>
+                </Button>
+              ) : null}
+              <Button asChild variant="outline">
+                <Link
+                  href={`/history/activity?document_id=${encodeURIComponent(documentId)}`}
+                >
+                  查看全部解析与分析
+                </Link>
+              </Button>
+            </div>
           </div>
           <ScreenplayDocumentMetadata document={state.document} />
           <SplitLayout

@@ -1,8 +1,7 @@
-import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Item, ItemDescription } from '@/components/ui/item';
-
 import { formatMilliseconds } from '@/lib/format';
+import { useLocale } from '@/lib/i18n/i18n-provider';
 
 export default function AnalysisSceneList({
   onSelectTime,
@@ -11,12 +10,14 @@ export default function AnalysisSceneList({
   onSelectTime?: (milliseconds: number) => void;
   scenes: API.VideoAnalysisResultResponse['scenes'];
 }) {
+  const en = useLocale() === 'en-US';
   return (
-    <ol className={cn('gap-2')}>
+    <ol className="flex flex-col gap-2">
       {scenes.map((scene) => (
         <Item
           asChild
-          className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]"
+          className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]"
+          variant="muted"
           key={scene.id}
         >
           <li>
@@ -32,7 +33,7 @@ export default function AnalysisSceneList({
             <div>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <strong>
-                  场景 {scene.index} · {scene.title}
+                  {en ? 'Scene' : '场景'} {scene.index} · {scene.title}
                 </strong>
                 <span>{scene.location}</span>
               </div>
@@ -43,11 +44,13 @@ export default function AnalysisSceneList({
                 {scene.narrative_function}
               </ItemDescription>
               <ItemDescription className="line-clamp-none mt-3">
-                视觉规则：{scene.visual_rules.join(' · ')}
+                {en ? 'Visual cues · ' : '视觉规则：'}
+                {scene.visual_rules.join(' · ')}
               </ItemDescription>
               {scene.continuity_risks.length ? (
                 <ItemDescription className="line-clamp-none mt-2">
-                  连续性风险：{scene.continuity_risks.join(' · ')}
+                  {en ? 'Continuity risks · ' : '连续性风险：'}
+                  {scene.continuity_risks.join(' · ')}
                 </ItemDescription>
               ) : null}
             </div>

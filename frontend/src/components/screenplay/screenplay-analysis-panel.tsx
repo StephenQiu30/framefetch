@@ -43,32 +43,31 @@ export default function ScreenplayAnalysisPanel({
     setNewAnalysisForJobId(state.job?.id ?? null);
   }
 
-  if (state.loading && state.action !== 'start') {
-    return (
-      <div role="status">
-        <Spinner aria-hidden className="mr-2 inline" />
-        正在读取分析记录
-      </div>
-    );
-  }
-  if (state.errorKind === 'load' && state.error) {
-    return (
-      <PageErrorNotice
-        compact
-        title="暂时无法读取分析记录"
-        message={state.error}
-        onRetry={() => void state.retryPoll()}
-      />
-    );
-  }
   const succeeded =
     state.job?.status === AnalysisStatusCode.Succeeded &&
     state.job.result &&
     !isVideoAnalysisResult(state.job.result, state.job.input_kind);
 
   return (
-    <div className="mt-14 sm:mt-16">
-      {succeeded && state.job ? (
+    <section
+      id="document-analysis"
+      aria-label="剧本文档分析"
+      tabIndex={-1}
+      className="mt-10 scroll-mt-4 sm:mt-12"
+    >
+      {state.loading && state.action !== 'start' ? (
+        <div role="status">
+          <Spinner aria-hidden className="mr-2 inline" />
+          正在读取分析记录
+        </div>
+      ) : state.errorKind === 'load' && state.error ? (
+        <PageErrorNotice
+          compact
+          title="暂时无法读取分析记录"
+          message={state.error}
+          onRetry={() => void state.retryPoll()}
+        />
+      ) : succeeded && state.job ? (
         <>
           {state.error ? (
             <FeedbackNotice
@@ -144,7 +143,10 @@ export default function ScreenplayAnalysisPanel({
           ) : null}
         </>
       )}
-      {state.job && newAnalysisForJobId === state.job.id ? (
+      {!state.loading &&
+      state.errorKind !== 'load' &&
+      state.job &&
+      newAnalysisForJobId === state.job.id ? (
         <div className="mt-10 max-w-3xl" id="new-screenplay-analysis">
           <ItemTitle className="line-clamp-none">
             <h3 className="mb-4">使用最新 Skill 新建任务</h3>
@@ -157,6 +159,6 @@ export default function ScreenplayAnalysisPanel({
           />
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }

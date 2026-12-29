@@ -1,6 +1,5 @@
 'use client';
 
-import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -18,15 +17,12 @@ import { useT } from '@/lib/i18n/i18n-provider';
 import { displayError } from '@/lib/request-error';
 import { isPublicPage } from '@/lib/site';
 
-function BrandLink({ className }: { className?: string }) {
+function BrandLink() {
   const t = useT();
   return (
     <Link
       aria-label={t('chrome.homeLabel')}
-      className={cn(
-        'focus-ring inline-flex min-h-9 items-center gap-3 rounded-md text-lg font-semibold tracking-tight',
-        className,
-      )}
+      className="focus-ring mr-auto inline-flex min-w-0 items-center gap-2 rounded-md text-lg font-semibold tracking-tight"
       href="/"
     >
       <Image
@@ -40,7 +36,9 @@ function BrandLink({ className }: { className?: string }) {
         src="/logo.svg"
         width={32}
       />
-      <span>{t('chrome.brand')}</span>
+      <span className="truncate max-sm:[&:lang(en)]:sr-only lg:max-xl:sr-only">
+        {t('chrome.brand')}
+      </span>
     </Link>
   );
 }
@@ -51,17 +49,8 @@ function SiteHeader() {
   const [signingOut, setSigningOut] = useState(false);
   const pathname = usePathname() ?? '/';
   const router = useRouter();
-  const homeActive = pathname === '/';
   const publicPage = isPublicPage(pathname);
   const authView = pathname.startsWith('/user/');
-  const historyActive = pathname === '/history';
-  const documentsActive = pathname.startsWith('/documents');
-  const providersActive = pathname.startsWith('/providers');
-  const analyticsActive = pathname.startsWith('/admin/analytics');
-  const filesActive = pathname.startsWith('/admin/files');
-  const aiProvidersActive = pathname.startsWith('/admin/ai-providers');
-  const catalogActive = pathname.startsWith('/admin/providers');
-  const usersActive = pathname.startsWith('/admin/users');
   const headerAuthPending =
     !user && (loading || status === AuthStatusCode.Unknown);
   const publicView = publicPage && status === AuthStatusCode.Anonymous;
@@ -80,25 +69,18 @@ function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md print:bg-background">
-      <div className="content-shell flex h-16 items-center justify-between gap-6">
-        <div className="flex min-w-0 items-center gap-6">
-          <BrandLink />
-          {headerAuthPending || authView ? null : (
-            <div className="hidden lg:block" data-slot="header-navigation">
-              <DesktopNavigation
-                documentsActive={documentsActive}
-                historyActive={historyActive}
-                homeActive={homeActive}
-                providersActive={providersActive}
-                publicView={publicView}
-              />
-            </div>
-          )}
-        </div>
+    <header
+      data-slot="navbar"
+      className="sticky top-0 z-40 shrink-0 bg-background"
+    >
+      <div className="content-shell flex h-14 items-center gap-2 lg:h-16 xl:gap-4">
+        <BrandLink />
+        {!headerAuthPending && !authView && (
+          <DesktopNavigation pathname={pathname} publicView={publicView} />
+        )}
         <div
           aria-busy={(headerAuthPending && loading) || undefined}
-          className="flex min-w-0 shrink-0 items-center justify-end gap-2"
+          className="flex shrink-0 items-center justify-end gap-1 sm:gap-2"
           data-slot="header-actions"
         >
           {headerAuthPending ? (
@@ -108,7 +90,7 @@ function SiteHeader() {
               data-slot="header-auth-pending"
             />
           ) : (
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            <>
               <div
                 className={authView ? 'hidden' : 'hidden lg:block'}
                 data-slot="header-quick-actions"
@@ -116,53 +98,34 @@ function SiteHeader() {
                 <QuickParseDialog />
               </div>
               <LocaleToggle />
-              {authView ? (
-                <ThemeToggle />
-              ) : (
+              <ThemeToggle />
+              {!authView && (
                 <>
-                  <ThemeToggle />
                   {publicView ? (
-                    <>
-                      <div className="flex shrink-0 justify-end">
-                        <Button asChild size="sm">
-                          <Link href="/user/login">{t('chrome.login')}</Link>
-                        </Button>
-                      </div>
-                      <MobileNavigation
-                        loading={loading}
-                        onSignOut={handleSignOut}
-                        pathname={pathname}
-                        signingOut={signingOut}
-                      />
-                    </>
+                    <Button asChild>
+                      <Link href="/user/login">{t('chrome.login')}</Link>
+                    </Button>
                   ) : (
-                    <>
-                      <div className="hidden lg:block">
-                        <HeaderAccount
-                          analyticsActive={analyticsActive}
-                          aiProvidersActive={aiProvidersActive}
-                          catalogActive={catalogActive}
-                          filesActive={filesActive}
-                          loading={loading}
-                          onSignOut={() => void handleSignOut()}
-                          pathname={pathname}
-                          signingOut={signingOut}
-                          user={user}
-                          usersActive={usersActive}
-                        />
-                      </div>
-                      <MobileNavigation
+                    <div className="hidden lg:block">
+                      <HeaderAccount
                         loading={loading}
-                        onSignOut={handleSignOut}
+                        onSignOut={() => void handleSignOut()}
                         pathname={pathname}
                         signingOut={signingOut}
                         user={user}
                       />
-                    </>
+                    </div>
                   )}
+                  <MobileNavigation
+                    loading={loading}
+                    onSignOut={handleSignOut}
+                    pathname={pathname}
+                    signingOut={signingOut}
+                    user={user}
+                  />
                 </>
               )}
-            </div>
+            </>
           )}
         </div>
       </div>

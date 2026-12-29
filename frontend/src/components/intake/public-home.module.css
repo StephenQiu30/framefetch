@@ -1,8 +1,8 @@
 .intro {
   display: grid;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2rem;
-  padding-block: clamp(1rem, 4vw, 4rem);
+  padding-top: clamp(0.5rem, 1.75vw, 1.5rem);
 }
 
 .intro h1 {
@@ -10,128 +10,15 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 63.999rem) {
-  .intro {
-    gap: 0;
-    padding-bottom: 0;
-  }
+.frame {
+  aspect-ratio: 16 / 9;
+  background-repeat: no-repeat;
 }
 
-.frames {
-  display: none;
-}
-
-@media (min-width: 64rem) {
-  .intro {
-    grid-template-columns: 3fr 2fr;
-  }
-
-  .frames {
-    display: grid;
-    position: relative;
-    width: 78%;
-    justify-self: center;
-    aspect-ratio: 16 / 10;
-    perspective: 52rem;
-    isolation: isolate;
-  }
-}
-
-.frame,
-.frames::after,
-.frames::before {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-xl);
-  background: linear-gradient(
-    125deg,
-    var(--foreground),
-    var(--muted-foreground)
-  );
-  box-shadow: 0 1.5rem 2.5rem -1rem
-    color-mix(in srgb, var(--foreground) 18%, transparent);
-  transform: rotateY(-24deg) rotateX(8deg) rotateZ(-5deg);
-}
-
-.frames::before,
-.frames::after {
-  content: "";
-  z-index: -1;
-  translate: 10% -7%;
-  opacity: 0.32;
-}
-
-.frames::before {
-  translate: 20% -14%;
-  opacity: 0.14;
-}
-
-.frame::before {
-  content: "";
-  position: absolute;
-  inset: 18% 10%;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--background) 0 1%,
-    transparent 1% 2%
-  );
-  clip-path: polygon(
-    0 48%,
-    9% 41%,
-    14% 25%,
-    20% 40%,
-    25% 30%,
-    32% 44%,
-    39% 17%,
-    44% 32%,
-    51% 4%,
-    59% 37%,
-    64% 27%,
-    69% 40%,
-    78% 13%,
-    85% 34%,
-    90% 30%,
-    100% 48%,
-    100% 52%,
-    90% 70%,
-    85% 66%,
-    78% 87%,
-    69% 60%,
-    64% 73%,
-    59% 63%,
-    51% 96%,
-    44% 68%,
-    39% 83%,
-    32% 56%,
-    25% 70%,
-    20% 60%,
-    14% 75%,
-    9% 59%,
-    0 52%
-  );
-}
-
-.frame::after {
-  content: "";
-  position: absolute;
-  inset: auto 6% 8%;
-  height: 3px;
-  border-radius: 1rem;
-  background: linear-gradient(
-    to right,
-    var(--background) 36%,
-    color-mix(in srgb, var(--background) 30%, transparent) 36%
-  );
-}
-
-@media (forced-colors: none) and (hover: hover) and (pointer: fine) and (
-    prefers-reduced-motion: no-preference
-  ) {
-  .frame {
-    transition: transform 360ms ease-out;
-  }
-
-  .frames:hover .frame {
-    transform: rotateY(-12deg) rotateX(4deg) rotateZ(-2deg) translateX(-4%);
+@media (prefers-reduced-motion: no-preference) {
+  .frame[role="img"] {
+    transition:
+      background-position 400ms ease,
+      background-size 400ms ease;
   }
 }

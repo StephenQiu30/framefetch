@@ -3,9 +3,9 @@
 import {
   ArrowElbowDownLeftIcon,
   BookOpenIcon,
-  ChartLineUpIcon,
   ClockCounterClockwiseIcon,
   CommandIcon,
+  EraserIcon,
   FileTextIcon,
   FileVideoIcon,
   HardDrivesIcon,
@@ -15,12 +15,9 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   PulseIcon,
-  RobotIcon,
   SignInIcon,
-  StackIcon,
   UserCircleIcon,
   UserPlusIcon,
-  UsersThreeIcon,
 } from '@phosphor-icons/react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -34,6 +31,7 @@ import { useAuth } from '@/components/auth/auth-provider';
 import type { IntakeMode } from '@/components/intake/content-intake-hero';
 import { useIntakeDraft } from '@/components/intake/intake-draft-provider';
 import { hasPublicInput } from '@/components/intake/public-input';
+import { adminDestinations } from '@/components/layout/admin-destinations';
 import { markNavigationPush } from '@/components/layout/navigation-state';
 import {
   Command,
@@ -120,45 +118,6 @@ const accountDestinations = [
   },
 ] as const;
 
-const adminDestinations = [
-  {
-    labelKey: 'chrome.operationLogs',
-    href: '/admin/operation-logs',
-    keywords: '系统操作日志 管理员 日志 operation logs',
-    icon: ListBulletsIcon,
-  },
-  {
-    labelKey: 'chrome.aiProviders',
-    href: '/admin/ai-providers',
-    keywords: 'AI 服务 管理员 模型 ai providers',
-    icon: RobotIcon,
-  },
-  {
-    labelKey: 'chrome.analytics',
-    href: '/admin/analytics',
-    keywords: '使用统计 管理员 统计 usage analytics',
-    icon: ChartLineUpIcon,
-  },
-  {
-    labelKey: 'chrome.files',
-    href: '/admin/files',
-    keywords: '文件管理 管理员 存储 files storage',
-    icon: HardDrivesIcon,
-  },
-  {
-    labelKey: 'chrome.catalog',
-    href: '/admin/providers',
-    keywords: '平台目录 管理员 平台 provider catalog',
-    icon: StackIcon,
-  },
-  {
-    labelKey: 'chrome.users',
-    href: '/admin/users',
-    keywords: '用户管理 管理员 用户 users',
-    icon: UsersThreeIcon,
-  },
-] as const;
-
 function matchesDestination(
   destination: { href: string; keywords: string; label: string },
   query: string,
@@ -206,23 +165,36 @@ export function QuickParseDialog() {
   const navigationMatches =
     publicMatches.length + accountMatches.length + adminMatches.length;
   const showNavigation = !isShareText;
-  const showVideoUpload = Boolean(
-    user &&
-      (!query ||
-        (!navigationMatches &&
-          '上传本地视频 upload local video'.includes(query))),
-  );
-  const showScreenplayUpload = Boolean(
-    user &&
-      (!query ||
-        (!navigationMatches &&
-          '上传剧本文档 upload screenplay'.includes(query))),
+  const uploads =
+    user && (!query || !navigationMatches)
+      ? ([
+          {
+            mode: 'video',
+            label: t('chrome.uploadVideo'),
+            icon: FileVideoIcon,
+            keywords: '上传本地视频 upload local video',
+          },
+          {
+            mode: 'screenplay',
+            label: t('chrome.uploadScreenplay'),
+            icon: FileTextIcon,
+            keywords: '上传剧本文档 upload screenplay',
+          },
+          {
+            mode: 'watermark',
+            label: t('intake.watermark'),
+            icon: EraserIcon,
+            keywords: '视频去水印 remove watermark',
+          },
+        ] as const)
+      : [];
+  const uploadMatches = uploads.filter(
+    ({ label, keywords }) =>
+      keywords.includes(query) || label.toLocaleLowerCase().includes(query),
   );
   const showParse = Boolean(
     user &&
-      (!query ||
-        isShareText ||
-        (!navigationMatches && !showVideoUpload && !showScreenplayUpload)),
+      (!query || isShareText || (!navigationMatches && !uploadMatches.length)),
   );
   const showLogin = Boolean(
     !user &&
@@ -279,7 +251,7 @@ export function QuickParseDialog() {
     }
   }
 
-  function selectUpload(mode: Extract<IntakeMode, 'video' | 'screenplay'>) {
+  function selectUpload(mode: Exclude<IntakeMode, 'link'>) {
     setMode(mode);
     setOpen(false);
     if (pathname !== '/') {
@@ -303,8 +275,7 @@ export function QuickParseDialog() {
       ...adminMatches,
     ][0];
     if (destination) return navigate(destination.href);
-    if (showVideoUpload) return selectUpload('video');
-    if (showScreenplayUpload) return selectUpload('screenplay');
+    if (uploadMatches[0]) return selectUpload(uploadMatches[0].mode);
     if (showLogin) return navigate('/user/login?redirect=%2F');
     if (showRegister) return navigate('/user/register');
     if (showParse) submit();
@@ -328,7 +299,7 @@ export function QuickParseDialog() {
 
   return (
     <>
-      <InputGroup className="w-60">
+      <InputGroup className="w-48 xl:w-60">
         <InputGroupInput
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+K Control+K"
@@ -347,7 +318,7 @@ export function QuickParseDialog() {
         <InputGroupAddon>
           <MagnifyingGlassIcon aria-hidden />
         </InputGroupAddon>
-        <InputGroupAddon align="inline-end">
+        <InputGroupAddon align="inline-end" className="hidden xl:flex">
           <Kbd aria-label="Command + K">
             <CommandIcon aria-hidden />K
           </Kbd>
@@ -397,8 +368,7 @@ export function QuickParseDialog() {
               value={value}
             />
             <CommandList>
-              {user &&
-              (showParse || showVideoUpload || showScreenplayUpload) ? (
+              {user && (showParse || uploadMatches.length > 0) ? (
                 <CommandGroup heading={t('chrome.chooseAction')}>
                   {showParse ? (
                     <CommandItem onSelect={submit} value="解析链接">
@@ -409,24 +379,16 @@ export function QuickParseDialog() {
                       </CommandShortcut>
                     </CommandItem>
                   ) : null}
-                  {showVideoUpload ? (
+                  {uploadMatches.map(({ mode, label, icon: Icon }) => (
                     <CommandItem
-                      onSelect={() => selectUpload('video')}
-                      value="上传本地视频"
+                      key={mode}
+                      onSelect={() => selectUpload(mode)}
+                      value={label}
                     >
-                      <FileVideoIcon aria-hidden />
-                      {t('chrome.uploadVideo')}
+                      <Icon aria-hidden />
+                      {label}
                     </CommandItem>
-                  ) : null}
-                  {showScreenplayUpload ? (
-                    <CommandItem
-                      onSelect={() => selectUpload('screenplay')}
-                      value="上传剧本文档"
-                    >
-                      <FileTextIcon aria-hidden />
-                      {t('chrome.uploadScreenplay')}
-                    </CommandItem>
-                  ) : null}
+                  ))}
                 </CommandGroup>
               ) : null}
               {showLogin || showRegister ? (

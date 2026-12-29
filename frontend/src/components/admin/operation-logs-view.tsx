@@ -1,14 +1,14 @@
 'use client';
 
-import { ArrowClockwiseIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, FunnelSimpleIcon } from '@phosphor-icons/react';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { listOperationLogs } from '@/api/admin';
+import { AdminPageNavigation } from '@/components/admin/admin-page-navigation';
 import { DataTable } from '@/components/layout/data-table';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import {
   DEFAULT_PAGE_SIZE,
   PagePagination,
@@ -16,6 +16,11 @@ import {
 import { TableDateTime } from '@/components/layout/table-date-time';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
   Dialog,
   DialogContent,
@@ -106,6 +111,19 @@ export function OperationLogsView() {
       : undefined,
   };
   const invalidDates = !!(from && to && from > to);
+  const filterCount = [scope !== 'all', outcome !== 'all', from, to].filter(
+    Boolean,
+  ).length;
+  const filtered = Boolean(q || filterCount);
+  function clearFilters() {
+    setQ('');
+    setSearch('');
+    setFrom('');
+    setTo('');
+    setScope('all');
+    setOutcome('all');
+    setPage(1);
+  }
   const logs = useQuery({
     queryKey: privateQueryKey('operation-logs', params),
     queryFn: ({ signal }) => listOperationLogs(params, { signal }),
@@ -114,22 +132,29 @@ export function OperationLogsView() {
   return (
     <div className="inner-page flex flex-col gap-6">
       <div>
-        <PageNavigation fallbackHref="/" />
+        <AdminPageNavigation current="/admin/operation-logs" fallbackHref="/" />
         <PageHeader
           title="系统操作日志"
           description="查看全系统业务请求与管理员操作，追踪操作人、对象和执行结果。"
           action={
-            <Button
-              variant="outline"
-              disabled={logs.isFetching}
-              onClick={() => {
-                if (page !== 1) setPage(1);
-                else void logs.refetch();
-              }}
-            >
-              <ArrowClockwiseIcon data-icon="inline-start" />
-              {logs.isFetching ? '更新中…' : '刷新'}
-            </Button>
+            <>
+              {filtered || search ? (
+                <Button onClick={clearFilters} variant="ghost">
+                  清除筛选
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                disabled={logs.isFetching}
+                onClick={() => {
+                  if (page !== 1) setPage(1);
+                  else void logs.refetch();
+                }}
+              >
+                <ArrowClockwiseIcon data-icon="inline-start" />
+                {logs.isFetching ? '更新中…' : '刷新'}
+              </Button>
+            </>
           }
         />
       </div>
@@ -140,96 +165,109 @@ export function OperationLogsView() {
           setPage(1);
         }}
       >
-        <FieldGroup className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
-          <Field>
-            <FieldLabel htmlFor="log-search">操作人或操作名称</FieldLabel>
-            <div className="flex min-w-0 gap-2">
-              <Input
-                id="log-search"
-                maxLength={128}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="搜索日志"
-              />
-              <Button type="submit" variant="outline">
-                搜索
-              </Button>
-            </div>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="log-scope">操作范围</FieldLabel>
-            <Select
-              value={scope}
-              onValueChange={(value) => {
-                setScope(value);
-                setPage(1);
-              }}
+        <Collapsible asChild>
+          <FieldGroup className="grid items-end gap-3 rounded-xl bg-muted/50 p-4 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+            <Field>
+              <FieldLabel htmlFor="log-search">操作人或操作名称</FieldLabel>
+              <div className="flex min-w-0 gap-2">
+                <Input
+                  id="log-search"
+                  maxLength={128}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="搜索日志"
+                />
+                <Button type="submit" variant="outline">
+                  搜索
+                </Button>
+                <CollapsibleTrigger asChild>
+                  <Button variant="outline" className="lg:hidden" type="button">
+                    <FunnelSimpleIcon aria-hidden data-icon="inline-start" />
+                    筛选{filterCount > 0 ? ` (${filterCount})` : null}
+                  </Button>
+                </CollapsibleTrigger>
+              </div>
+            </Field>
+            <CollapsibleContent
+              forceMount
+              className="grid grid-cols-2 gap-3 max-lg:data-[state=closed]:hidden lg:contents"
             >
-              <SelectTrigger id="log-scope">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">全部操作</SelectItem>
-                  <SelectItem value="request">接口请求</SelectItem>
-                  <SelectItem value="task">系统任务</SelectItem>
-                  <SelectItem value="admin">管理员操作</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="log-outcome">执行结果</FieldLabel>
-            <Select
-              value={outcome}
-              onValueChange={(value) => {
-                setOutcome(
-                  value as API.OperationLogResponse['outcome'] | 'all',
-                );
-                setPage(1);
-              }}
-            >
-              <SelectTrigger id="log-outcome">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">全部结果</SelectItem>
-                  {Object.entries(outcomeLabels).map(([value, label]) => (
-                    <SelectItem key={value} value={value}>
-                      {value === 'succeeded' ? '成功 / 状态更新' : label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="log-from">开始时间</FieldLabel>
-            <Input
-              id="log-from"
-              type="datetime-local"
-              value={from}
-              onChange={(event) => {
-                setFrom(event.target.value);
-                setPage(1);
-              }}
-            />
-          </Field>
-          <Field data-invalid={invalidDates}>
-            <FieldLabel htmlFor="log-to">结束时间</FieldLabel>
-            <Input
-              id="log-to"
-              type="datetime-local"
-              value={to}
-              aria-invalid={invalidDates}
-              onChange={(event) => {
-                setTo(event.target.value);
-                setPage(1);
-              }}
-            />
-          </Field>
-        </FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="log-scope">操作范围</FieldLabel>
+                <Select
+                  value={scope}
+                  onValueChange={(value) => {
+                    setScope(value);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger id="log-scope">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="all">全部操作</SelectItem>
+                      <SelectItem value="request">接口请求</SelectItem>
+                      <SelectItem value="task">系统任务</SelectItem>
+                      <SelectItem value="admin">管理员操作</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="log-outcome">执行结果</FieldLabel>
+                <Select
+                  value={outcome}
+                  onValueChange={(value) => {
+                    setOutcome(
+                      value as API.OperationLogResponse['outcome'] | 'all',
+                    );
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger id="log-outcome">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="all">全部结果</SelectItem>
+                      {Object.entries(outcomeLabels).map(([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {value === 'succeeded' ? '成功 / 状态更新' : label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="col-span-full sm:col-span-1">
+                <FieldLabel htmlFor="log-from">开始时间</FieldLabel>
+                <Input
+                  id="log-from"
+                  type="datetime-local"
+                  value={from}
+                  onChange={(event) => {
+                    setFrom(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </Field>
+              <Field data-invalid={invalidDates}>
+                <FieldLabel htmlFor="log-to">结束时间</FieldLabel>
+                <Input
+                  id="log-to"
+                  type="datetime-local"
+                  value={to}
+                  aria-invalid={invalidDates}
+                  onChange={(event) => {
+                    setTo(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </Field>
+            </CollapsibleContent>
+          </FieldGroup>
+        </Collapsible>
       </Form>
       <Item variant="muted">
         <ItemContent>
@@ -366,7 +404,7 @@ export function OperationLogsView() {
                           detailTrigger.current = event.currentTarget;
                           setSelected(item);
                         }}
-                        aria-label={`查看${item.description}详情`}
+                        aria-label={`查看详情，${item.description}`}
                       >
                         查看详情
                       </Button>
@@ -377,22 +415,28 @@ export function OperationLogsView() {
             />
           ) : (
             <PageEmptyNotice
-              title="暂无操作日志"
-              description="尚未产生符合条件的操作。可以调整筛选条件或稍后刷新。"
+              title={filtered ? '没有匹配的操作日志' : '暂无操作日志'}
+              description={
+                filtered
+                  ? '调整筛选条件或清除筛选后查看全部日志。'
+                  : '操作完成后，新的记录会显示在这里。'
+              }
             />
           )}
-          <PagePagination
-            ariaLabel="操作日志分页"
-            page={page}
-            pages={Math.ceil(logs.data.total / pageSize)}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            onPageSizeChange={(value) => {
-              setPageSize(value);
-              setPage(1);
-            }}
-            busy={logs.isFetching}
-          />
+          {logs.data.total > 0 || page > 1 ? (
+            <PagePagination
+              ariaLabel="操作日志分页"
+              page={page}
+              pages={Math.ceil(logs.data.total / pageSize)}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(value) => {
+                setPageSize(value);
+                setPage(1);
+              }}
+              busy={logs.isFetching}
+            />
+          ) : null}
         </>
       )}
       <Dialog

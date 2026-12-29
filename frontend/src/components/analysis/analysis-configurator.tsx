@@ -22,8 +22,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-
 import { AnalysisExecutionNotice } from './analysis-execution-notice';
+import { AnalysisLanguageField } from './analysis-language-field';
 
 const MAX_PROMPT_LENGTH = 4_000;
 
@@ -149,35 +149,13 @@ export default function AnalysisConfigurator({
             )}
           </FieldDescription>
         </Field>
-        <Field>
-          <FieldLabel htmlFor={controlId(inputKind, 'language')}>
-            输出语言
-          </FieldLabel>
-          <Select
-            onValueChange={(value) =>
-              updateDraft({ language: value as typeof language })
-            }
-            value={language}
-          >
-            <SelectTrigger
-              className="w-full"
-              id={controlId(inputKind, 'language')}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="zh-CN">简体中文</SelectItem>
-                <SelectItem value="en-US">English</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <FieldDescription>
-            {selected?.result_contract === 'screenplay-rewrite'
-              ? '与原文语言相同表示润色，不同表示跨语言改写。'
-              : '使用所选语言撰写结果。'}
-          </FieldDescription>
-        </Field>
+        <AnalysisLanguageField
+          id={controlId(inputKind, 'language')}
+          language={language}
+          onChange={(language) => updateDraft({ language })}
+          rewrite={selected?.result_contract === 'screenplay-rewrite'}
+          disabled={busy}
+        />
       </FieldGroup>
 
       <Field>
