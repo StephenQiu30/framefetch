@@ -111,7 +111,7 @@ def initialize_identity_tmpfs(root: Path | None = None) -> None:
 async def fetch_identity(
     site: str, task_id: str, deadline: datetime
 ) -> IdentityMaterial:
-    """Design 17 interface: no persistence, retries, redirects or ambient proxies."""
+    """Fetch identity without persistence, retries, redirects or ambient proxies."""
     operation: Path | None = None
     try:
         if deadline.tzinfo is None:
@@ -139,7 +139,7 @@ async def fetch_identity(
         response_limit = 2 * MAX_COOKIE_BYTES
         async with asyncio.timeout(remaining):
             async with httpx.AsyncClient(
-                # Design 17 §3.4 identity exception: the fixed host route uses
+                # The fixed host route for identity material uses
                 # Squid's always_direct rule, never a platform EgressBinding.
                 proxy=settings.runner_egress_proxy,
                 trust_env=False,

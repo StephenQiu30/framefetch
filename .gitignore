@@ -61,6 +61,5 @@ npm-debug.log*
 # Chrome's compiled declarative request rules are generated locally.
 /extension/_metadata/
 
-# Obsidian shared link settings are tracked; personal state stays local.
-/docs/.obsidian/*
-!/docs/.obsidian/app.json
+# Personal editor state is never part of the knowledge base.
+**/.obsidian/

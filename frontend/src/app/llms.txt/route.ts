@@ -29,7 +29,7 @@ Framefetch only processes content the user is authorized to use: public, free, n
 
 ${sourceRepositories.map(({ name, href, english }) => `- [${name}](${href}): ${english}`).join('\n')}
 - [English README](${siteConfig.repositoryUrl}/blob/main/README.en.md)
-- [System design](${siteConfig.repositoryUrl}/blob/main/docs/design/README.md)
+- [System design](${siteConfig.documentationUrl})
 - [Citation](${siteConfig.repositoryUrl}/blob/main/CITATION.cff)
 
 ## Facts

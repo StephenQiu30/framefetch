@@ -1,0 +1,10 @@
+.next
+node_modules
+.source
+next-env.d.ts
+pnpm-lock.yaml
+test-results
+playwright-report
+public
+content/**/*.md
+content/index.mdx

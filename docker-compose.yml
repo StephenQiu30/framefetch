@@ -1,6 +1,22 @@
 # Business services; application tuning defaults live in backend settings.
 name: framefetch
 services:
+  workspace:
+    build:
+      context: ./workspace
+    image: framefetch-workspace:local
+    container_name: framefetch-workspace
+    restart: unless-stopped
+    ports: ['127.0.0.1:8130:3000']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    networks: [workspace_net]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/docs').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
   migrate:
     build: &backend-build
       context: ./backend
@@ -379,6 +395,8 @@ volumes:
   browser_profiles:
     name: ${BROWSER_PROFILES_VOLUME_NAME:-video-server_browser_profiles}
 networks:
+  workspace_net:
+    driver: bridge
   app_net:
     ipam:
       config:

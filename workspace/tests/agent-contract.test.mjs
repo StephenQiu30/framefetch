@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import test from 'node:test';
+import { inspect, parseReference } from '../../agent/src/preflight.ts';
+import { read, repo } from './documents.mjs';
+
+const backend = resolve(repo, 'backend');
+const localPython = resolve(
+  backend,
+  '.venv',
+  process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+);
+const python =
+  process.env.PYTHON ?? (existsSync(localPython) ? localPython : 'python');
+
+// Use the producer's encoder and consumer's parser without starting either service.
+function published() {
+  return execFileSync(
+    python,
+    [
+      '-c',
+      `
+from datetime import UTC, datetime
+from sys import stdout
+from uuid import UUID
+from app.integrations.messaging.envelope import EventEnvelope
+
+job_id, run_id, event_id = (UUID(int=n) for n in (1, 2, 3))
+event = EventEnvelope(
+    schema_version=1, event_id=event_id, aggregate_id=job_id,
+    event_type="analysis.requested", occurred_at=datetime(2025, 1, 1, tzinfo=UTC),
+    payload={"job_id": str(job_id), "run_id": str(run_id), "run_no": 1, "version": 1},
+)
+stdout.buffer.write(event.to_bytes())
+`,
+    ],
+    { cwd: backend },
+  );
+}
+
+test('the Python producer and Node observer agree on a complete analysis event', async () => {
+  const bytes = published();
+  const event = JSON.parse(bytes.toString());
+  const { job_id, run_id, run_no } = event.payload;
+  const ref = { jobId: job_id, id: run_id, runNo: run_no };
+  assert.deepEqual(parseReference(bytes), ref);
+  for (const invalid of [
+    event.payload,
+    { job_id, run_id, run_no },
+    { ...event, event_type: 'download.requested' },
+    { ...event, aggregate_id: run_id },
+    { ...event, schema_version: 2 },
+    { ...event, payload: { ...event.payload, run_no: 0 } },
+    { ...event, payload: { ...event.payload, extra: true } },
+  ]) {
+    const raw = Buffer.from(JSON.stringify(invalid));
+    assert.equal(parseReference(raw), null);
+    assert.equal(await inspect({}, raw), 'invalid');
+  }
+  let reads = 0;
+  const db = {
+    analysisRun: {
+      findFirst: async ({ where }) => {
+        reads++;
+        assert.equal(where.id, ref.id);
+        assert.equal(where.jobId, ref.jobId);
+        assert.equal(where.job.activeRunId, ref.id);
+        assert.equal(where.cancelled, null);
+        return null;
+      },
+    },
+  };
+  assert.equal(await inspect(db, bytes), 'stale');
+  assert.equal(reads, 1);
+});
+
+test('protocol dependency versions match the reviewed engineering baseline', () => {
+  const { packages } = JSON.parse(read('../agent/package-lock.json'));
+  const standard = read('PROJECT.md');
+  for (const name of [
+    '@earendil-works/pi-agent-core',
+    '@earendil-works/pi-ai',
+    '@prisma/client',
+    'kafkajs',
+  ]) {
+    const installed = packages['node_modules/' + name];
+    assert.ok(installed?.version, name);
+    assert.ok(
+      standard.includes(name + '@' + installed.version),
+      name + ' review the SDK change and update PROJECT.md',
+    );
+  }
+});

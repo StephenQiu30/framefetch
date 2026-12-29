@@ -5,7 +5,7 @@ abstract: >-
   Framefetch is an open-source, self-hosted workflow for authorized video
   downloading, local MP4 import, screenplay processing and AI video analysis
   with Markdown and DOCX reports, built on FastAPI, Next.js, PostgreSQL,
-  Temporal, RabbitMQ and MinIO.
+  Kafka and MinIO.
 type: software
 version: 0.3.0
 date-released: "2026-10-20"

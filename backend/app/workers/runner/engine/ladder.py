@@ -1,4 +1,4 @@
-"""Bounded layer execution and task-scoped recovery from Design 17 §3.5."""
+"""Bounded resolver layers with task-scoped retries and context binding."""
 
 import asyncio
 import logging

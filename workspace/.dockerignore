@@ -1,0 +1,16 @@
+node_modules
+.next
+.source
+.local
+.env*
+.git
+playwright-report
+test-results
+*.tsbuildinfo
+archive
+tests
+AGENTS.md
+README.md
+CLAUDE.md
+**/.obsidian
+*.log

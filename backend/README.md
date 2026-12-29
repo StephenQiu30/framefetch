@@ -6,7 +6,7 @@ FastAPI API、下载/分析领域逻辑、异步 Worker、当前态数据库 SQL
 
 ## 解析引擎
 
-当前 Runner 通过 Registry 阶梯执行 HTTP 提取、证明准备和浏览器解析，统一使用 egress-proxy 与最终制品校验。宿主身份由 `workers/identity/` 的 cookie-source 和根 `extension/` 的 Chrome 扩展提供。运行命令见[根 README](../README.md)，协议、平台范围和验收状态只在[解析引擎](../docs/design/14-解析引擎.md)与[平台身份](../docs/design/15-平台身份.md)维护。
+当前 Runner 通过 Registry 阶梯执行 HTTP 提取、证明准备和浏览器解析，统一使用 egress-proxy 与最终制品校验。宿主身份由 `workers/identity/` 的 cookie-source 和根 `extension/` 的 Chrome 扩展提供。运行命令见[根 README](../README.md)，协议、平台范围和验收状态只在[解析引擎](../workspace/content/03-链接解析/design/01-解析引擎设计.md)与[平台身份](../workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md)维护。
 
 浏览器卷只保存浏览器原生状态；身份材料只在 Runner 内存与私有 tmpfs 中存在。样本位于 `scripts/fixtures/`，冷启动矩阵使用 `coldstart_cases.json`。组件健康不证明平台完整文件可用。
 
@@ -25,7 +25,7 @@ app/
 └── workers/          Worker、独立 Runner 及各自进程入口
 ```
 
-完整文件职责与依赖规则以根 PROJECT.md 为准。直接从定义模块导入业务符号；不维护平行 domain、顶层 runner、顶层技能资源或大量重导出。Runner 保留隔离容器与网络边界。
+完整文件职责与依赖规则见[工程规范](../workspace/PROJECT.md)。直接从定义模块导入业务符号；不维护平行 domain、顶层 runner、顶层技能资源或大量重导出。Runner 保留隔离容器与网络边界。
 
 公共接口不维护无实际兼容需求的版本目录或 URL 前缀。服务启动后可通过 `/docs` 访问 Swagger UI，通过 `/openapi.json` 获取供前端生成客户端的 OpenAPI 契约。
 
@@ -38,23 +38,21 @@ Web 登录、注册、退出和 Cookie 写操作都校验精确 Origin（缺失�
 
 浏览器登录、注册和退出通过同源 Web Locks 串行写 Cookie，避免另一标签页迟到的响应覆盖新身份。等待最多 30 秒；等待期间身份变化则取消这次操作，普通读取不占锁。Web 入口须使用 HTTPS（本地开发可用 localhost／回环地址）和支持 Web Locks 的现代浏览器；不支持时明确提示，不降级成无协调的凭据写入。
 
-Media Runner 从 `app/workers/runner/plugins/yt_dlp_plugins/` 加载可信站点提取器；平台差异由 Registry、薄插件与浏览器响应解析函数实现，所有媒体任务共用一个 session-runner。内容、阶梯及身份边界见[解析引擎](../docs/design/14-解析引擎.md)，不以 Generic 提取器或 Cookie 的存在自动开放未知站点。
+Media Runner 从 `app/workers/runner/plugins/yt_dlp_plugins/` 加载可信站点提取器；平台差异由 Registry、薄插件与浏览器响应解析函数实现，所有媒体任务共用一个 session-runner。内容、阶梯及身份边界见[解析引擎](../workspace/content/03-链接解析/design/01-解析引擎设计.md)，不以 Generic 提取器或 Cookie 的存在自动开放未知站点。
 
 管理员只读接口 `GET /api/admin/provider-runtime/engine-catalog` 查询 Runner 实际安装的提取器、插件与版本快照；不会访问平台或读取账号材料，提取器数量不代表可下载的平台数。
 
-本轮保留原页面与表单，恢复 `GET /api/analysis-skills` 及视频／文档原分析创建语义。目录保留默认提示词等原字段，请求支持中／英文与4000字自定义提示词；实际正式契约由OpenAPI生成。优化内置方法加载、完整来源、依据及输出内容，使用适合任务的原结果契约和报告布局，不建立双源工作台。实现及真实验收状态见执行计划。
+## 分析与报告
 
-剧本综合分析通过完整固定 screenwriting／drama 方法与引用资源执行。上游原样包及逐文件哈希位于 `app/services/analysis/skills/upstream/`；宿主 Codex 只获得本次冻结包的只读 Markdown 工具，不获得通用 shell／网络权限。API／Claude 路径在完整引用能力不支持时于模型调用前拒绝。其他已保存上游包尚不代表拉片、公众号排版、翻译或配图功能已启用；实际验收与剩余条件见[影视 Skill 计划](../docs/plan/PLAN-影视Skill接入.md)。
+`GET /api/analysis-skills` 返回当前可用的[内置方法](../workspace/content/07-AI分析/design/03-内置Skill与报告设计.md)。视频和文档从自己的资源创建分析。API 在 PostgreSQL 事务内保存 Job、Run、固定来源和 Outbox。服务端 `analysis-worker` 消费分析事件，对外调用只允许官方模型服务。结果通过业务校验后交给报告发布流程。
 
-API 在 PostgreSQL 事务内保存 AnalysisJob／Run、固定来源与 Outbox，宿主 Worker 在 Temporal `ff-skill` 执行；模型调用复用 Step 日志，未知回执不自动重发，方法实际执行类型与资源约束由内置定义控制。没有作品、母稿、人工版本确认、预算表单、文章写作或图卡制作。活动 creation 接口与执行注册清退，原数据库数据保留；既有 analysis 历史 reader 仍校验 owner。正式实现状态和重新验收见[执行计划](../docs/plan/PLAN-内置Skill能力整合.md)。
-
-内置 `local-codex` 不可删除或改造为第三方结构；模型和线路仅由数据库 Web Profile 决定，`.env` 只保留宿主机 CLI 二进制路径。
+每次执行按冻结的方法、材料和预算装配允许的只读工具。上游原件与来源见 [NOTICE](app/services/analysis/skills/NOTICE.md)，适配放在原件外。步骤结果与调用摘要由[分析 Harness](../workspace/content/07-AI分析/design/02-分析Harness设计.md)管理。未知回执先对账，不能自动重复调用。
 
 ## 自动去水印 Worker
 
 URL 视频下载自动进入去水印队列；首页“视频去水印”上传入口复用媒体导入。
 原片保留，处理失败不阻塞原片下载。支持范围、模型校验值与实测效果见
-[视频去水印设计](../docs/design/16-视频去水印.md)和[验收记录](../docs/plan/PLAN-视频去水印.md)。
+[视频去水印设计](../workspace/content/05-下载与交付/design/02-去水印派生设计.md)和[实施计划](../workspace/content/05-下载与交付/plan/02-去水印派生实施计划.md)。
 推理进程运行在宿主机的独立 Python 3.12 环境，不向 API 镜像安装 PyTorch，
 不使用平台 Cookie。宿主需提供 `ffmpeg`、`ffprobe`，至少 6 GiB 临时磁盘空间。
 
@@ -91,16 +89,13 @@ uv run python -m app.workers.watermark \
 
 Apple Silicon 使用 `mps`；CPU 可使用 `cpu`，性能证据见验收记录。
 `cuda` 入口需在对应 CUDA 主机验证，当前实测不包含 CUDA。
-Worker 复用现有数据库、MinIO 和 RabbitMQ 配置，生产由宿主进程管理器保持运行。
-RabbitMQ 业务账号需要声明并读写 `video.watermark` / `video.watermark.dead`，
-以及既有业务交换机权限；拓扑由业务代码幂等创建。不运行 Worker 时任务保持等待，
-页面显示服务未连接，重新上线后消费积压。媒体和模型文件均在忽略目录，不提交 Git。
+Worker 复用现有数据库、MinIO 和消息配置，生产由宿主进程管理器保持运行。核对 `video.watermark` 及对应死信主题的权限。Worker 不在线时，任务保持等待，页面提示未连接。重新上线后先检查任务当前归属再消费积压。媒体和模型文件均保存在忽略目录。
 
 ## 资源准入
 
-Registry 的阶梯、出口、identity 与 content_scope 统一遵循[解析引擎](../docs/design/14-解析引擎.md)。`POST /api/download-intents` 在事务提交后返回 202，Outbox 直接启动单 resolve Activity 的 InspectionWorkflow，ff-inspect 保留两个槽。解析使用 120 秒总期限，业务库保存 generation、当前状态、结果及 ExecutionContext，不保存预算或操作账本；取消传播到 Runner 进程组。下载 Job 继续通过 RabbitMQ lease/heartbeat 执行。解析按每日任务计量、零下载字节；同幂等键重放不重复计量。
+Registry 的阶梯、出口、身份与内容范围遵循[解析引擎](../workspace/content/03-链接解析/design/01-解析引擎设计.md)。`POST /api/download-intents` 在事务提交后返回 202。Outbox 投递解析请求，[工作流](../workspace/content/08-工作流编排/design/01-任务调度与恢复设计.md)负责消费与取消。业务库保存意图世代、状态、结果和非敏感摘要。按每日任务计量，解析本身不产生下载字节，同幂等键重放不重复计量。
 
-高成本路由显式声明速率策略，PostgreSQL 在资源/run/outbox 创建事务内统一检查账户及全局配额。配置入口为 `RATE_LIMIT_POLICIES` 与 `QUOTA_LIMITS`；幂等重放不重复扣减，取消释放活跃名额，物理清理完成后释放保留存储。报告超限是可见的终态失败；取消后迟到的报告只进入清理流程。完整计量口径和生产边界见 [配额与容量](../docs/design/05-准入配额与容量.md)。
+高成本路由显式声明速率策略，PostgreSQL 在资源/run/outbox 创建事务内统一检查账户及全局配额。配置入口为 `RATE_LIMIT_POLICIES` 与 `QUOTA_LIMITS`；幂等重放不重复扣减，取消释放活跃名额，物理清理完成后释放保留存储。报告超限是可见的终态失败；取消后迟到的报告只进入清理流程。完整计量口径和生产边界见 [配额与容量](../workspace/content/02-账户与资源/design/01-账户会话与配额设计.md#3-资源控制)。
 
 分片上传使用 AWS SDK 的 SigV4 查询签名绑定每片精确长度，MinIO 在接收时拒绝长度不匹配；Next.js 上传代理保留 `Content-Length`。可用隔离 MinIO 运行 `TEST_MINIO_ENDPOINT=... TEST_MINIO_ACCESS_KEY=... TEST_MINIO_SECRET_KEY=... uv run pytest tests/integration/test_upload_size_boundary.py`；设置 `TEST_NEXT_UPLOAD_ORIGIN` 可一并验证独立前端代理。
 
@@ -117,24 +112,9 @@ uv run python -m app.main
 
 该命令是后端模块调试入口，不替代完整本地拓扑中的 Worker、Runner 与前端构建。
 
-宿主机 AI Worker 不属于 Compose，默认作为本机 Codex App Server Worker 独立受监督；第三方 Provider 从 Web 管理页选择，不通过额外启动脚本或 `.env` 切换。只使用跨平台 Agent 管理入口：
+API 默认监听 `8111`，Web 使用 `8101`。`/health/live` 检查进程存活，`/health/ready` 在受限时间内检查核心依赖。分析能力另查工作流连接、Worker 心跳、官方服务配置与任务回执。
 
-```bash
-uv sync --frozen --dev
-uv run python -m app.workers.analysis.agent_cli doctor
-uv run python -m app.workers.analysis.agent_cli install
-uv run python -m app.workers.analysis.agent_cli status
-```
-
-上述命令默认读取仓库根目录 `.env`。当业务容器通过 `.env.prod` 运行时，宿主机
-Agent 必须显式使用同一环境文件，避免 API、队列和对象存储落到不同环境：
-
-```bash
-uv run python -m app.workers.analysis.agent_cli doctor --env-file ../.env.prod
-uv run python -m app.workers.analysis.agent_cli install --env-file ../.env.prod
-```
-
-API 固定监听 `8111`，前端固定监听 `8101`。API `/health/live` 只证明进程存活；`/health/ready` 还会在有界超时内检查数据库结构、MinIO、RabbitMQ 与 Redis。宿主机 AI Worker 在 `ff-skill` 队列执行内置 Skill 分析 Workflow，使用协议版本 5 的心跳，与 Temporal 断连时自动重连，并由系统服务监督进程；Worker 离线期间任务保持排队，恢复后继续观察，未知模型调用不会自动重发。没有 AI Worker 的部署必须显式设置 `ANALYSIS_ENABLED=false` 并重建 API。
+在仓库根目录使用 `docker compose ps api worker analysis-worker session-runner` 查看服务状态。运行分析需要启用 `ANALYSIS_ENABLED`，并由管理员在 Web 中配置授权的官方 API。不得挂载、复制或依赖宿主机 CLI 凭据。生产运行与回退见[部署说明](../workspace/content/11-运维与治理/01-部署与回退.md)。
 
 ## 测试目录
 
@@ -157,16 +137,16 @@ API 使用 `runtime.py` 定义类型化的 `ApiServices`，在 `app.state.servic
 
 ## 统一 AI API 接入
 
-管理员可在 AI 服务中选择 OpenRouter 或 OpenAI 兼容 API。OpenRouter 使用官方固定 Base URL，读取公开模型目录后选择模型；视频要求图像输入与结构化输出。通用兼容线路自行填写模型、Base URL 和 Key，服务须支持图像与 JSON 输出。API 线路无需 CLI，但现有宿主分析 Worker、FFmpeg 与基础服务仍需运行。修改服务地址或引擎时必须重新提供 Key。设计、能力边界及验收见 [AI 分析](../docs/design/09-AI分析.md)。
+Web 管理界面提供火山引擎方舟、DeepSeek 和 OpenAI 官方服务预设。按实际输入类型核对模型能力，视频需支持图像输入。服务探测与真实分析分别验证。密钥只在服务端加密保存，配置和验收见[官方模型接入](../workspace/content/07-AI分析/design/01-官方模型接入设计.md)。
 
-Web JSON 响应及全局异常统一遵循 [PROJECT.md §3.1](../PROJECT.md#51-响应与异常)。持久化代码在 repositories 内按业务聚合；业务路由使用 ApiResponseRoute，生成契约随注解自动更新。
+Web JSON、二进制和原生协议见[自托管与接口](../workspace/content/01-产品与接口/design/01-自托管与接口设计.md)。业务路由用 `ApiResponseRoute`，修改类型注解后重新导出契约并检查生成客户端。
 
 ## 系统操作日志
 
-管理员日志入口、记录范围、故障语义和部署验证见[解析与处理记录](../docs/design/06-解析意图.md)。
+管理视图的访问与统计边界见[工作台设计](../workspace/content/09-Web体验/design/01-工作台与管理设计.md#公开与管理)，故障归类和恢复见[运行手册](../workspace/content/11-运维与治理/04-故障定位与恢复.md)。
 
 
-Temporal 回归默认复用已有服务：地址来自 `TEST_TEMPORAL_ADDRESS`，未设置时使用 `Settings.temporal_address`（默认 `127.0.0.1:7233`）。例如执行 `TEST_TEMPORAL_ADDRESS=127.0.0.1:7233 uv run pytest tests/integration/test_intent_messaging.py tests/integration/test_builtin_skill_workflow.py`。本地测试不启动另一套 Temporal；仅显式设置 `TEST_TEMPORAL_START_LOCAL=true` 时，SDK 才启动隔离测试服务，复用已有 CLI，无 CLI 时下载 v1.8.2；GitHub CI 使用此选项。测试只使用 `framefetch-test` 命名空间和 PostgreSQL 隔离 schema，不消费业务命名空间。测试覆盖确认丢失、Worker 重启、取消、History replay 以及模型调用中断后不重发，不替代真实平台与模型验收。
+消息回归需覆盖确认丢失、Worker 重启、重复投递、取消和模型请求中断。单元验证用受控时钟与替身，集成测试仅使用隔离数据库、测试主题和独立消费组。先读[恢复计划](../workspace/content/08-工作流编排/plan/01-任务调度与恢复实施计划.md)和[运行差异](../workspace/content/11-运维与治理/03-架构治理台账.md#待确认的运行边界)，不要中断业务作业或重放未知结果。
 
 ## 冷启动矩阵
 
@@ -177,16 +157,16 @@ backend/.venv/bin/python backend/scripts/coldstart_matrix.py --platforms bilibil
 backend/.venv/bin/python backend/scripts/coldstart_matrix.py --all
 ```
 
-两种模式都自动等待 `/tmp/framefetch-runtime.lock`，取得锁后从固定容器的 Compose project label 识别现有项目，避免 worktree 名引起新网络或容器冲突，再从当前 worktree 构建并重建 api、worker、session-runner。`--env-file` 默认为现有 `.env`，不修改该文件；不执行 schema.sql，也不启动或重置 PostgreSQL、RabbitMQ、Temporal、MinIO。Runner 和 Worker 换用本次专属工作卷，Runner 使用本次专属浏览器卷以及空的 tmpfs/HOME/XDG 缓存；日常卷不清理。运行结束（含错误、Ctrl-C 和 SIGTERM）恢复日常卷，删除本次临时卷并释放锁。SIGKILL 或宿主机断电无法执行清理，需核实 owner 和进程后人工恢复，不能删除其他阶段仍持有的锁。
+两种模式都自动等待 `/tmp/framefetch-runtime.lock`，取得锁后从固定容器的 Compose project label 识别现有项目，避免 worktree 名引起新网络或容器冲突，再从当前 worktree 构建并重建 api、worker、session-runner。`--env-file` 默认为现有 `.env`，不修改该文件；不执行 schema.sql，也不启动或重置 数据库、消息服务或对象存储。Runner 和 Worker 换用本次专属工作卷，Runner 使用本次专属浏览器卷以及空的 tmpfs/HOME/XDG 缓存；日常卷不清理。运行结束（含错误、Ctrl-C 和 SIGTERM）恢复日常卷，删除本次临时卷并释放锁。SIGKILL 或宿主机断电无法执行清理，需核实 owner 和进程后人工恢复，不能删除其他阶段仍持有的锁。
 
 身份冷启动验收带 `--cookie-source-label <实际 LaunchAgent label>` 重启已安装的 cookie-source；省略该参数时没有验证身份服务冷启动，需要身份的样本保持阻塞。
 重启后最多等待 45 秒，通过携带 Runner Bearer 的宿主 `/status` 确认扩展已重新认证连接，再开始样本；等待过程中不读取 Cookie。错误令牌或重连超时会使本轮退出 2，并执行日常卷恢复与临时卷清理。
 
-脚本仅调用正式 HTTP API：创建下载意图、轮询 Temporal 解析结果、查询 InspectionResponse、选择达到最低规格的格式、创建 RabbitMQ 下载、取回发布的 Artifact。文件通过鉴权 `/api/downloads/{id}/file` 下载，核对 Content-Length 与 ETag/SHA-256，再进行 ffprobe 和 `ffmpeg -xerror` 全片解码。独立完整时长的容差与 Runner 相同：`max(3 秒, 2% × 完整时长)`；若部署修改了 Runner 容差，使用 `--duration-tolerance` 传入同一个值。规格核对包括尺寸、编解码器、容器、帧率档与动态范围；身份和出口读取正式响应中的 execution_context。
+脚本仅调用正式 HTTP API：创建下载意图、轮询解析结果、查询 InspectionResponse、选择达到最低规格的格式、提交下载任务、取回发布的 Artifact。文件通过鉴权 `/api/downloads/{id}/file` 下载，核对 Content-Length 与 ETag/SHA-256，再进行 ffprobe 和 `ffmpeg -xerror` 全片解码。独立完整时长的容差与 Runner 相同：`max(3 秒, 2% × 完整时长)`；若部署修改了 Runner 容差，使用 `--duration-tolerance` 传入同一个值。规格核对包括尺寸、编解码器、容器、帧率档与动态范围；身份和出口读取正式响应中的 execution_context。
 
 `--platforms a,b` 只运行指定 registered 平台，要求每个平台至少两部不同作品；`--all` 要求样本平台集合与正式 `GET /api/providers` 的 registered 集合严格相等，缺少或多出平台都报错。当前该 API 暴露 25 个 Registry profiles；Generic fallback 和未配置的 PeerTube 不在该集合中。启用新的 registered 平台后必须补充样本，否则全量模式不能运行。脚本不导入 Runner，也不从静态平台状态推断通过。
 
-样本在 `scripts/fixtures/coldstart_cases.json`，每条包含作品 ID、范围、正例/受保护负例、needs_identity、时长来源、可访问性证据和最低规格。视频号 `official_share` 只要求注明日期的匿名分享／元宝／微信官方 feed 元数据对应证据；候选文件时长用于交付一致性校验，报告明确公开免费标签、独立原长与原作品完整性未证实，规则见[平台身份第 6 节](../docs/design/15-平台身份.md#6-视频号元宝解析)。其他范围仍要求独立原长与原有内容范围证据。`verified` 证据须有核实日期；其他范围的独立时长不得来自被测流或历史 yt-dlp 测试预期。当前 fixture 包含待核实候选：缺失该范围要求的证据会在 JSON/Markdown 明确保留，即使文件交付也只能记为阻塞。视频号不把候选文件时长写成独立原长。缺少必需证据的候选不满足[解析引擎第 12 节](../docs/design/14-解析引擎.md#12-冷启动矩阵)的有效正例要求，需要在平台可访问后替换或补齐证据。受保护负例只有独立保护证据成立且 API 返回 content_protected 才记为 `protected_negative`，不参与平台通过判定。平台通过要求全部正例完整通过，至少两部不同作品。
+样本在 `scripts/fixtures/coldstart_cases.json`，每条包含作品 ID、范围、正例/受保护负例、needs_identity、时长来源、可访问性证据和最低规格。视频号 `official_share` 只要求注明日期的匿名分享／元宝／微信官方 feed 元数据对应证据；候选文件时长用于交付一致性校验，报告明确公开免费标签、独立原长与原作品完整性未证实，规则见[平台身份第 6 节](../workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md#6-视频号元宝解析)。其他范围仍要求独立原长与原有内容范围证据。`verified` 证据须有核实日期；其他范围的独立时长不得来自被测流或历史 yt-dlp 测试预期。当前 fixture 包含待核实候选：缺失该范围要求的证据会在 JSON/Markdown 明确保留，即使文件交付也只能记为阻塞。视频号不把候选文件时长写成独立原长。缺少必需证据的候选不满足[冷启动矩阵](../workspace/content/11-运维与治理/02-平台文件验收.md#冷启动矩阵)的有效正例要求，需要在平台可访问后替换或补齐证据。受保护负例只有独立保护证据成立且 API 返回 content_protected 才记为 `protected_negative`，不参与平台通过判定。平台通过要求全部正例完整通过，至少两部不同作品。
 
 结果、文件、ffprobe、完整解码日志及构建/恢复日志存到 `artifacts/coldstart/<UTC 时间>/`，可用 `--output artifacts/coldstart/<唯一名称>` 指定；目录必须不存在，避免覆盖旧证据。`matrix.json` 与 `matrix.md` 每条完成后更新，保存实际上下文、时长、大小、SHA-256、耗时和安全的失败证据。退出码：0 为选中平台全部通过，1 为完成矩阵但有失败/阻塞，2 为配置、启动或恢复错误。平台通过只依据有效样本的完整交付；阶段运行不能代替全平台验收。
 
@@ -211,5 +191,13 @@ WPC 不复用 Playwright context，也不操作宿主 Chrome。
 `.local-runtime/identity/runner.env` 自动向 Runner 传入独立 Bearer；验收脚本也从同一文件
 读取令牌用于宿主就绪检查，不需要终端导出。复用标志不会安装服务、读取配对密钥或绕过身份校验。
 `--reuse-cookie-source` 只允许与 `--platforms` 一起使用，`--all` 会在构建、重启或创建结果目录前拒绝此组合，避免把宿主热服务当作最终冷启动证据。
-机房出口必须实际注入登录身份，仍须两条独立公开、免费、非 DRM
-正例通过完整文件校验；当前可用性与实测结果见[验证状态](../docs/design/14-解析引擎.md#13-验证状态)。
+机房出口必须实际注入登录身份，并用两条独立、公开、免费且无 DRM 的正例完成文件校验。
+完整文件、冷启动、身份和客户端的证据分别核对，见[平台文件验收](../workspace/content/11-运维与治理/02-平台文件验收.md)。
+
+## Kafka 投递验证
+
+在 backend 目录执行 `uv run --frozen python -m app.workers.check_kafka`，按当前环境检查全部业务主题及其死信主题。命令只读主题和消费组元数据，不输出组名、不创建主题、不加入消费组，也不阻塞 API 启动。退出码 0 表示分区数量和 Leader 满足单个 Worker 进程的配置，且消费组元数据可读。1 表示主题缺失、容量不足、分区不可用或组协调器还在恢复。2 表示配置、权限或连接检查失败。检查范围包括可选分析和去水印主题，下载服务可以独立运行。
+
+解析需要 2 个分区，下载按 `DOWNLOAD_WORKER_THREADS`，导入校验和报告发布各按 `IMPORT_REPORT_WORKERS`，其余主题至少 1 个分区。多实例时按同一消费组的总成员数核对。已有主题扩分区可能改变聚合键的分区归属，切换前先排空在途任务。
+
+使用已有测试 Broker 和 PostgreSQL，在 backend 目录设置 `TEST_KAFKA_BOOTSTRAP_SERVERS` 后运行 `uv run --frozen pytest tests/integration/test_kafka_delivery.py`。测试向 `framefetch.test.delivery` 写入随机标识并使用独立消费组，验证处理前中断可以重读、成功后只提交当前分区的下一位置。第二个用例用隔离数据库模式模拟发布回执丢失，检查同一事件重复投递时只解析一次。媒体 Runner 使用测试替身。未设置 Broker 地址时跳过，不连接业务消费组。使用禁用自动建主题的集群时先提供测试主题。

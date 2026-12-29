@@ -2,26 +2,27 @@
   "calibration_only": true,
   "production_runtime_output": false,
   "material_kind": "repository_text",
-  "source_scope": "Current local project documentation and Web article code; no provider call or private material.",
+  "source_scope": "Frozen repository text for editorial calibration. No provider call or private material.",
+  "source_revision": "c857079e130eaddd8d7f9cc029f7e4d01fd31c29",
   "sources": [
     {
       "id": "source-1",
-      "path": "README.md",
+      "git_blob": "6d6c6beaf58a40a4ce01950d3e14d17094b1b26b",
       "sha256": "cf02b1ed1c0bfd1f0f8ff7ef95ff955820168c5f9cc0697e0f90540b1b7ad2ba"
     },
     {
       "id": "source-2",
-      "path": "docs/design/10-AI分析.md",
+      "git_blob": "fcd2a73e18894f4cd65a17f32a60e718fcaa4902",
       "sha256": "88838391d6c5c2343a8171901942a54e0382391e4532b74b761735ac7e2fcb65"
     },
     {
       "id": "source-3",
-      "path": "backend/app/services/analysis/rules/contracts.py",
+      "git_blob": "61542865c8646795bafa467645f7287abdf8f13c",
       "sha256": "d53e0d7ef486fee115f2b2669be9ff46ef0ae65fbae79dcef303a93f276f3804"
     },
     {
       "id": "source-4",
-      "path": "frontend/src/components/analysis/analysis-article-result-view.tsx",
+      "git_blob": "cbf680ee9449e1a6f5d57bde649f4bf255577c24",
       "sha256": "4bfaeb70bd38793de19b34774be0e2552481c3408dd91bd7f6bca5edb8265735"
     }
   ],

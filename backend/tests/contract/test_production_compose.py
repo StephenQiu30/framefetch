@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.compose import assert_workspace_isolated
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -56,6 +57,7 @@ def test_production_compose_isolates_configuration_and_disables_watch(
         check=True,
     )
     services = json.loads(result.stdout)["services"]
+    assert_workspace_isolated(services)
     assert services["worker"]["environment"]["IMPORT_REPORT_WORKERS"] == "3"
     if external_broker:
         assert {
@@ -80,6 +82,11 @@ def test_production_compose_isolates_configuration_and_disables_watch(
         assert services[name]["environment"]["MINIO_PUBLIC_SECURE"] == "true"
     assert "AUTH_JWT_SECRET" not in services["session-runner"]["environment"]
     assert "DATABASE_URL" not in services["session-runner"]["environment"]
+    workspace = services["workspace"]
+    assert workspace["ports"][0]["host_ip"] == "127.0.0.1"
+    assert not workspace.get("environment")
+    assert not workspace.get("depends_on")
+    assert not workspace.get("volumes")
 
     (tmp_path / ".env.prod").write_text("SITE_URL=https://production.invalid\n")
     missing = subprocess.run(

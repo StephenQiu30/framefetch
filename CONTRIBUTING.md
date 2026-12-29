@@ -1,15 +1,16 @@
 # 贡献指南
 
-感谢你改进帧取服务端。开始前请阅读 [AGENTS.md](AGENTS.md) 与 [PROJECT.md](PROJECT.md)；运行方式见 [README.md](README.md)，安全问题按 [SECURITY.md](SECURITY.md) 私下报告。
+感谢你改进帧取服务端。开始前请阅读 [AGENTS.md](AGENTS.md) 与 [PROJECT.md](workspace/PROJECT.md)；运行方式见 [README.md](README.md)，安全问题按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ## 模块
 
 | 目录 | 内容 |
 | --- | --- |
 | `backend/` | FastAPI、Worker、Runner、当前态 SQL 与 Python 测试 |
+| `agent/` | 分析事件观察、受限模型网关、Pi 步骤与 Prisma 映射 |
 | `frontend/` | Next.js Web 与生成的 OpenAPI 客户端 |
 | `extension/` | Chrome 身份扩展 |
-| `docs/` | Obsidian 文档库：产品需求、系统设计与执行计划 |
+| `workspace/` | Fumadocs 知识站、工程规范、验收与实施计划 |
 
 ## 本地检查
 
@@ -23,7 +24,15 @@ uv run --frozen mypy app
 uv run --frozen pytest -q -rs
 ```
 
-前端，从 `frontend/` 执行：
+在 `agent/` 验证[模型服务边界](workspace/content/07-AI分析/design/04-Agent服务与模型网关设计.md)。以下测试只用本地替身，不读取真实模型凭据。
+
+```bash
+npm ci --ignore-scripts
+npm run build
+npm test
+```
+
+在 `frontend/` 检查前端。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -46,13 +55,20 @@ node --test extension/*.test.cjs
 node backend/scripts/check_docs.mjs
 ```
 
-本机检查复用已运行的基础服务，不为验证另起数据库或覆盖 `.env`。涉及运行时、依赖或容器时，额外验证 `docker compose config` 与 `docker compose -f docker-compose-env.yml config` 可解析，并用 `docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose-prod.yml config --quiet` 检查生产配置，并按需构建镜像。生产环境隔离、必填配置和禁用监听由 Compose 契约测试覆盖。
+在 `workspace/` 中使用 Node 24、项目固定的 pnpm 和 Python 3.12。构建后的独立服务检查会使用空闲本机端口。涉及阅读界面的变更还应运行[浏览器检查](workspace/README.md#浏览器检查)。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm check
+```
+
+运行时、依赖或容器变化按[部署与回退](workspace/content/11-运维与治理/01-部署与回退.md)检查开发、生产覆盖和基础设施配置，按影响验证镜像和健康。复用已有基础服务，保留私有环境文件。
 
 ## CI
 
-文档编写与沉淀遵循 [docs/AGENTS.md](docs/AGENTS.md)。
+文档按 [Workspace 规范](workspace/AGENTS.md)维护。实现和验证需要可追踪的主设计、产品验收和实施计划，入口见[工程 Harness](workspace/content/10-研发工作区/design/02-工程Harness设计.md)。
 
-GitHub Actions 的 `Backend tests`、`Frontend tests` 与 `Docs` 是每次推送和 PR 的必跑检查，任一失败即 CI 失败。前端 Job 从后端源码导出 OpenAPI 并检查生成差异；`Docs` Job 运行身份扩展测试、文档链接与锚点检查。后端 Job 安装 Redis 与 FFmpeg 测试工具，并输出环境或平台限制导致的跳过原因。完整 Compose 启停、真实平台下载与发布演练按变更范围在本地验收，不在 CI 执行。
+[GitHub Actions](.github/workflows/ci.yml) 中的 `Backend tests`、`Agent tests`、`Frontend tests` 和 `Workspace` 覆盖后端、模型服务、生成契约、Web 与知识站。Workspace 会运行身份扩展测试、文档链接和锚点检查、代码规范、类型检查、跨语言事件与工程契约、生产构建及独立服务测试。后端输出因环境或平台限制而跳过的用例及原因。真实平台交付、浏览器和发布演练按改动范围另行验收。
 
 缓存只复用依赖下载，不跳过锁文件安装、代码生成、测试或构建。main 的 CI 按提交 SHA 独立运行；PR 的新提交会取消同一 PR 的旧运行。
 

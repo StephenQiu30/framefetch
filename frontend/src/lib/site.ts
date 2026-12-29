@@ -62,7 +62,7 @@ export const siteConfig = {
     'Framefetch is a self-hosted open-source workflow for authorized video parsing, local media import, screenplay processing, and AI video analysis with Markdown and DOCX reports.',
   repositoryUrl: serverRepository.href,
   desktopRepositoryUrl: desktopRepository.href,
-  documentationUrl: `${serverRepository.href}/tree/main/docs`,
+  documentationUrl: `${serverRepository.href}/blob/main/workspace/content/index.mdx`,
   mobileRepositoryUrl: mobileRepository.href,
   licenseUrl: `${serverRepository.href}/blob/main/LICENSE`,
   maintainer: {

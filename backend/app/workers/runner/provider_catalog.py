@@ -1,4 +1,4 @@
-"""Built-in profiles and Design 17's initial engine declarations."""
+"""Built-in platform profiles and their resolver layer declarations."""
 
 from dataclasses import replace
 from urllib.parse import SplitResult

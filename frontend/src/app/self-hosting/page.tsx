@@ -241,11 +241,7 @@ export default function SelfHostingPage() {
           </NavigationMenuItem>
           <NavigationMenuItem>
             <NavigationMenuLink asChild>
-              <Link
-                href={`${siteConfig.repositoryUrl}/blob/main/docs/design/README.md`}
-              >
-                系统设计
-              </Link>
+              <Link href={siteConfig.documentationUrl}>系统设计</Link>
             </NavigationMenuLink>
           </NavigationMenuItem>
           <NavigationMenuItem>

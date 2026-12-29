@@ -27,7 +27,7 @@ from app.workers.runner.service import MediaRunnerService
 from app.workers.runner.workspace import WorkspaceLimits, WorkspaceManager
 from helpers import download_request, settings
 
-# Independently transcribed from Design 17 section 4.
+# Keep these expected capabilities independent of the runtime registry.
 _DECLARATIONS = {
     "bilibili": ("L1", "cn", "prefer", "public"),
     "youtube": ("L2,L3", "global", "prefer", "public"),

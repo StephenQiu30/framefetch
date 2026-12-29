@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.compose import assert_workspace_isolated
 
 ROOT = Path(__file__).resolve().parents[3]
 TOKEN = "synthetic-runner-token-with-at-least-32-bytes"
@@ -38,6 +39,7 @@ def test_normal_compose_start_scopes_installed_identity_to_runner(
             check=True,
         )
         services = json.loads(result.stdout)["services"]
+        assert_workspace_isolated(services)
         for name, service in services.items():
             values = service.get("environment", {})
             assert "COOKIE_SOURCE_PAIRING_KEY" not in values

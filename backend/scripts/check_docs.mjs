@@ -1,70 +1,91 @@
-// 文档链接与锚点检查：在仓库根目录执行 node backend/scripts/check_docs.mjs。
+// Run from any directory in a full checkout. No installed workspace packages needed.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import path from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-  cwd: root,
-  encoding: 'utf8',
-}).split('\0').filter(Boolean);
-const documents = [...new Set(files)].filter(
-  (file) =>
-    /\.mdx?$/.test(file) &&
-    existsSync(path.join(root, file)) &&
-    (file.startsWith('docs/') ||
-      /^(AGENTS|PROJECT|CONTRIBUTING|SECURITY|design|BACKLOG|README(\.en)?)\.md$/.test(file) ||
-      /^(backend|frontend)\/(README|AGENTS)\.md$/.test(file)),
+const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const paths = new Set(
+  execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  }).split('\0').filter(Boolean),
 );
+const documents = [...paths].filter((file) =>
+  /^(?:[^/]+|(?:agent|backend|frontend|workspace|extension|infrastructure(?:\/identity)?)\/[^/]+|workspace\/content\/.+)\.mdx?$/.test(file)
+  && existsSync(join(root, file)),
+);
+const errors = [];
+const cache = new Map();
 
-// 与 GitHub、Obsidian 一致的标题锚点。
-function anchors(markdown) {
-  const seen = new Map();
-  const result = new Set();
-  let fenced = false;
-  for (const line of markdown.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    const heading = !fenced && line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
-    if (!heading) continue;
-    const base = heading[1]
-      .replace(/<[^>]+>/g, '')
-      .replace(/[`*_~]|\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-      .replace(/\s/g, '-');
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    result.add(count ? `${base}-${count}` : base);
+function inspect(file) {
+  if (cache.has(file)) return cache.get(file);
+  const lines = readFileSync(join(root, file), 'utf8').split(/\r?\n/);
+  const anchors = new Set();
+  const links = [];
+  let fence;
+  for (const [index, line] of lines.entries()) {
+    const delimiter = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      if (delimiter?.startsWith(fence)) fence = undefined;
+      continue;
+    }
+    if (delimiter) {
+      fence = delimiter;
+      continue;
+    }
+    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      const base = heading[1].replace(/<[^>]+>/g, '')
+        .replace(/\[([^\]]*)\]\([^)]+\)/g, '$1').trim().toLowerCase()
+        .replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+      let slug = base;
+      for (let count = 1; anchors.has(slug); count++) slug = `${base}-${count}`;
+      anchors.add(slug);
+    }
+    const prose = line.replace(/(`+).*?\1/g, '');
+    for (const [, id] of prose.matchAll(/<[^>]*\bid=["']([^"']+)["']/g)) anchors.add(id);
+    for (const [, href, reference] of prose.matchAll(/\]\(<?([^\s)>]+)>?(?:\s+["'][^"']*["'])?\)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)>?/g)) {
+      links.push([index + 1, href ?? reference]);
+    }
   }
+  const result = { anchors, links };
+  cache.set(file, result);
   return result;
 }
 
-const errors = [];
 for (const file of documents) {
-  const text = readFileSync(path.join(root, file), 'utf8');
-  let fenced = false;
-  for (const line of text.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced) continue;
-    for (const [, target] of line.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
-      if (/^([a-z]+:|\/)/i.test(target)) continue;
-      const [rawPath, anchor] = target.split('#');
-      const resolved = rawPath ? path.resolve(path.dirname(path.join(root, file)), decodeURI(rawPath)) : path.join(root, file);
-      if (!existsSync(resolved)) {
-        errors.push(`${file}: 链接目标不存在 ${target}`);
-        continue;
-      }
-      if (anchor && /\.mdx?$/.test(resolved) && statSync(resolved).isFile()) {
-        if (!anchors(readFileSync(resolved, 'utf8')).has(decodeURI(anchor).toLowerCase())) {
-          errors.push(`${file}: 锚点不存在 ${target}`);
-        }
-      }
+  for (const [line, target] of inspect(file).links) {
+    if (/^(?:https?:|mailto:|tel:)/i.test(target)) continue;
+    const fail = (why) => errors.push(`${file}:${line} ${target} — ${why}`);
+    if (/^[a-z][a-z0-9+.-]*:|^\/\/|\\/i.test(target)) {
+      fail('请使用仓库相对路径或明确的外部链接');
+      continue;
+    }
+    let raw, anchor;
+    try {
+      const [path, fragment = ''] = target.split('#');
+      raw = decodeURIComponent(path.split('?')[0]);
+      anchor = decodeURIComponent(fragment);
+    } catch {
+      fail('无效的 URL 编码');
+      continue;
+    }
+    const dest = !raw ? file : raw.startsWith('/')
+      ? posix.join('workspace/public', raw)
+      : posix.join(posix.dirname(file), raw);
+    // Git spelling is authoritative even on a case-insensitive filesystem.
+    if (!paths.has(dest) || !existsSync(join(root, dest))) {
+      fail('目标不在当前仓库，或文件名大小写不匹配');
+      continue;
+    }
+    if (anchor && /\.mdx?$/.test(dest) && !inspect(dest).anchors.has(anchor)) {
+      fail('章节锚点不存在');
     }
   }
 }
 
-for (const error of errors) console.error(`错误：${error}`);
-console.log(errors.length ? `文档检查失败：${errors.length} 项` : `文档检查通过：${documents.length} 份`);
+for (const error of errors) console.error(error);
+console.log(errors.length ? `文档检查失败，共 ${errors.length} 项` : `文档检查通过，共 ${documents.length} 份`);
 process.exitCode = errors.length ? 1 : 0;

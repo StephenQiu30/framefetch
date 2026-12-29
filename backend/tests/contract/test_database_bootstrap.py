@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -611,21 +610,23 @@ def test_projects_build_and_run_separate_images() -> None:
     assert "python:" not in (ROOT.parent / "frontend/Dockerfile").read_text()
 
 
-def test_documentation_is_local_and_not_mounted_by_the_api() -> None:
+def test_workspace_is_loopback_only_and_independent_of_business_services() -> None:
     services = load_compose(COMPOSE_PATH)["services"]
-    assert "workspace" not in services
+    workspace = services["workspace"]
+    assert workspace["build"]["context"] == "./workspace"
+    assert workspace["ports"] == ["127.0.0.1:8130:3000"]
+    assert workspace["networks"] == ["workspace_net"]
+    assert not {"environment", "env_file", "volumes", "depends_on"} & workspace.keys()
+    assert "127.0.0.1:3000/docs" in " ".join(workspace["healthcheck"]["test"])
+    for name, service in services.items():
+        if name != "workspace":
+            assert "workspace_net" not in service.get("networks", [])
+            assert "workspace" not in service.get("depends_on", {})
     api = services["api"]
     assert "WORKSPACE_CONTENT_DIR" not in api["environment"]
-    assert not any(
-        isinstance(volume, dict) and volume.get("source") == "./docs"
-        for volume in api.get("volumes", [])
-    )
-    vault = ROOT.parent / "docs"
-    assert (vault / "README.md").is_file()
-    settings = json.loads((vault / ".obsidian/app.json").read_text())
-    assert settings["useMarkdownLinks"] is True
-    assert settings["newLinkFormat"] == "relative"
-    assert settings["alwaysUpdateLinks"] is True
+    assert not any("workspace" in str(volume) for volume in api.get("volumes", []))
+    assert not (ROOT.parent / "docs").exists()
+    assert (ROOT.parent / "workspace/content/index.mdx").is_file()
     environment = ENV_EXAMPLE_PATH.read_text()
     assert "WORKSPACE_HOST_PORT" not in environment
     assert "WORKSPACE_IPV4_ADDRESS" not in environment
@@ -649,6 +650,7 @@ def test_runtime_base_images_are_pinned_without_host_architecture_override() -> 
     for path in (
         DOCKERFILE_PATH,
         ROOT.parent / "frontend/Dockerfile",
+        ROOT.parent / "workspace/Dockerfile",
     ):
         stages = re.findall(r"^FROM (\S+) AS (\S+)", path.read_text(), re.MULTILINE)
         assert stages

@@ -170,10 +170,10 @@ jobs:
         working-directory: frontend
         run: pnpm build
 
-  docs:
-    name: Docs
+  workspace:
+    name: Workspace
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -181,8 +181,34 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: "24.15.0"
+      - name: Set up the event encoder for protocol checks
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.12"
+      - name: Configure pnpm for Workspace
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          version: "12.4.2"
+          package_json_file: workspace/package.json
+          cache: true
+          cache_dependency_path: workspace/pnpm-lock.yaml
       - name: Test identity extension
         run: |
           node --test extension/*.test.cjs
-      - name: Check documentation links
+      - name: Verify repository links and anchors
         run: node backend/scripts/check_docs.mjs
+      - name: Install Workspace dependencies
+        working-directory: workspace
+        run: pnpm install --frozen-lockfile
+      - name: Check Workspace and engineering contracts
+        working-directory: workspace
+        run: |
+          pnpm lint
+          pnpm format:check
+          pnpm types:check
+          pnpm test
+      - name: Build and verify standalone HTML, search, Markdown and model indexes
+        working-directory: workspace
+        run: |
+          pnpm build
+          node --test tests/markdown-standalone.test.mjs

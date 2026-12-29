@@ -2,7 +2,7 @@
 
 ## 产品边界
 
-帧取是单人自托管工具，只处理部署者有权获取的非 DRM HTTP(S) 内容，不用于规避访问控制、版权保护或平台授权。内容范围（`public`、`personal_full`、`official_share`）与身份策略是两个独立维度，定义与平台适用范围见[解析引擎](docs/design/14-解析引擎.md#1-目标与边界)。
+帧取是单人自托管工具，只处理部署者有权获取的非 DRM HTTP(S) 内容，不用于规避访问控制、版权保护或平台授权。内容范围（`public`、`personal_full`、`official_share`）与身份策略是两个独立维度，定义与平台适用范围见[解析引擎](workspace/content/03-链接解析/design/01-解析引擎设计.md#3-内容范围)。
 
 ## 强制控制
 
@@ -19,7 +19,7 @@
 
 **执行隔离**
 
-- 媒体工具只在 `session-runner` 中执行。Runner 不持有 PostgreSQL、RabbitMQ、MinIO、Redis 或 AI 凭据，不挂载 Docker socket、宿主 Chrome Profile、钥匙串或 CLI 认证目录。
+- 媒体工具只在 `session-runner` 中执行。Runner 不持有 PostgreSQL、消息系统、MinIO、Redis 或 AI 凭据，不挂载 Docker socket、宿主 Chrome Profile、钥匙串或 CLI 认证目录。
 - 外部媒体流量只经过 `egress-proxy`；入口 URL 校验不替代出口层的 SSRF 防线。
 - 外部操作设置大小、时长、并发与超时上限，取消时终止整个进程组。
 

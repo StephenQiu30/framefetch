@@ -8,7 +8,7 @@
 [![MIT License](https://img.shields.io/badge/license-MIT-111111.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/StephenQiu30/framefetch?color=111111)](https://github.com/StephenQiu30/framefetch/releases)
 
-[界面预览](#界面预览) · [快速开始](#快速开始) · [首次使用](#首次使用) · [从素材到报告](#从素材到报告) · [内置 Skill](#内置-skill) · [常见问题](#常见问题) · [使用范围](#使用范围与部署要求) · [设计文档](docs/design/README.md) · [English](README.en.md)
+[界面预览](#界面预览) · [快速开始](#快速开始) · [首次使用](#首次使用) · [从素材到报告](#从素材到报告) · [内置 Skill](#内置-skill) · [常见问题](#常见问题) · [使用范围](#使用范围与部署要求) · [设计文档](workspace/content/index.mdx) · [English](README.en.md)
 
 ## 界面预览
 
@@ -33,7 +33,7 @@
 
 </details>
 
-截图来自 2026-10-03 的已发布 Electron Renderer 演示构建，展示 Web／桌面共享页面；素材、任务与报告均为演示数据，不含真实账户或私人素材。当前主分支的界面可能有所调整；截图不代表平台下载、模型分析或客户端安装已经验收，实际边界见[执行计划](docs/plan/README.md)。
+截图来自 2026-10-03 的已发布 Electron Renderer 演示构建，展示 Web／桌面共享页面；素材、任务与报告均为演示数据，不含真实账户或私人素材。当前主分支的界面可能有所调整；截图不代表平台下载、模型分析或客户端安装已经验收，实际边界见[执行计划](workspace/content/index.mdx)。
 
 ## 帧取是什么
 
@@ -60,18 +60,24 @@
 
 ### 视频下载支持范围如何确认？
 
-以[解析引擎的平台范围与验证状态](docs/design/14-解析引擎.md)为准。平台登记或元数据解析成功不代表完整文件已通过下载验证；项目不解密 DRM，内容授权与网络要求见[使用范围](#使用范围与部署要求)。
+以[解析引擎的平台范围与交付条件](workspace/content/03-链接解析/design/01-解析引擎设计.md)为准。平台登记或元数据解析成功不代表完整文件已通过下载验证；项目不解密 DRM，内容授权与网络要求见[使用范围](#使用范围与部署要求)。
+
+## 研发知识库
+
+在仓库根目录运行 `docker compose up -d --build --wait workspace`，打开 [本机知识库](http://127.0.0.1:8130/docs)。知识站独立于业务进程，无需数据库、平台账号或模型密钥。源文件和本地开发方式见 [Workspace](workspace/README.md)。
+
+[领域索引](workspace/content/index.mdx)串联需求、设计、产品验收和实施计划。维护者与代码代理可从[总体架构](workspace/ARCHITECTURE.md)、[工程规范](workspace/PROJECT.md)和[工程 Harness](workspace/content/10-研发工作区/design/02-工程Harness设计.md)定位实现与检查。站点提供单篇 Markdown、[模型目录](http://127.0.0.1:8130/llms.txt)和[全文](http://127.0.0.1:8130/llms-full.txt)。
 
 ## 快速开始
 
-Compose 按用途分层：`docker-compose.yml` 定义共享业务服务与本地开发配置；`docker-compose-prod.yml` 覆盖生产模式、前端 runtime 镜像、必填配置并关闭源码监听；`docker-compose-env.yml` 独立提供 PostgreSQL、RabbitMQ、Redis 和 MinIO。已有基础服务直接复用；仅在没有现成服务的环境显式准备基础环境，步骤见[生产入口](#平台身份与升级)，再把业务配置中的 `*_HOST`／`*_PORT` 指向其实际地址与发布端口。Temporal 单独提供。先部署 Server，再让浏览器、Electron 或 App 连接。平台身份按 Registry 声明从普通 Chrome 扩展取得，接入方法见下文。
+`docker-compose.yml` 定义共享业务服务和本地开发入口，`docker-compose-prod.yml` 提供生产覆盖，`docker-compose-env.yml` 单独描述基础服务。优先连接已有实例，仅在没有现成服务的环境才按[部署说明](workspace/content/11-运维与治理/01-部署与回退.md)准备依赖。先部署 Server，再让浏览器、Electron 或 App 连接。平台身份由普通 Chrome 扩展提供。
 
 业务 Compose 项目名为 `framefetch`，后端镜像为 `framefetch:local`。`runner_work` 与 `browser_profiles` 默认绑定现有持久卷 `video-server_runner_work`、`video-server_browser_profiles`，保留任务文件与浏览器会话；其他卷名可通过 `RUNNER_WORK_VOLUME_NAME`、`BROWSER_PROFILES_VOLUME_NAME` 指定。数据库、队列、对象存储与鉴权标识保持其现有配置。
 
 ### 前置条件
 
 - Docker Engine 与 Docker Compose
-- 本机已运行 PostgreSQL、RabbitMQ、Redis、MinIO 和 Temporal，已有配置直接复用
+- 复用现有 PostgreSQL、Redis、MinIO 和 Kafka。启动前核对 [Kafka 连接和存储](workspace/content/11-运维与治理/06-Kafka连接与回退.md)。单独阅读知识站无需这些服务。
 - 用于生产部署时，需要自行提供强随机密钥和公开访问地址
 
 ### 本机启动（macOS，单人自用）
@@ -87,15 +93,19 @@ test -f .env || cp .env.example .env
 docker compose up -d --build --wait frontend worker session-runner
 ```
 
+这条命令会带起 API、数据库迁移、出口代理和 YouTube 辅助服务。无需构建模型网关、分析 Worker 和知识站。只用下载时将 `ANALYSIS_ENABLED` 和 `SCREENPLAY_ANALYSIS_ENABLED` 设为 `false`。已有 Kafka 使用 Docker 内网广播时，按[连接说明](#核对消息服务地址)加上网络覆盖文件。
+
+完整环境使用 `docker compose up -d --build --wait --remove-orphans`。在已有安装上切换启动方式之前，先按[部署与回退](workspace/content/11-运维与治理/01-部署与回退.md)核对迁移和在途任务。选择服务启动不会停止已经运行的其他容器。
+
 已安装宿主平台身份时，安装流程会生成私有的 `.local-runtime/identity/runner.env`；正常 Compose 启动、重建和 watch 会自动把其中的 Runner Bearer 注入 `session-runner`，无需额外命令或手动导出环境变量。首次安装与升级步骤见[平台身份与升级](#平台身份与升级)。未安装身份时该文件可缺省，匿名平台正常运行。
 
-开发时使用 `docker compose up --build --watch`，或在已启动的本地容器上运行 `docker compose watch --no-up` 并保持终端运行。前端代码自动热重载，API／worker 源码自动同步并重启，Runner 保留只读沙箱并自动重建；依赖变化自动构建。本地与 CI 使用已验证的 Docker Compose 5.5.1，详见 [开发与发布规则](docs/design/12-可靠性与运行.md#发布)。生产部署同时加载生产覆盖文件，配置方式见下方生产入口。
+开发时使用 `docker compose up --build --watch`，或在已启动的本地容器上运行 `docker compose watch --no-up` 并保持终端运行。前端代码自动热重载，API／worker 源码自动同步并重启，Runner 保留只读沙箱并自动重建；依赖变化自动构建。开发与生产配置见 [部署与生产配置](workspace/content/11-运维与治理/01-部署与回退.md#业务与生产配置)。生产部署同时加载生产覆盖文件，配置方式见下方生产入口。
 
-产品需求、系统设计与执行计划统一维护在 [docs/](docs/README.md)。将该目录作为 Obsidian 库打开，或用任意文本编辑器修改；版本通过 Git 管理，详见 [文档工作区](PROJECT.md#31-文档工作区)。
+### 业务服务
 
 启动后访问 [Web 工作区](http://localhost:8101)、[Swagger UI](http://localhost:8111/docs) 或 [OpenAPI](http://localhost:8111/openapi.json)。全新空库须先按下文创建首管理员，再登录使用。
 
-所有容器化后台循环（Outbox 投递、解析与下载、导入、报告发布）运行在一个 `worker` 容器中，使用 `RABBITMQ_WORKER_USER` / `RABBITMQ_WORKER_PASS`。该账号须对 `RABBITMQ_VHOST` 中的当前业务队列有受限的 configure/write/read 权限；队列职责见[可靠性与运行](docs/design/12-可靠性与运行.md)。平台身份安装见下文。
+`worker` 容器负责 Outbox、解析、下载、导入和报告发布。让容器仅访问所需的业务主题。消费、确认与补偿规则见[工作流设计](workspace/content/08-工作流编排/design/01-任务调度与恢复设计.md)。平台身份安装见下文。
 
 全新空库还没有登录账号时，在部署机终端执行一次首管理员初始化（需使用可连接 PostgreSQL 的 `DATABASE_URL`，密码交互输入，不进入命令行历史）：
 
@@ -115,15 +125,19 @@ uv run --project backend python -m app.workers.bootstrap_admin \
 仅查看和管理导入素材不需要调用模型；平台链接下载的身份与网络条件见[使用范围](#使用范围与部署要求)。
 
 <details>
-<summary>Temporal、固定出口与住宅节点配置</summary>
+<summary>消息服务、固定出口与住宅节点配置</summary>
 
-### 复用已有 Temporal 服务
+### 核对消息服务地址
 
-解析与 Skill 分析连接宿主机已运行的 Temporal。`docker-compose.yml` 中的 `worker` 与 `analysis-worker` 容器均通过 `TEMPORAL_HOST`／`TEMPORAL_PORT` 连接已有服务，默认 `host.docker.internal:7233`。已有部署使用其他地址时设置对应连接参数，工作进程首次连接时幂等创建 `TEMPORAL_NAMESPACE`（默认 `framefetch`）。
+宿主进程读 `KAFKA_BOOTSTRAP_SERVERS`。Compose 将 `KAFKA_CONTAINER_BROKERS` 映射到业务容器的连接配置。按已有服务实际监听地址填写，核对 Broker 广播的地址是否能从相应网络访问。主机与容器的回环地址不相通。
+
+如果已有 Docker Broker 对外广播 `localhost:9092`、对内广播 `kafka:29092`，业务容器需要加入它所在的网络。开发部署在原 Compose 命令中加入 `-f docker-compose.yml -f docker-compose-kafka.yml`。覆盖文件默认复用 `kafka-start-local_default`，其他环境可设置 `KAFKA_NETWORK_NAME` 和 `KAFKA_INTERNAL_BROKERS`。只有 API、业务 Worker 和分析 Worker 加入该网络。不要在已有服务旁启动第二套基础设施。
+
+切换前暂停接单，排空旧执行者及已投递任务，核对未完成的解析、下载、分析和待发布事件。备份业务库后应用幂等结构迁移。首次订阅前执行 [Kafka 只读预检](backend/README.md#kafka-投递验证)，确认[业务主题](workspace/content/08-工作流编排/design/01-任务调度与恢复设计.md)和对应的 `.dead` 主题可用。开发默认并发需要解析至少两个分区、下载至少四个分区。切换后复验重复投递、取消、重启恢复与文件交付。已由旧消息系统确认的历史事件不会自动转发。
 
 更新前停止 API 接单并排空解析任务，备份现有业务库，再配套发布 API、worker 和 `migrate` 容器。更新使用 `up --build`，不能只 `start` 旧版已退出的迁移容器。回退也需先排空新执行并恢复匹配的结构备份，不允许两套解析执行者并存。
 
-Temporal 的存储与备份由现有服务管理，项目重启只重启业务容器。Temporal 停机期间任务暂停；端口健康不等于平台可以下载。报告发布、下载与导入长期使用 RabbitMQ，分工见[工作流设计](docs/design/13-工作流编排.md)。
+只重启本次变更涉及的进程。端口连通只能证明传输可达，平台可用性需通过[正式文件验收](workspace/content/11-运维与治理/02-平台文件验收.md)。
 
 ### 固定出口与 Clash 住宅节点
 
@@ -172,7 +186,7 @@ listeners:
 
 ### 平台身份与升级
 
-宿主身份服务位于 `backend/app/workers/identity/`，扩展源码位于 `extension/`，遵循[平台身份设计](docs/design/15-平台身份.md)。macOS 使用普通用户 LaunchAgent，Windows 使用当前用户计划任务；服务只监听 `127.0.0.1:19101`。WebSocket `/extension` 校验固定扩展 Origin 与双向 HMAC，`POST /cookies`、固定 `POST /yuanbao-parse` 与诊断回执 `POST /identity-result` 只接受 Runner Bearer。扩展先认证服务端，再按声明来源读取当前普通 Profile 的非分区 Cookie，或在 Service Worker 内执行固定元宝 HTTP 解析请求；Cookie 获取上限 5 秒，元宝解析上限 30 秒，均受操作截止时间约束，不建立材料库。无扩展连接、超时、无必要账号材料分别返回 `extension_disconnected`、`extension_timeout`、`credential_missing`，Runner 保留这些子因。视频号的 HTTP 请求桥已接入，专属解析与下载状态见[视频号元宝解析](docs/design/15-平台身份.md#6-视频号元宝解析)。
+宿主身份服务位于 `backend/app/workers/identity/`，扩展源码位于 `extension/`，遵循[平台身份设计](workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md)。macOS 使用普通用户 LaunchAgent，Windows 使用当前用户计划任务；服务只监听 `127.0.0.1:19101`。WebSocket `/extension` 校验固定扩展 Origin 与双向 HMAC，`POST /cookies`、固定 `POST /yuanbao-parse` 与诊断回执 `POST /identity-result` 只接受 Runner Bearer。扩展先认证服务端，再按声明来源读取当前普通 Profile 的非分区 Cookie，或在 Service Worker 内执行固定元宝 HTTP 解析请求；Cookie 获取上限 5 秒，元宝解析上限 30 秒，均受操作截止时间约束，不建立材料库。无扩展连接、超时、无必要账号材料分别返回 `extension_disconnected`、`extension_timeout`、`credential_missing`，Runner 保留这些子因。视频号的 HTTP 请求桥已接入，专属解析与下载状态见[视频号元宝解析](workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md#6-视频号元宝解析)。
 
 从 `backend/` 执行一次安装：
 
@@ -185,7 +199,7 @@ uv run python -m app.workers.identity.cli check
 
 先执行 `install`，再在 Chrome 加载扩展。`manifest.template.json` 是源码模板，Chrome 需要生成后的 `manifest.json`；出现“清单文件缺失或不可读取”时，确认安装命令成功，再点击“重试”或重新选择扩展目录。
 
-在 Chrome 扩展页加载主工作区的 `extension/`（必须是绝对路径）。只加载到日常登录的一个普通 Profile；扩展申请 cookies、alarms、declarativeNetRequestWithHostAccess，host 权限限定 Registry 的 Cookie 域、视频号精确 `https://yuanbao.tencent.com/*`；WebSocket 目标由生成的 CSP 限定，不申请 scripting、广泛 tabs 或历史权限。1.3.3 的视频号解析在 Service Worker 内部通过固定 HTTP 接口完成：按解析接口 URL 读取当前 Profile 的 `hy_user`／`hy_token`，认证头及 Cookie 留在 Chrome，不导出给宿主或 Runner，不缓存凭据。打包的声明式规则仅将本扩展对固定元宝解析接口的 POST 请求 Origin 设置为元宝官网，补齐服务端来源校验所需的请求头；规则不匹配网页、其他扩展、其他接口或方法，不修改响应头。解析前确认规则集启用，否则在读取凭据之前终止。新增的是请求头修改能力，未扩大站点权限；升级时需要用户知悉并启用这一能力。解析与下载重解析均无需打开元宝页面，不执行页面脚本，也没有页面回退分支；账号切换、期限、重定向与响应大小均受校验。首次登录或登录过期时，通过面板“登录元宝”完成正常登录，再关闭页面即可。面板显示实际版本、连接、登录材料可用性及最近一次解析子因；1.4.0 增加 YouTube 固定官网入口、实时材料诊断与最近任务结果，材料和解析结果分开展示，完成登录后需回到帧取重新解析，状态刷新不会自动下载。诊断协议与结果失效条件见[YouTube 身份诊断](docs/design/15-平台身份.md#7-youtube-身份诊断)。材料可用不代表账号仍获服务端认可。加载后 `check` 报告实际连接状态与版本；Chrome 停止或尚未加载时显示 `connected=false`、`version=null`。升级后从主工作区重新执行 `install`，再在 Chrome 扩展页点一次“重新加载”。不要从 git worktree 加载；install 自动定位主工作区，宿主服务也使用主工作区的 backend。
+在 Chrome 扩展页加载主工作区的 `extension/`（必须是绝对路径）。只加载到日常登录的一个普通 Profile；扩展申请 cookies、alarms、declarativeNetRequestWithHostAccess，host 权限限定 Registry 的 Cookie 域、视频号精确 `https://yuanbao.tencent.com/*`；WebSocket 目标由生成的 CSP 限定，不申请 scripting、广泛 tabs 或历史权限。1.3.3 的视频号解析在 Service Worker 内部通过固定 HTTP 接口完成：按解析接口 URL 读取当前 Profile 的 `hy_user`／`hy_token`，认证头及 Cookie 留在 Chrome，不导出给宿主或 Runner，不缓存凭据。打包的声明式规则仅将本扩展对固定元宝解析接口的 POST 请求 Origin 设置为元宝官网，补齐服务端来源校验所需的请求头；规则不匹配网页、其他扩展、其他接口或方法，不修改响应头。解析前确认规则集启用，否则在读取凭据之前终止。新增的是请求头修改能力，未扩大站点权限；升级时需要用户知悉并启用这一能力。解析与下载重解析均无需打开元宝页面，不执行页面脚本，也没有页面回退分支；账号切换、期限、重定向与响应大小均受校验。首次登录或登录过期时，通过面板“登录元宝”完成正常登录，再关闭页面即可。面板显示实际版本、连接、登录材料可用性及最近一次解析子因；1.4.0 增加 YouTube 固定官网入口、实时材料诊断与最近任务结果，材料和解析结果分开展示，完成登录后需回到帧取重新解析，状态刷新不会自动下载。诊断协议与结果失效条件见[YouTube 身份诊断](workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md#5-平台诊断)。材料可用不代表账号仍获服务端认可。加载后 `check` 报告实际连接状态与版本；Chrome 停止或尚未加载时显示 `connected=false`、`version=null`。升级后从主工作区重新执行 `install`，再在 Chrome 扩展页点一次“重新加载”。不要从 git worktree 加载；install 自动定位主工作区，宿主服务也使用主工作区的 backend。
 
 macOS 扩展目录 `0700`、生成文件 `0600`；Windows 使用当前用户所有的 ACL，仅允许当前用户与 SYSTEM 访问。Windows 在写入密钥前收紧空文件的权限，读取或升级配置前检查访问规则，拒绝符号链接和目录联接。密钥和唯一服务地址仅写入项目扩展目录的 `config.local.json`；它和生成的 `manifest.json` 均被 gitignore，安装会检查两者未被 Git 跟踪。源码只维护 `manifest.template.json`，不在 web_accessible_resources 中、不进入源码或发行包。**信任边界**：这些权限隔离网页与其他用户，不能隔离同一用户下可读写该目录的恶意进程。扩展和 cookie-source 共享配对密钥；Runner Bearer 是另一份独立凭据，不能复用。双向 HMAC 防止无配对密钥的本机假服务骗取 Cookie；不会赋予内容导出权利或扩大 content_scope。
 
@@ -207,9 +221,9 @@ uv run --frozen python -m app.workers.identity.cli install \
 
 云端安装模式只生成主工作区的扩展配置，不启动或重启本机身份服务，不发布本机 Runner 凭据。经既有 SSH/SFTP 管理通道同步两端私有配对密钥后，在 Chrome 重新加载扩展；面板显示唯一服务地址，1.5.0 支持 WSS 云端连接。本地模式省略 `--server-url`。每个插件实例只连接一个服务；切换目标需要重新生成配置并加载。WebSocket 目标通过生成的 CSP 限定，平台 Cookie 域仍由 Registry 生成。
 
-云端 Linux 使用原生宿主身份进程，只开放精确 WSS 入口，Runner 的 Cookie 接口保留私有。systemd、Nginx、配对与部署步骤见[云端身份运行说明](infrastructure/identity/README.md)，技术约束见[连接设计](docs/design/17-云端插件连接.md)。网络出口单独配置；插件只提供本机 Chrome 身份，不转发本机网页或视频流量。连接成功、材料可读取与实际平台任务成功分别验证。
+云端 Linux 使用原生宿主身份进程，只开放精确 WSS 入口，Runner 的 Cookie 接口保留私有。systemd、Nginx、配对与部署步骤见[云端身份运行说明](infrastructure/identity/README.md)，技术约束见[连接设计](workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md#2-本机与云端连接)。网络出口单独配置；插件只提供本机 Chrome 身份，不转发本机网页或视频流量。连接成功、材料可读取与实际平台任务成功分别验证。
 
-Runner 身份调用、RunContext 材料所有权和私有 tmpfs 清理统一见[平台身份](docs/design/15-平台身份.md)与[解析引擎第 10 节](docs/design/14-解析引擎.md#10-模块接口)。真实 Chrome 保活、重连与需要身份的完整文件验收状态见[验证状态](docs/design/14-解析引擎.md#13-验证状态)。
+Runner 身份调用、RunContext 材料所有权和私有 tmpfs 清理统一见[平台身份](workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md)与[解析引擎第 10 节](workspace/content/03-链接解析/design/01-解析引擎设计.md#10-模块接口)。真实 Chrome 保活、重连与需要身份的完整文件验收状态见[验证状态](workspace/content/11-运维与治理/02-平台文件验收.md#验证状态)。
 
 升级前暂停接单并排空媒体操作，备份业务库，幂等执行当前 schema.sql，再配套重建 API、worker、session-runner 与前端。本地开发读取 `.env`，生产显式读取 `.env.prod`。仅当 `.env.prod` 不存在时，从 `.env.prod.example` 创建并填写实际 HTTPS `SITE_URL`、公开存储地址、管理员邮箱、基础服务连接和强随机密钥；不要复制本机 `.env` 或覆盖已有生产密钥。生产覆盖文件固定生产模式与前端 runtime 阶段，并移除源码监听；启动命令由 Dockerfile 的 runtime 阶段提供。生产入口：
 
@@ -230,18 +244,17 @@ curl --fail --head http://127.0.0.1:8101/
 在全新 Linux 服务器上准备缺失的基础服务时，先等待常驻服务健康，再执行一次性初始化；初始化失败时命令返回非零状态，不把已完成的一次性容器作为常驻服务等待：
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose-env.yml up -d --build --wait postgres rabbitmq redis minio
-docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps rabbitmq-init
+docker compose --env-file .env.prod -f docker-compose-env.yml up -d --build --wait postgres kafka redis minio
 docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps minio-init
 ```
 
-若业务容器通过 `host.docker.internal` 访问发布端口，将 `INFRA_HOST_BIND` 设置为 Docker 实际宿主网关地址（通常为 `172.17.0.1`），并匹配业务的 `*_PORT`；默认回环绑定仅供宿主进程使用，Linux 业务容器无法访问。不要将基础服务或管理端口绑定公网。Temporal 仍单独提供。宿主反向代理连接 API 发布端口时，将实际 `app_net` 网关的精确 `/32` 加入 `TRUSTED_PROXY_CIDRS`，供 WebSocket 验证转发后的 HTTPS Origin；不要假定 Docker 自动分配的网关是子网首地址。
+若业务容器通过 `host.docker.internal` 访问发布端口，将 `INFRA_HOST_BIND` 设置为 Docker 实际宿主网关地址（通常为 `172.17.0.1`），并匹配业务的 `*_PORT`；默认回环绑定仅供宿主进程使用，Linux 业务容器无法访问。不要将基础服务或管理端口绑定公网。宿主反向代理连接 API 发布端口时，将实际 `app_net` 网关的精确 `/32` 加入 `TRUSTED_PROXY_CIDRS`，供 WebSocket 验证转发后的 HTTPS Origin；不要假定 Docker 自动分配的网关是子网首地址。
 
 基础环境中的 MinIO 与 `mc` 由 [Dockerfile](infrastructure/minio/Dockerfile)构建，固定[官方源码 RELEASE.2025-10-15T17-29-55Z](https://github.com/minio/minio/tree/RELEASE.2025-10-15T17-29-55Z)与其锁定的客户端依赖，避免依赖已无法拉取的公共镜像。已有 MinIO 服务仍直接复用；构建不会读取或迁移已有数据卷。
 
 生产登录 Cookie 要求 HTTPS；没有域名时可使用 IP 地址证书与自动续期，见 [Certbot IP 证书说明](https://letsencrypt.org/2026/03/11/shorter-certs-certbot.html)。反向代理需代理 Web、API WebSocket 与公开 MinIO 文件端点，保留 Host 并正确设置转发头；MinIO 控制台不对外开放。
 
-只需要下载与剧本文档导入时，可在 `.env` 中设置 `ANALYSIS_ENABLED=false`。完整的启动、停止、已有基础环境复用和故障恢复方式见[可靠性与运行](docs/design/12-可靠性与运行.md)。更新代码时先执行 `git pull --ff-only`，再按上面的命令构建启动 Compose；`docker compose restart` 不会应用新代码、镜像或环境配置。
+只需要下载与剧本文档导入时，可在 `.env` 中设置 `ANALYSIS_ENABLED=false`。完整的启动、停止、已有基础环境复用和故障恢复方式见[可靠性与运行](workspace/content/11-运维与治理/01-部署与回退.md)。更新代码时先执行 `git pull --ff-only`，再按上面的命令构建启动 Compose；`docker compose restart` 不会应用新代码、镜像或环境配置。
 
 </details>
 
@@ -250,7 +263,7 @@ docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps
 
 ### 启用 AI 分析
 
-`analysis-worker` 已纳入 Docker Compose（`SERVICE_ROLE=analysis-worker`），不再依赖宿主机 CLI 或 OAuth 目录挂载。保持 `.env` / `.env.prod` 中 `ANALYSIS_ENABLED=true` 后，管理员可在 Web 管理后台「AI 渠道」配置并测试火山引擎方舟、DeepSeek、OpenAI 官方 API Key，并按需指定主线路与单跳备用兜底线路。
+`analysis-worker` 在 Docker Compose 中运行，禁止挂载宿主机 CLI 认证目录。启用 `ANALYSIS_ENABLED=true` 后，管理员可在「AI 渠道」中配置并测试火山引擎方舟、DeepSeek 和 OpenAI 的官方 API Key，选择当前启用的服务与模型。启用真实调用前请核对[密钥接触范围与进程职责](workspace/content/11-运维与治理/03-架构治理台账.md#待确认的运行边界)。
 
 启用外部模型前，请使用已获授权样本完成一次真实分析验收，并确认模型服务条款和组织数据策略。
 
@@ -279,7 +292,7 @@ Web 工作区提供解析详情、下载记录、个人处理记录、视频播�
 
 视频审阅、分镜拆解与剧本文本分析用于核对现有素材；文章、公众号和小红书整理处理已有正文，并保留事实、引用、代码和链接。模型结论需要与原始来源对照核查。
 
-可用方法以服务端返回的目录为准。产品范围见[需求索引](docs/prd/README.md)，真实样本、文件交付和客户端验证边界见[执行计划](docs/plan/README.md)。
+可用方法以服务端返回的目录为准。产品范围见[需求索引](workspace/content/index.mdx)，真实样本、文件交付和客户端验证边界见[执行计划](workspace/content/index.mdx)。
 
 ## 同一工作站，多种使用方式
 
@@ -287,13 +300,13 @@ Web 工作区提供解析详情、下载记录、个人处理记录、视频播�
 - **[Electron 桌面端](https://github.com/StephenQiu30/framefetch-electron)**：复用 Web 业务页面，提供原生窗口、菜单、按服务地址隔离的会话和系统文件保存。
 - **[Flutter App](https://github.com/StephenQiu30/framefetch-app)**：iOS／Android 原生文件选择、播放、报告阅读、保存与分享。
 
-各端连接同一 Server，原件、规范化文本和报告保存在部署者配置的服务端存储中。媒体处理由服务端执行，AI 分析由宿主 Worker 执行；桌面和手机不需要另建业务库，也不在客户端运行媒体提取器或离线模型。
+各端连接同一 Server。原件、规范化文本和报告保存在部署者配置的服务端存储中。媒体处理与 AI 分析都在服务端执行，桌面和手机无需另建业务库或运行媒体提取器与本地模型。
 
 ## 使用范围与部署要求
 
 Server/Web 按正式版本发布。CI 验证确定性的工程检查；平台完整文件、真实模型、App 真机和桌面业务流程需要各自的验收证据。平台注册、解析成功和界面截图不能替代这些验证。
 
-- 处理你有权获取和分析的 HTTP(S) 非 DRM 素材。平台接入包括 YouTube、哔哩哔哩、抖音、TikTok、小红书、快手、微博等；具体链接受内容范围、账号、网络和平台变化影响。视频号支持下载微信官方非加密分享文件，需要 Chrome 中已有有效元宝登录，无需打开元宝页面；公众号文章提供来源发现。准确平台状态与完整文件证据见 [验证状态](docs/design/14-解析引擎.md#13-验证状态)。
+- 处理你有权获取和分析的 HTTP(S) 非 DRM 素材。平台接入包括 YouTube、哔哩哔哩、抖音、TikTok、小红书、快手、微博等；具体链接受内容范围、账号、网络和平台变化影响。视频号支持下载微信官方非加密分享文件，需要 Chrome 中已有有效元宝登录，无需打开元宝页面；公众号文章提供来源发现。准确平台状态与完整文件证据见 [验证状态](workspace/content/11-运维与治理/02-平台文件验收.md#验证状态)。
 - 提供自托管源码与构建方式。服务器、基础服务、存储、网络和模型由部署者准备，外部模型可能计费；启用外部 AI 会向选定服务发送分析所需的文本或画面。
 - 当前能力覆盖素材获取、管理、内置 Skill 分析／文档整理和报告。方法及输出的真实样本验收见执行计划，不能仅机械换行或截取正文开头就视为整理完成；模型分析须核查。内容写作、剧本改写、图卡制作、ASR／OCR、剪辑和账号发布不在本轮范围内。
 - 成功素材和报告持久保存，管理员应规划容量、备份与显式清理。详细安全要求见 [安全策略](SECURITY.md)与解析设计；对外部署前替换占位配置并核对网络、存储与模型服务。
@@ -327,45 +340,11 @@ README 描述当前主分支；固定版本的安装、升级步骤和验证范�
 
 ## 架构
 
-Web、Electron 和 Flutter App 共享同一 FastAPI 服务。客户端负责输入、交互与结果呈现；服务端负责身份、业务状态、媒体和文档处理、存储与报告，容器化的 `analysis-worker` 通过官方 API 执行模型分析。
+Web、Electron 和 Flutter App 共用 FastAPI。业务服务保存任务、授权与结果，媒体 Runner 负责取得和校验文件，分析进程按授权调用模型，知识站独立运行。
 
-```mermaid
-flowchart LR
-  Browser[Web 浏览器] --> Frontend[Next.js :8101]
-  Frontend --> API[FastAPI :8111]
-  Desktop[Electron / React] --> API
-  App[Flutter App] -->|Bearer API| API
-  API --> DB[(PostgreSQL)]
-  DB --> Outbox[Transactional Outbox]
-  Outbox --> Temporal[Temporal]
-  Temporal --> Resolve[Resolve Activity]
-  Resolve --> Runner
-  Outbox --> MQ[RabbitMQ]
-  MQ --> Download[Download Worker]
-  MQ --> Documents[Import / Report Workers]
-  Download --> Runner[隔离媒体 Runner]
-  Runner --> Proxy[受控出口]
-  Download --> Storage[(MinIO)]
-  Documents --> Storage
-  Temporal --> AnalysisWorker[容器化 analysis-worker]
-  AnalysisWorker --> Storage
-  API -. WebSocket .-> Browser
-```
-
-| 技术                                                    | 职责与用户价值                                                                            |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Next.js、React、TypeScript、Tailwind CSS、Radix／shadcn | 浏览器工作区、可访问控件、响应式页面和结构化报告阅读；Electron 复用业务页面               |
-| Python、FastAPI、Pydantic、OpenAPI                      | 提交、查询与取消任务，校验请求与结果，自动生成 REST 契约和客户端                          |
-| PostgreSQL、SQLAlchemy、Transactional Outbox            | 在同一事务保存业务事实与执行意图，后台恢复依据持久状态                                    |
-| Temporal、RabbitMQ                                      | Temporal 编排解析与 Skill；RabbitMQ 处理下载、导入、报告发布和实时事件；长任务不阻塞 HTTP |
-| yt-dlp、FFmpeg／ffprobe、Playwright、隔离 Runner        | 适配平台差异、观察与处理媒体、核对完整文件；隔离媒体处理与请求进程                        |
-| MinIO、受限分片上传、短时授权地址                       | 存储原件、视频与报告，支持大文件传输和授权取回                                            |
-| 火山引擎方舟、DeepSeek、OpenAI 官方 Chat Completions API | 基于加密 API Key 直连推理，结合模型能力门控、进程内工具环与单跳备用兜底                    |
-| Flutter、Riverpod、Dio、media_kit                       | 原生移动输入、任务状态、播放、报告和系统分享；刷新凭据使用系统安全存储                    |
-| Electron、React、受控原生能力                           | 原生桌面窗口、受控的文件操作与统一 Server 接入                                            |
-| Redis、Docker Compose、独立 `analysis-worker` 容器      | 限流和短期运行状态，业务服务部署与恢复，媒体/AI 职责和凭据边界清晰                        |
-
-本机 Compose 复用已运行的 PostgreSQL、RabbitMQ、Redis、MinIO 和 Temporal，统一拉起 `api`、`worker`、`analysis-worker`、`frontend` 与 `session-runner`。目录与生成契约规则见 [PROJECT.md](PROJECT.md)，完整设计见 [文档索引](docs/design/README.md)。
+- [总体架构与进程图](workspace/ARCHITECTURE.md)说明请求经过哪些服务、各自能写什么以及失败后从哪里恢复。
+- [工程规范](workspace/PROJECT.md)定义实现、生成与检查方式。
+- [领域索引](workspace/content/index.mdx)按业务场景组织需求、设计、验收与实施计划。知识站可按[独立入口](#研发知识库)启动。
 
 </details>
 
@@ -394,7 +373,7 @@ pnpm build
 ```text
 backend/                 FastAPI、领域逻辑、Worker、Runner 与当前态 SQL
 frontend/                Next.js App Router、业务组件、Hooks 与 OpenAPI 客户端
-docs/                    Obsidian 文档库（产品需求、系统设计与执行计划）
+workspace/               Fumadocs 知识站、工程规范、中文领域文档与自动检查
 extension/               Chrome 平台身份扩展
 backend/Dockerfile       API、Worker、Runner 镜像
 frontend/Dockerfile      Next.js 独立镜像
@@ -404,7 +383,7 @@ docker-compose-env.yml   独立基础设施，已有服务时不启动
 
 ## 路线图
 
-平台支持与验证限制见[解析引擎](docs/design/14-解析引擎.md#13-验证状态)，其他未完成工作见[BACKLOG](BACKLOG.md)，内置 Skill 实施及验证见[PRD](docs/prd/PRD-内置Skill能力整合.md)与[执行计划](docs/plan/PLAN-内置Skill能力整合.md)。欢迎在 [Issues](https://github.com/StephenQiu30/framefetch/issues) 中讨论优先级，带有 `good first issue` / `help wanted` 标签的任务适合首次参与。
+平台支持与验证限制见[平台文件验收](workspace/content/11-运维与治理/02-平台文件验收.md#验证状态)，其他未完成工作见[BACKLOG](BACKLOG.md)，内置 Skill 实施及验证见[PRD](workspace/content/07-AI分析/prd/03-内置Skill与报告.md)与[执行计划](workspace/content/07-AI分析/plan/03-内置Skill与报告实施计划.md)。欢迎在 [Issues](https://github.com/StephenQiu30/framefetch/issues) 中讨论优先级，带有 `good first issue` / `help wanted` 标签的任务适合首次参与。
 
 ## 参与贡献
 
@@ -413,7 +392,7 @@ docker-compose-env.yml   独立基础设施，已有服务时不启动
 - [贡献指南](CONTRIBUTING.md)
 - [社区行为准则](CODE_OF_CONDUCT.md)
 - [仓库协作规范](AGENTS.md)
-- [文档索引](docs/design/README.md)
+- [文档索引](workspace/content/index.mdx)
 - [安全策略](SECURITY.md)
 
 提交变更时，请保持实现、OpenAPI 契约、测试、运行手册和验收证据一致，并只提交小而完整、可独立验证的改动。
@@ -428,6 +407,6 @@ docker-compose-env.yml   独立基础设施，已有服务时不启动
 
 Framefetch 基于 [MIT License](LICENSE) 开源。MIT 许可证授予软件使用、修改和分发权，不代表授予任何第三方媒体内容的下载、复制或分析权。
 
-公开网站的索引配置、生成式搜索可发现性与上线核查见 [Web 体验与 SEO](docs/design/11-Web体验.md)。个人自托管实例默认不开放索引。
+公开网站的索引配置、生成式搜索可发现性与上线核查见 [Web 体验与 SEO](workspace/content/09-Web体验/design/01-工作台与管理设计.md)。个人自托管实例默认不开放索引。
 
 冷启动矩阵的两种模式、运行时锁、样本证据与文件校验用法见 [Backend README](backend/README.md#冷启动矩阵)。

@@ -9,12 +9,12 @@ def test_ci_is_limited_to_deterministic_system_tests() -> None:
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
 
-    assert set(jobs) == {"backend-tests", "agent-tests", "frontend-tests", "docs"}
+    assert set(jobs) == {"backend-tests", "agent-tests", "frontend-tests", "workspace"}
     assert {job["name"] for job in jobs.values()} == {
         "Backend tests",
         "Agent tests",
         "Frontend tests",
-        "Docs",
+        "Workspace",
     }
 
     commands = "\n".join(
@@ -83,9 +83,16 @@ def _assert_quality_gates(workflow: dict) -> None:
             "pnpm test",
             "pnpm build",
         ),
-        "docs": (
+        "workspace": (
             "node --test extension/*.test.cjs",
             "node backend/scripts/check_docs.mjs",
+            "pnpm install --frozen-lockfile",
+            "pnpm lint",
+            "pnpm format:check",
+            "pnpm types:check",
+            "pnpm test",
+            "pnpm build",
+            "node --test tests/markdown-standalone.test.mjs",
         ),
     }
     # PyYAML uses YAML 1.1, where the unquoted `on` key is a boolean.
@@ -103,6 +110,13 @@ def _assert_quality_gates(workflow: dict) -> None:
             assert "if" not in step and not step.get("continue-on-error")
             if name == "agent-tests" and "run" in step:
                 assert step.get("working-directory") == "agent"
+            if name == "workspace" and "run" in step:
+                at_root = step["run"].startswith(
+                    ("node backend/", "node --test extension/")
+                )
+                assert step.get("working-directory") == (
+                    None if at_root else "workspace"
+                )
             commands.extend(step.get("run", "").splitlines())
         assert all(command in commands for command in required)
         assert not any(
@@ -146,20 +160,32 @@ def test_ci_toolchain_matches_node_manifests() -> None:
     import json
 
     root = WORKFLOW_PATH.parents[2]
-    package = json.loads((root / "frontend/package.json").read_text())
     workflow = yaml.safe_load(WORKFLOW_PATH.read_text())
+    workspace = workflow["jobs"]["workspace"]["steps"]
+    assert any(
+        step.get("uses", "").startswith("actions/setup-python@")
+        and step["with"]["python-version"] == "3.12"
+        for step in workspace
+    )
     agent = workflow["jobs"]["agent-tests"]["steps"]
     assert any(
         step.get("uses", "").startswith("actions/setup-node@")
         and step["with"]["cache-dependency-path"] == "agent/package-lock.json"
         for step in agent
     )
-    steps = workflow["jobs"]["frontend-tests"]["steps"]
-    pnpm = next(
-        step for step in steps if step.get("uses", "").startswith("pnpm/action-setup@")
-    )
-    assert pnpm["with"]["version"] == package["packageManager"].split("@", 1)[1]
-    assert pnpm["with"]["package_json_file"] == "frontend/package.json"
+    for job, folder in (("frontend-tests", "frontend"), ("workspace", "workspace")):
+        path = f"{folder}/package.json"
+        manifest = json.loads((root / path).read_text(encoding="utf-8"))
+        steps = workflow["jobs"][job]["steps"]
+        pnpm = next(
+            step
+            for step in steps
+            if step.get("uses", "").startswith("pnpm/action-setup@")
+        )["with"]
+        assert f"pnpm@{pnpm['version']}" == manifest["packageManager"]
+        assert pnpm["package_json_file"] == path
+        assert pnpm["cache_dependency_path"] == f"{folder}/pnpm-lock.yaml"
+    package = json.loads((root / "frontend/package.json").read_text(encoding="utf-8"))
     assert (
         "git ls-files --others --exclude-standard -- src/api"
         in package["scripts"]["openapi:check"]

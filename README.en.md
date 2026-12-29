@@ -8,7 +8,7 @@ This repository includes the **FastAPI backend, Next.js web app, background work
 [![MIT License](https://img.shields.io/badge/license-MIT-111111.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/StephenQiu30/framefetch?color=111111)](https://github.com/StephenQiu30/framefetch/releases)
 
-[Screenshots](#screenshots) · [Quick start](#quick-start) · [First use](#first-use) · [Workflow](#from-material-to-report) · [Skills](#built-in-skills) · [FAQ](#faq) · [Scope](#scope-and-deployment-requirements) · [Documentation](docs/design/README.md) · [简体中文](README.md)
+[Screenshots](#screenshots) · [Quick start](#quick-start) · [First use](#first-use) · [Workflow](#from-material-to-report) · [Skills](#built-in-skills) · [FAQ](#faq) · [Scope](#scope-and-deployment-requirements) · [Documentation](workspace/content/index.mdx) · [简体中文](README.md)
 
 ## Screenshots
 
@@ -33,7 +33,7 @@ This repository includes the **FastAPI backend, Next.js web app, background work
 
 </details>
 
-These screenshots come from the released Electron Renderer demo build captured on 2026-10-03 and show shared Web/desktop pages. Material, jobs and reports are demo data with no real accounts or private sources. The current main-branch interface may differ. Screenshots do not establish platform, model or client-installation acceptance; see the [execution plans](docs/plan/README.md) for validation boundaries.
+These screenshots come from the released Electron Renderer demo build captured on 2026-10-03 and show shared Web/desktop pages. Material, jobs and reports are demo data with no real accounts or private sources. The current main-branch interface may differ. Screenshots do not establish platform, model or client-installation acceptance; see the [execution plans](workspace/content/index.mdx) for validation boundaries.
 
 ## What is Framefetch?
 
@@ -60,18 +60,22 @@ The source code uses the [MIT License](LICENSE), allowing self-hosting, modifica
 
 ### Which video sources can I download?
 
-Consult the [platform scope and verification status](docs/design/14-解析引擎.md) (Chinese). A registered platform or successful metadata lookup does not prove a complete download. Framefetch does not decrypt DRM; see [Scope](#scope-and-deployment-requirements) for authorization and network requirements.
+Consult the [platform scope and verification status](workspace/content/03-链接解析/design/01-解析引擎设计.md) (Chinese). A registered platform or successful metadata lookup does not prove a complete download. Framefetch does not decrypt DRM; see [Scope](#scope-and-deployment-requirements) for authorization and network requirements.
+
+## Engineering workspace
+
+Run `docker compose up -d --build --wait workspace` from the repository root. The [local knowledge site](http://127.0.0.1:8130/docs) runs independently of the business services. It serves the [domain index](workspace/content/index.mdx), original Markdown, [model index](http://127.0.0.1:8130/llms.txt) and [full text](http://127.0.0.1:8130/llms-full.txt). See the [Workspace guide](workspace/README.md) for development and checks.
 
 ## Quick start
 
-Compose is layered by purpose: `docker-compose.yml` defines shared business services and local development settings; `docker-compose-prod.yml` enforces production mode, the frontend runtime image, required settings and disabled source watching; `docker-compose-env.yml` independently provisions PostgreSQL, RabbitMQ, Redis and MinIO. Reuse existing infrastructure. Only provision missing services explicitly, then configure business `*_HOST` / `*_PORT` values for their published endpoints. Provide Temporal separately. Deploy the Server, then connect Web, Electron or mobile clients. Platform identity follows the Registry declarations through the ordinary Chrome extension.
+Use `docker-compose.yml` for shared services and local development. Apply `docker-compose-prod.yml` as the production override. The separate `docker-compose-env.yml` describes infrastructure for environments without existing services. Reuse the instances you already run. Deploy the Server first, then connect Web, Electron or mobile clients. Platform identity comes from the extension in your regular Chrome browser.
 
 The business Compose project is named `framefetch`; the backend image is `framefetch:local`. `runner_work` and `browser_profiles` bind to the existing persistent volumes `video-server_runner_work` and `video-server_browser_profiles` by default, preserving task files and browser sessions. Set `RUNNER_WORK_VOLUME_NAME` and `BROWSER_PROFILES_VOLUME_NAME` to use other volumes. Database, queue, object storage and authentication identifiers keep their existing configuration.
 
 ### Requirements
 
 - Docker Engine and Docker Compose
-- Existing PostgreSQL, RabbitMQ, Redis, MinIO and Temporal services; reuse their addresses and credentials
+- Existing PostgreSQL, Redis, MinIO and Kafka services. Check [Kafka connectivity and storage](workspace/content/11-运维与治理/06-Kafka连接与回退.md) before starting workers. The knowledge site can run independently.
 - Strong random secrets and a public origin before any internet-facing deployment
 
 ### Automatic local start (macOS)
@@ -87,11 +91,15 @@ test -f .env || cp .env.example .env
 docker compose up -d --build --wait frontend worker session-runner
 ```
 
+Compose includes the API, migrations, egress proxy and YouTube helper. Set `ANALYSIS_ENABLED` and `SCREENPLAY_ANALYSIS_ENABLED` to `false` for download-only use. When an existing broker advertises its Docker network address, add `-f docker-compose.yml -f docker-compose-kafka.yml` before `up` and confirm the external network and listener names. For the full stack, use `docker compose up -d --build --wait --remove-orphans`. Selecting individual services leaves other running containers untouched.
+
 Open the [Web workspace](http://localhost:8101), [Swagger UI](http://localhost:8111/docs) or [OpenAPI](http://localhost:8111/openapi.json). For an empty user table, first create the administrator as described below, then sign in.
 
-All containerized background loops run in the single `worker` container. Its `RABBITMQ_WORKER_USER` / `RABBITMQ_WORKER_PASS` account needs restricted permissions for current business queues in `RABBITMQ_VHOST`; see [reliability design](docs/design/12-可靠性与运行.md).
+The `worker` container handles downloads, imports, inspection, report publication and Outbox delivery. Limit access to the required topics. See [delivery and recovery](workspace/content/08-工作流编排/design/01-任务调度与恢复设计.md) for consumer responsibilities.
 
-The business worker and `analysis-worker` connect to the existing Temporal service through `TEMPORAL_HOST` / `TEMPORAL_PORT`, defaulting to `host.docker.internal:7233`. The worker initializes `TEMPORAL_NAMESPACE` (default `framefetch`) when needed; the existing service owns its storage and backups.
+Configure `KAFKA_BOOTSTRAP_SERVERS` for host processes and `KAFKA_CONTAINER_BROKERS` for Compose. Verify that clients can reach the broker addresses advertised on their respective networks.
+
+Before the first subscription, run `uv run --frozen python -m app.workers.check_kafka` in `backend`. This read-only check reports missing topics, insufficient partitions and unavailable leaders across the full topology, including optional features and dead letters. It also checks whether consumer group metadata is available. A single worker process needs two inspection partitions, `DOWNLOAD_WORKER_THREADS` download partitions and `IMPORT_REPORT_WORKERS` partitions each for imports and report publication.
 
 For an empty user table, create the first administrator on the deployment host. The command prompts for a password, refuses to run once any user exists, and does not expose a remote bootstrap endpoint:
 
@@ -122,7 +130,7 @@ uv run python -m app.workers.identity.cli check
 
 In Chrome 120+, enable developer mode and load that unpacked extension into the single ordinary Profile you use for platform sign-in. Do not load it from a worktree. After updates, run `install` again and reload the extension. Generated pairing configuration and manifest are ignored by Git; pairing configuration is private to the current user but cannot protect against malicious processes running as that same user.
 
-Only the Runner receives `COOKIE_SOURCE_TOKEN`; the extension pairing key is separate. Cookie requests use the exact host/port/path proxy exception, with no redirects or upstream Clash routing. Installation, permissions and operational details are in the [Chinese runtime instructions](README.md#平台身份与升级); the protocol and acceptance boundaries are in [platform identity design](docs/design/15-平台身份.md).
+Only the Runner receives `COOKIE_SOURCE_TOKEN`; the extension pairing key is separate. Cookie requests use the exact host/port/path proxy exception, with no redirects or upstream Clash routing. Installation, permissions and operational details are in the [Chinese runtime instructions](README.md#平台身份与升级); the protocol and acceptance boundaries are in [platform identity design](workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md).
 
 Before upgrading, pause admissions, drain media operations and back up the business database. Apply the current schema.sql, then rebuild the API, worker, session-runner and frontend together. Local development reads `.env`; production explicitly selects `.env.prod`. Only create a missing `.env.prod` from `.env.prod.example`, then configure the public HTTPS origin, storage endpoint, administrator email, infrastructure connections and random secrets. Preserve existing production keys. The production override enforces production mode, the frontend runtime image and disabled source watching:
 
@@ -137,8 +145,7 @@ The standalone infrastructure builds MinIO and its locked `mc` client dependency
 When provisioning infrastructure, wait for long-running services before executing initialization jobs:
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose-env.yml up -d --build --wait postgres rabbitmq redis minio
-docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps rabbitmq-init
+docker compose --env-file .env.prod -f docker-compose-env.yml up -d --build --wait postgres kafka redis minio
 docker compose --env-file .env.prod -f docker-compose-env.yml run --rm --no-deps minio-init
 ```
 
@@ -150,7 +157,7 @@ curl --fail http://127.0.0.1:8111/health/ready
 curl --fail --head http://127.0.0.1:8101/
 ```
 
-Set `ANALYSIS_ENABLED=false` in `.env` when you only need downloads and screenplay imports. See [reliability and operations](docs/design/12-可靠性与运行.md) (Chinese) for startup, shutdown, existing infrastructure and recovery. After updating code, run `git pull --ff-only` and the same start command again: `docker compose restart` does not apply a new image or configuration.
+Set `ANALYSIS_ENABLED=false` in `.env` when you only need downloads and screenplay imports. See [reliability and operations](workspace/content/11-运维与治理/01-部署与回退.md) (Chinese) for startup, shutdown, existing infrastructure and recovery. After updating code, run `git pull --ff-only` and the same start command again: `docker compose restart` does not apply a new image or configuration.
 
 </details>
 
@@ -159,7 +166,7 @@ Set `ANALYSIS_ENABLED=false` in `.env` when you only need downloads and screenpl
 
 ### Optional AI worker
 
-The `analysis-worker` service runs inside Docker Compose (`SERVICE_ROLE=analysis-worker`) without host CLI binaries or mounted OAuth directories. Administrators configure and verify official API keys (Volcengine Ark, DeepSeek or OpenAI) and optional fallback routing directly in Web **Admin -> AI Providers**.
+The `analysis-worker` service runs inside Docker Compose without access to host CLI credentials. Use **Admin → AI Providers** to configure and verify an official Volcengine Ark, DeepSeek or OpenAI API key. Select one active provider and model. Review [which processes can access the key](workspace/content/11-运维与治理/03-架构治理台账.md#待确认的运行边界) before enabling live requests.
 
 Before enabling an external model, complete a real analysis acceptance with authorized material and review the provider's terms and your organization's data policy.
 
@@ -188,7 +195,7 @@ Choose an applicable method from video or document details, select Chinese/Engli
 
 Video review, shot breakdown and screenplay analysis help inspect existing material. Article, WeChat and Xiaohongshu organization works on existing text while preserving facts, quotations, code and links. Review model findings against the original source.
 
-Available methods come from the server catalog. See the [requirements index](docs/prd/README.md) for product scope and [execution plans](docs/plan/README.md) for real samples, file delivery and client-validation boundaries.
+Available methods come from the server catalog. See the [requirements index](workspace/content/index.mdx) for product scope and [execution plans](workspace/content/index.mdx) for real samples, file delivery and client-validation boundaries.
 
 ## One workstation, multiple clients
 
@@ -196,13 +203,13 @@ Available methods come from the server catalog. See the [requirements index](doc
 - **[Electron Desktop](https://github.com/StephenQiu30/framefetch-electron)**: shared Web business pages with native windows, menus, per-server sessions and system file saving.
 - **[Flutter App](https://github.com/StephenQiu30/framefetch-app)**: native iOS/Android file selection, playback, report reading, saving and sharing.
 
-All clients connect to one Server. Originals, normalized text and reports reside in its configured storage. The server processes media and the host Worker runs AI analysis; desktop and mobile need no separate business database, client-side extractor or offline model.
+All clients connect to one Server. Originals, normalized text and reports reside in its configured storage. The server processes media and the server-side analysis worker runs AI tasks; desktop and mobile need no separate business database, client-side extractor or offline model.
 
 ## Scope and deployment requirements
 
 Server/Web uses the stable release channel. CI checks deterministic engineering behavior; complete platform files, real models, physical devices and desktop workflows need their own acceptance evidence. Registry entries, successful metadata inspection and screenshots do not establish that validation.
 
-- Process authorized HTTP(S), non-DRM material. Registered integrations include YouTube, Bilibili, Douyin, TikTok, Xiaohongshu, Kuaishou and Weibo; actual links depend on content scope, identity, network and platform changes. WeChat Channels supports downloading official clear share files and requires a valid Yuanbao login in Chrome; no Yuanbao page needs to be open; official-account articles provide source discovery. See [parse engine verification status](docs/design/14-解析引擎.md#13-验证状态) for exact platform status and complete-file evidence.
+- Process authorized HTTP(S), non-DRM material. Registered integrations include YouTube, Bilibili, Douyin, TikTok, Xiaohongshu, Kuaishou and Weibo; actual links depend on content scope, identity, network and platform changes. WeChat Channels supports downloading official clear share files and requires a valid Yuanbao login in Chrome; no Yuanbao page needs to be open; official-account articles provide source discovery. See [parse engine verification status](workspace/content/11-运维与治理/02-平台文件验收.md#验证状态) for exact platform status and complete-file evidence.
 - Source and build workflows are self-hosted. The operator provides servers, infrastructure, storage, network and models. External models may incur charges and receive the text or frames needed for analysis.
 - Current capabilities cover intake, management, built-in Skill analysis/document formatting, and reports. Method and output fixture results are recorded in the execution plan; mechanical wrapping or initial excerpts do not establish useful document organization. Model conclusions require review. Content writing, screenplay rewriting, card production, ASR/OCR, editing timelines and publishing are outside this scope.
 - Successful material and reports persist; plan capacity, backups and explicit cleanup. See the [Security Policy](SECURITY.md) and parsing design. Replace placeholder configuration and check network, storage and models before exposing a deployment.
@@ -236,45 +243,11 @@ This README describes the current main branch. For a fixed version, use its Rele
 
 ## Architecture
 
-Web, Electron and Flutter share one FastAPI server. Clients handle input, interaction and result presentation; the server handles identity, business state, media/document processing, storage and reports, while the containerized `analysis-worker` runs official AI API skill analysis.
+Web, Electron and Flutter share a FastAPI server. The business services own authorization and task results. The media runner retrieves and verifies files, the analysis worker runs approved model operations, and the knowledge site runs independently.
 
-```mermaid
-flowchart LR
-  Browser[Web Browser] --> Frontend[Next.js :8101]
-  Frontend --> API[FastAPI :8111]
-  Desktop[Electron / React] --> API
-  App[Flutter App] -->|Bearer API| API
-  API --> DB[(PostgreSQL)]
-  DB --> Outbox[Transactional Outbox]
-  Outbox --> Temporal[Temporal]
-  Temporal --> Resolve[Resolve Activity]
-  Resolve --> Runner
-  Outbox --> MQ[RabbitMQ]
-  MQ --> Download[Download Worker]
-  MQ --> Documents[Import / Report Workers]
-  Download --> Runner[Isolated Media Runner]
-  Runner --> Proxy[Controlled Egress]
-  Download --> Storage[(MinIO)]
-  Documents --> Storage
-  Temporal --> AnalysisWorker[Containerized analysis-worker]
-  AnalysisWorker --> Storage
-  API -. WebSocket .-> Browser
-```
-
-| Technologies                                                     | Role and user value                                                                                             |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Next.js, React, TypeScript, Tailwind CSS, Radix/shadcn           | Browser workspace, accessible controls, responsive pages and report reading; Electron reuses business pages     |
-| Python, FastAPI, Pydantic, OpenAPI                               | Submit, query and cancel jobs, validate requests/results, and generate REST contracts and clients               |
-| PostgreSQL, SQLAlchemy, Transactional Outbox                     | Store facts and execution intent in one transaction; recover through persistent state                           |
-| Temporal, RabbitMQ                                               | Orchestrate inspection/Skills and execute downloads, imports, report publishing and live events outside HTTP    |
-| yt-dlp, FFmpeg/ffprobe, Playwright, isolated Runner              | Adapt platform differences, observe/process media and verify complete files, separate from requests             |
-| MinIO, restricted multipart uploads, short-lived authorized URLs | Store originals, video and reports, transfer large files and authorize retrieval                                |
-| Official APIs (Volcengine Ark, DeepSeek, OpenAI)                 | Direct containerized HTTPS inference via encrypted API keys with capability gates and single-hop fallback       |
-| Flutter, Riverpod, Dio, media_kit                                | Native mobile input, job states, playback, reports and system sharing; secure storage holds refresh credentials |
-| Electron, React, controlled native capabilities                  | Native desktop windows, controlled file operations and a shared Server connection                               |
-| Redis, Docker Compose, isolated `analysis-worker`                | Rate limiting, temporary runtime state, service deployment/recovery and clear media/AI responsibility           |
-
-Local Compose reuses existing PostgreSQL, RabbitMQ, Redis, MinIO and Temporal services and runs `api`, `worker`, `analysis-worker`, `frontend` and `session-runner`. See [PROJECT.md](PROJECT.md) for structure/contracts and the [documentation index](docs/design/README.md) for maintained design (Chinese).
+- The [architecture and process diagram](workspace/ARCHITECTURE.md) identifies service owners and recovery points.
+- The [engineering standards](workspace/PROJECT.md) cover implementation, generation and checks.
+- The [domain index](workspace/content/index.mdx) links requirements, designs, acceptance scenarios and execution plans.
 
 </details>
 
@@ -300,11 +273,11 @@ pnpm build
 
 ## Roadmap
 
-Platform support and validation limits are described in [the parsing design](docs/design/14-解析引擎.md#13-验证状态); other unfinished work is listed in [BACKLOG](BACKLOG.md) (Chinese); built-in Skills are defined in the [PRD](docs/prd/PRD-内置Skill能力整合.md), with work packages and acceptance checklists in the [execution plan](docs/plan/PLAN-内置Skill能力整合.md). Implementation and verification evidence are recorded in that plan. Discuss priorities in [Issues](https://github.com/StephenQiu30/framefetch/issues) — tasks labeled `good first issue` or `help wanted` are a good place to start.
+Platform support and validation limits are described in [platform file acceptance](workspace/content/11-运维与治理/02-平台文件验收.md#验证状态); other unfinished work is listed in [BACKLOG](BACKLOG.md) (Chinese); built-in Skills are defined in the [PRD](workspace/content/07-AI分析/prd/03-内置Skill与报告.md), with work packages and acceptance checklists in the [execution plan](workspace/content/07-AI分析/plan/03-内置Skill与报告实施计划.md). Implementation and verification evidence are recorded in that plan. Discuss priorities in [Issues](https://github.com/StephenQiu30/framefetch/issues) — tasks labeled `good first issue` or `help wanted` are a good place to start.
 
 ## Contributing
 
-Contributions to provider adapters, reliability, web and mobile UX, AI reports, tests and documentation are welcome. Before opening a pull request, read the [Contributing Guide](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), [repository rules](AGENTS.md), [documentation index](docs/design/README.md), and [Security Policy](SECURITY.md).
+Contributions to provider adapters, reliability, web and mobile UX, AI reports, tests and documentation are welcome. Before opening a pull request, read the [Contributing Guide](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), [repository rules](AGENTS.md), [documentation index](workspace/content/index.mdx), and [Security Policy](SECURITY.md).
 
 Keep implementation, OpenAPI contracts, tests, operations documentation and acceptance evidence aligned. Prefer small, independently verifiable changes.
 
@@ -318,6 +291,4 @@ To cite Framefetch in papers, reports or course material, use “Cite this repos
 
 Framefetch is available under the [MIT License](LICENSE). The software license does not grant rights to download, copy or analyze third-party media.
 
-For public-site indexing and generative-search visibility, see [Web experience and SEO](docs/design/11-Web体验.md) (Chinese). Private self-hosted instances default to noindex; intentionally public sites must opt in with `SITE_INDEXABLE=true` and a stable `SITE_URL` at build and runtime.
-
-Product requirements, designs and execution plans live in [docs/](docs/README.md). Open that folder as an Obsidian vault or edit the Markdown files directly, then manage revisions with Git.
+For public-site indexing and generative-search visibility, see [Web experience and SEO](workspace/content/09-Web体验/design/01-工作台与管理设计.md) (Chinese). Private self-hosted instances default to noindex; intentionally public sites must opt in with `SITE_INDEXABLE=true` and a stable `SITE_URL` at build and runtime.

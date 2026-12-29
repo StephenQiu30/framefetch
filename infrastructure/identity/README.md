@@ -1,6 +1,6 @@
 # 云端 Chrome 身份入口
 
-职责与边界见[连接设计](../../docs/design/17-云端插件连接.md)，执行与验收见[计划](../../docs/plan/PLAN-云端插件协作.md)。这里提供宿主运行和 Nginx 模板，不包含密钥或公网配对下载。
+职责与边界见[连接设计](../../workspace/content/04-平台身份/design/01-Chrome身份与配对设计.md#2-本机与云端连接)，执行与验收见[计划](../../workspace/content/04-平台身份/plan/01-Chrome身份与配对实施计划.md)。这里提供宿主运行和 Nginx 模板，不包含密钥或公网配对下载。
 
 1. 在 `/opt/framefetch/backend` 使用 Python 3.12 与 `uv sync --frozen --no-dev` 准备原生宿主虚拟环境。创建无登录用户 `framefetch-identity`，其 HOME 为 `/var/lib/framefetch-identity`；给予源码只读权限，单独赋予 `/var/lib/framefetch-identity` 和 `/opt/framefetch/.local-runtime/identity` 私有写权限。该目录需要现有 Git 工作区；设置仓库级 `safe.directory` 给此服务用户，避免不同所有者导致 Git 检查失败。
 2. 用 `prepare_config(Path('/var/lib/framefetch-identity/identity.env'))` 生成宿主私有配置，目录／文件为 0700／0600。已有配置保留。安装 `framefetch-identity.service`，运行 `systemctl daemon-reload` 与 `systemctl enable --now framefetch-identity`。`run` 只监听回环并原子生成 Runner 专用 `runner.env`；容器仅加载该文件。
