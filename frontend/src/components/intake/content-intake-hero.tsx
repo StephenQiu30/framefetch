@@ -50,7 +50,7 @@ export function ContentIntakeHero({
       >
         <TabsList
           aria-label={t('intake.sourceLabel')}
-          className="h-auto max-w-full flex-wrap"
+          className="grid w-full max-w-full grid-cols-2 gap-1 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
           variant="default"
         >
           <TabsTrigger className="min-w-0" disabled={disabled} value="link">

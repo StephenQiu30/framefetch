@@ -73,7 +73,7 @@ export function AdminStorageScreen({
         <PageNavigation fallbackHref="/account" />
         <PageHeader
           action={
-            <Button onClick={onOpenCleanup} variant="destructive">
+            <Button onClick={onOpenCleanup} variant="outline">
               <Trash aria-hidden data-icon="inline-start" />
               清理历史文件
             </Button>

@@ -56,7 +56,7 @@ export default function ScreenplayDocumentsView() {
       <PageNavigation fallbackHref="/" />
       <PageHeader
         action={
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-wrap items-center gap-2">
             <ScreenplayUploadDialog />
             <Button
               aria-busy={state.refreshing}

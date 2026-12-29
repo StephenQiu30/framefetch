@@ -59,9 +59,10 @@ import {
 type Notice = { text: string } | null;
 const MAX_AVATAR_UPLOAD_BYTES = 4 * 1024 * 1024;
 const AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const formClassName = 'mt-8';
+const formClassName = 'mt-6 max-w-5xl';
 const summaryClassName = 'flex min-w-0 flex-col gap-4 self-start';
-const identityClassName = 'flex flex-col items-start gap-3';
+const identityClassName =
+  'flex flex-wrap items-center gap-3 lg:flex-col lg:items-start';
 
 export function AccountView() {
   const { user, loading, setUser, refreshUser } = useAuth();

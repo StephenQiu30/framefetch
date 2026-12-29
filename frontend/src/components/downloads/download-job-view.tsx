@@ -163,7 +163,10 @@ export default function DownloadJobView({
       {state.job ? (
         <>
           <SplitLayout columns="primary" data-slot="download-job-layout">
-            <section aria-label="媒体信息" className="flex flex-col gap-6">
+            <section
+              aria-label="媒体信息"
+              className="flex min-w-0 flex-col gap-4 sm:gap-6"
+            >
               <div className="relative" data-slot="media-result-frame">
                 {state.job.status === DownloadStatusCode.Succeeded &&
                 state.job.file_available &&

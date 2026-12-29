@@ -120,7 +120,7 @@ export function ProviderCatalogScreen({
           />
         )
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
           <ProviderCatalogFilters
             onQueryChange={(value) => {
               setQuery(value);

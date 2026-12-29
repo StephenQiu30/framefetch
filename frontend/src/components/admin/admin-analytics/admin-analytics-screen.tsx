@@ -140,16 +140,16 @@ export function AdminAnalyticsScreen({
         />
       </div>
       <div className="flex items-center justify-between gap-3">
-        <TabsList aria-label="统计内容">
+        <TabsList aria-label="统计内容" variant="line">
           <TabsTrigger value="downloads">下载</TabsTrigger>
           <TabsTrigger value="analysis">AI 分析</TabsTrigger>
         </TabsList>
         <AnalyticsHelp kind={tab} />
       </div>
-      <TabsContent className="flex flex-col gap-8" value="downloads">
+      <TabsContent className="flex flex-col gap-6" value="downloads">
         {downloadContent}
       </TabsContent>
-      <TabsContent className="flex flex-col gap-8" value="analysis">
+      <TabsContent className="flex flex-col gap-6" value="analysis">
         {analysisContent}
       </TabsContent>
     </Tabs>

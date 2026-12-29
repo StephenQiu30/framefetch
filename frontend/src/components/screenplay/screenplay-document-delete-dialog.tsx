@@ -31,9 +31,8 @@ export function ScreenplayDocumentDeleteDialog({
       <AlertDialogTrigger asChild>
         <Button
           aria-label={compact ? '删除剧本文档' : undefined}
-          className={compact ? undefined : 'w-full sm:w-auto'}
           disabled={busy}
-          size={compact ? 'icon-sm' : 'lg'}
+          size={compact ? 'icon-sm' : 'default'}
           variant="ghost"
         >
           {busy ? (

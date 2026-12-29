@@ -50,7 +50,7 @@ export function ScreenplayUploadDialog({
       open={open}
     >
       <DialogTrigger asChild>
-        <Button className="w-full sm:w-auto">
+        <Button>
           <UploadSimple aria-hidden data-icon="inline-start" />
           {label}
         </Button>

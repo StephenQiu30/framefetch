@@ -21,7 +21,7 @@ export function BasicLayout({ children }: { children: ReactNode }) {
       >
         <Button
           asChild
-          className="fixed left-4 top-0 z-50 -translate-y-full focus-visible:top-3 focus-visible:translate-y-0"
+          className="fixed left-4 top-0 z-50 -translate-y-[150%] focus-visible:top-3 focus-visible:translate-y-0"
           size="lg"
         >
           <a href="#main-content">{t('chrome.skipToContent')}</a>

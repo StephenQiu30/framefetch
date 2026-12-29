@@ -53,9 +53,8 @@ const tocSkeletonKeys = [
   'toc-6',
 ] as const;
 
-const workspaceClassName = 'mt-8';
-const headerActionsClassName =
-  'flex w-full flex-col gap-2 sm:w-auto sm:flex-row';
+const workspaceClassName = 'mt-6';
+const headerActionsClassName = 'flex flex-wrap items-center gap-2';
 const previewColumnClassName = 'min-w-0';
 const tocColumnClassName = 'order-first min-w-0 lg:order-none';
 
@@ -143,7 +142,6 @@ export default function ScreenplayDocumentDetailView({
                   <ScreenplayUploadDialog label="重新上传" />
                 ) : null}
                 <Button
-                  className="w-full sm:w-auto"
                   disabled={state.loading}
                   onClick={state.refresh}
                   type="button"

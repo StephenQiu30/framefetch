@@ -86,6 +86,8 @@ describe('administrator usage analytics', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
 
+    // The plot is loaded by next/dynamic after the analytics response.
+    await vi.dynamicImportSettled();
     expect(
       await screen.findByRole(
         'img',

@@ -107,10 +107,10 @@ export function DataTable<T extends RowData>({
     },
   });
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-4">
       {/* Bulk actions take a row only while they have content. */}
       <div
-        className="flex flex-wrap items-center gap-3 empty:hidden"
+        className="flex flex-wrap items-center gap-2 empty:hidden"
         data-slot="table-toolbar"
       >
         {toolbar ?? bulkSelection?.toolbar}

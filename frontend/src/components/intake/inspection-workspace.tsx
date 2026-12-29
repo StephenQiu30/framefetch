@@ -72,7 +72,10 @@ export default function InspectionWorkspace({
   return (
     <div data-slot="inspection-result">
       <SplitLayout columns="primary" data-slot="inspection-layout">
-        <section aria-label="媒体信息" className="flex flex-col gap-6">
+        <section
+          aria-label="媒体信息"
+          className="flex min-w-0 flex-col gap-4 sm:gap-6"
+        >
           <div data-slot="media-result-frame">
             <MediaCover
               alt={`${inspection.title} 媒体封面`}

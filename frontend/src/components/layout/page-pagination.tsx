@@ -44,7 +44,7 @@ export function PagePagination({
   return (
     <div
       className={cn(
-        'ml-auto flex w-full flex-wrap items-center justify-end gap-3',
+        'flex w-full flex-wrap items-center justify-between gap-2 sm:justify-end sm:gap-4',
         className,
       )}
     >

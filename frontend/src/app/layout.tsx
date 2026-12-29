@@ -71,7 +71,7 @@ export default async function RootLayout({
       lang={locale}
       suppressHydrationWarning
     >
-      <body data-design="borderless">
+      <body>
         <I18nProvider locale={locale}>
           <ThemeProvider
             attribute="class"

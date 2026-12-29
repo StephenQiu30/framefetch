@@ -195,7 +195,7 @@ describe('screenplay documents', () => {
       await screen.findByRole('heading', { level: 1, name: '午夜来客' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2, name: '午夜来客' }),
+      await screen.findByRole('heading', { level: 2, name: '午夜来客' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 3, name: 'INT. LOBBY - NIGHT' }),

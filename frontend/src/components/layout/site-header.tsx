@@ -80,7 +80,7 @@ function SiteHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-background">
+    <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md print:bg-background">
       <div className="content-shell flex h-16 items-center justify-between gap-6">
         <div className="flex min-w-0 items-center gap-6">
           <BrandLink />

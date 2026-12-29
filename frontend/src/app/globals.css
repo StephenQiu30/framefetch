@@ -172,147 +172,16 @@
 }
 
 @layer utilities {
-  /* Product-wide borderless surfaces, including controls mounted in portals.
-     Transparent edges retain official dimensions and interactive state styles. */
-  [data-design="borderless"]
-  :is(
-    [data-slot="button"],
-    [data-variant]:is(button, a, [role="button"]),
-    [data-slot="input"],
-    [data-slot="textarea"],
-    [data-slot="select-trigger"],
-    [data-slot="checkbox"],
-    [data-slot="radio-group-item"],
-    [data-slot="tabs-trigger"],
-    [data-slot="accordion-trigger"],
-    [data-slot="item"],
-    [data-slot="badge"]
-  ):not(:focus-visible):not([aria-invalid="true"]) {
-    border-color: transparent;
-  }
-
-  [data-design="borderless"]
-    :is(
-      [data-slot="input"],
-      [data-slot="textarea"],
-      [data-slot="select-trigger"]
-    ) {
-    background-color: var(--muted);
-  }
-
-  [data-design="borderless"]
-    :is([data-slot="checkbox"], [data-slot="radio-group-item"]):not(
-      [data-state="checked"]
-    ) {
-    background-color: var(--muted);
-  }
-
-  [data-design="borderless"]
-    :is([data-slot="input-group"], [data-slot="field-label"]):not(
-      :has(:focus-visible, [aria-invalid="true"], [data-invalid="true"])
-    ) {
-    border-color: transparent;
-  }
-
-  [data-design="borderless"] [data-slot="input-group"] {
-    background-color: var(--muted);
-  }
-
-  [data-design="borderless"] [data-slot="input-otp-group"] {
+  [data-slot="input-otp-group"] {
     display: grid;
     width: 100%;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0.5rem;
   }
 
-  [data-design="borderless"] [data-slot="input-otp-slot"] {
+  [data-slot="input-otp-slot"] {
     width: auto;
     border-radius: var(--radius-lg);
-  }
-
-  [data-design="borderless"]
-    [data-slot="input-otp-slot"]:not([data-active="true"]):not(
-      [aria-invalid="true"]
-    ) {
-    border-color: transparent;
-    background-color: var(--muted);
-  }
-
-  [data-design="borderless"]
-    :is(
-      [data-slot="card"],
-      [data-slot="card-header"],
-      [data-slot="card-footer"],
-      [data-slot="dialog-content"],
-      [data-slot="dialog-footer"],
-      [data-slot="alert-dialog-content"],
-      [data-slot="alert-dialog-footer"],
-      [data-slot="sheet-content"],
-      [data-slot="select-content"],
-      [data-slot="dropdown-menu-content"],
-      [data-slot="dropdown-menu-sub-content"],
-      [data-slot="popover-content"],
-      [data-slot="navigation-menu-content"],
-      [data-slot="navigation-menu-viewport"],
-      [data-slot="item-media"],
-      [data-slot="accordion-item"],
-      [data-slot="alert"]
-    ) {
-    border-color: transparent;
-    --tw-ring-color: transparent;
-    --tw-ring-shadow: 0 0 #0000;
-  }
-
-  /* Hairline separators sit on a contrasting fill or overlay and stay visible
-     even when the border color is transparent. Drop the stroke; keep padding.
-     Sheet and dialog surfaces keep their own fill so the overlay does not show through. */
-  [data-design="borderless"]
-  :is(
-    [data-slot="card-footer"],
-    [data-slot="dialog-footer"],
-    [data-slot="alert-dialog-footer"]
-  ) {
-    border-width: 0;
-    background-color: transparent;
-  }
-
-  [data-design="borderless"]
-    :is(
-      [data-slot="accordion-item"],
-      [data-slot="sheet-content"],
-      [data-slot="empty"]
-    ) {
-    border-width: 0;
-  }
-
-  [data-design="borderless"] .recharts-tooltip-wrapper > div {
-    border-color: transparent;
-  }
-
-  [data-design="borderless"]
-    :is(
-      [data-slot="separator"],
-      [data-slot="item-separator"],
-      [data-slot="select-separator"],
-      [data-slot="dropdown-menu-separator"],
-      [data-slot="command-separator"]
-    ) {
-    background-color: transparent;
-  }
-
-  [data-design="borderless"] [data-slot="avatar"]::after {
-    border-color: transparent;
-  }
-
-  [data-design="borderless"] [data-sonner-toast] {
-    border-color: transparent;
-  }
-
-  [data-design="borderless"]
-    [data-slot="chart"]
-    .recharts-tooltip-wrapper
-    > div {
-    border-color: transparent;
   }
 
   /* Recharts hides its SVG outline; keep keyboard focus visible on the chart. */
@@ -322,10 +191,23 @@
   }
 
   /* Shared borderless layout, retaining official interactive states. */
-  [data-design="borderless"] [data-media-result-metadata] > [data-slot="item"],
-  [data-design="borderless"] .table-borderless [data-slot="item"] {
+  [data-media-result-metadata] > [data-slot="item"],
+  .table-borderless [data-slot="item"] {
     padding: 0;
     border-width: 0;
+  }
+
+  .table-borderless [data-slot="table-head"] {
+    background: var(--muted);
+    color: var(--muted-foreground);
+  }
+
+  .table-borderless [data-slot="table-head"]:first-child {
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+  }
+
+  .table-borderless [data-slot="table-head"]:last-child {
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
   }
 
   .table-borderless [data-slot="table-row"],
@@ -346,7 +228,7 @@
   }
 
   .inner-page {
-    @apply py-6 sm:py-8;
+    @apply py-6 sm:py-10;
   }
 
   .editorial-title {

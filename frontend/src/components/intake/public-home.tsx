@@ -14,6 +14,7 @@ import {
 import { PublicHomeFaq } from '@/components/intake/public-home-faq';
 import { PageHeader } from '@/components/layout/page-header';
 import { SplitLayout } from '@/components/layout/split-layout';
+import { SurfaceLight } from '@/components/layout/surface-light';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui/item';
 import { useLocale, useT } from '@/lib/i18n/i18n-provider';
 import { siteConfig, sourceRepositories } from '@/lib/site';
+import styles from './public-home.module.css';
 
 export function PublicHome() {
   const locale = useLocale();
@@ -55,28 +57,41 @@ export function PublicHome() {
       className="inner-page flex flex-col gap-12"
       data-home-view-root="public"
     >
-      <PageHeader
-        size="lg"
-        title={t('home.title')}
-        description={t('home.description')}
-      />
-      <div className="flex flex-wrap gap-3">
-        <Button asChild>
-          <Link href="/user/register">
-            {t('home.createAccount')}
-            <ArrowRightIcon aria-hidden data-icon="inline-end" />
-          </Link>
-        </Button>
-        <Button asChild variant="secondary">
-          <a href={siteConfig.repositoryUrl} rel="noreferrer" target="_blank">
-            <GithubLogoIcon aria-hidden data-icon="inline-start" />
-            {t('home.viewSource')}
-            <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
-          </a>
-        </Button>
-        <Button asChild variant="ghost">
-          <Link href="/user/login">{t('home.signIn')}</Link>
-        </Button>
+      <div className={styles.intro}>
+        <div className="flex flex-col items-start gap-6">
+          <PageHeader
+            size="lg"
+            title={t('home.title')}
+            description={t('home.description')}
+          />
+          <div className="flex flex-wrap items-center gap-1 sm:gap-3">
+            <Button asChild>
+              <Link href="/user/register">
+                {t('home.createAccount')}
+                <ArrowRightIcon aria-hidden data-icon="inline-end" />
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <a
+                href={siteConfig.repositoryUrl}
+                rel="noreferrer"
+                target="_blank"
+              >
+                <GithubLogoIcon aria-hidden data-icon="inline-start" />
+                {t('home.viewSource')}
+                <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
+              </a>
+            </Button>
+            <Button asChild variant="ghost">
+              <Link href="/user/login">{t('home.signIn')}</Link>
+            </Button>
+          </div>
+        </div>
+        <div aria-hidden="true" className={styles.frames}>
+          <div className={styles.frame}>
+            <SurfaceLight />
+          </div>
+        </div>
       </div>
       <SplitLayout columns="primary">
         <section
@@ -136,9 +151,9 @@ export function PublicHome() {
         <ItemTitle>
           <h2 id="repositories-title">{t('home.repositoriesTitle')}</h2>
         </ItemTitle>
-        <ItemGroup>
+        <ItemGroup className="grid gap-4 md:grid-cols-3">
           {sourceRepositories.map(({ name, href, text, english }) => (
-            <Item key={name} role="listitem">
+            <Item variant="muted" key={name} role="listitem">
               <ItemContent>
                 <ItemTitle>
                   <Button asChild variant="link">

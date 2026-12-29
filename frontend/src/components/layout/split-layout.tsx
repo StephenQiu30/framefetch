@@ -20,7 +20,7 @@ export function SplitLayout({
     <div
       data-slot="split-layout"
       className={cn(
-        'grid min-w-0 items-stretch gap-10 *:min-w-0 lg:gap-14',
+        'grid min-w-0 items-stretch gap-6 *:min-w-0 lg:gap-10 xl:gap-12',
         columnVariants[columns],
         className,
       )}

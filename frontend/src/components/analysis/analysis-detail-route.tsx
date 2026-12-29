@@ -136,7 +136,7 @@ function AnalysisDetailContent({
         title={<span className="[overflow-wrap:anywhere]">{record.title}</span>}
         description={`${historyRecordLabel(record)} · ${skillName} · ${record.output_language}`}
       />
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button asChild variant="outline">
           <Link href={allHref}>查看本素材全部记录</Link>
         </Button>

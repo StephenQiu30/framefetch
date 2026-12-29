@@ -138,7 +138,7 @@ export function IntentHistory({
         }
       />
       <section aria-label="已提交的解析" className="mt-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <ItemTitle className="line-clamp-none">
             <h2>解析任务</h2>
           </ItemTitle>
@@ -162,7 +162,7 @@ export function IntentHistory({
             <div aria-hidden className="mt-4 flex flex-col gap-2">
               {['first', 'second', 'third'].map((key) => (
                 <div
-                  className="flex items-center justify-between gap-4"
+                  className="flex flex-wrap items-center justify-between gap-3"
                   key={key}
                 >
                   <div className="flex min-w-0 flex-1 flex-col gap-2">

@@ -124,7 +124,7 @@ describe('BasicLayout', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('keeps only the brand and authorization note in the mobile footer', () => {
+  it('keeps help, community, author and related projects accessible on mobile', () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: false,
       addEventListener: vi.fn(),
@@ -148,9 +148,27 @@ describe('BasicLayout', () => {
       expect(
         within(footer).queryByRole('searchbox', { name: '搜索或粘贴链接' }),
       ).not.toBeInTheDocument();
+      const links = within(footer);
       expect(
-        within(footer).queryByRole('navigation', { name: '项目链接' }),
-      ).not.toBeInTheDocument();
+        links.getByRole('link', { name: 'Stephen Qiu @StephenQiu30' }),
+      ).toHaveAttribute('href', 'https://github.com/StephenQiu30');
+      expect(links.getByRole('link', { name: '反馈问题' })).toHaveAttribute(
+        'href',
+        'https://github.com/StephenQiu30/framefetch/issues',
+      );
+      expect(links.getByRole('link', { name: '使用指南' })).toHaveAttribute(
+        'href',
+        '/guide',
+      );
+      const projects = within(
+        links.getByRole('navigation', { name: '友情链接' }),
+      );
+      for (const name of ['CVory', 'Ripplesight', 'Glowloom']) {
+        expect(projects.getByRole('link', { name })).toHaveAttribute(
+          'href',
+          `https://github.com/StephenQiu30/${name.toLowerCase()}`,
+        );
+      }
     } finally {
       vi.unstubAllGlobals();
     }
