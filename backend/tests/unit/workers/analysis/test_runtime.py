@@ -2,21 +2,22 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from app.core.config import Settings
 from app.integrations.ai_api.analyzer import ApiAnalyzer
+from app.integrations.process import tool_environment
 from app.services.ai_providers import (
     AiProviderAuthMode,
     AiProviderEngine,
     AiProviderProfile,
 )
-from app.workers.analysis import profile_runtime
+from app.workers.analysis import profile_runtime, providers
 from app.workers.analysis.providers import (
     ConfiguredAnalyzerResolver,
-    authentication_environment,
 )
 
 
@@ -58,7 +59,7 @@ def test_worker_discards_api_key_environment(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("ARK_API_KEY", "must-not-be-used")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "must-not-be-used")
 
-    environment = authentication_environment()
+    environment = tool_environment(Path.cwd())
 
     for forbidden in (
         "OPENAI_API_KEY",
@@ -106,7 +107,7 @@ async def test_official_profiles_build_api_analyzer_and_vision_capability(
             return profile
 
     monkeypatch.setattr(
-        profile_runtime,
+        providers,
         "media_preflight",
         lambda **kwargs: (Path(sys.executable), Path(sys.executable)),
     )
@@ -145,11 +146,13 @@ async def test_updated_active_profile_rebuilds_runtime(
             return self.active
 
     repo = Repository()
-    monkeypatch.setattr(
-        profile_runtime,
-        "media_preflight",
-        lambda **kwargs: (Path(sys.executable), Path(sys.executable)),
-    )
+    checks = []
+
+    def probe(**kwargs):
+        checks.append(threading.get_ident())
+        return Path(sys.executable), Path(sys.executable)
+
+    monkeypatch.setattr(providers, "media_preflight", probe)
     resolver = ConfiguredAnalyzerResolver(
         Settings(app_env="test", analysis_enabled=True, _env_file=None),
         repo,  # type: ignore[arg-type]
@@ -159,6 +162,7 @@ async def test_updated_active_profile_rebuilds_runtime(
     first = await resolver.resolve()
     cached = await resolver.resolve()
     assert first.binding_sha256 == cached.binding_sha256
+    assert first.analyzer is not cached.analyzer
 
     repo.active = _profile(
         key="deepseek",
@@ -168,6 +172,8 @@ async def test_updated_active_profile_rebuilds_runtime(
         updated_at=datetime(2026, 9, 18, tzinfo=UTC),
     )
     second = await resolver.resolve()
+    assert len(checks) == 1
+    assert checks[0] != threading.get_ident()
     assert second.binding_sha256 != first.binding_sha256
     assert second.provider == "deepseek"
     assert second.supports_vision is False

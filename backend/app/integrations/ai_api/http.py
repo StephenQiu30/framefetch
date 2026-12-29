@@ -36,8 +36,6 @@ class GatewayTransport(httpx.AsyncHTTPTransport):
 async def _await_with_cancel(coro: Any, cancel_event: asyncio.Event | None) -> Any:
     if cancel_event is None:
         return await coro
-    if cancel_event.is_set():
-        raise asyncio.CancelledError
     task = asyncio.create_task(coro)
     cancel_task = asyncio.create_task(cancel_event.wait())
     try:
@@ -46,20 +44,13 @@ async def _await_with_cancel(coro: Any, cancel_event: asyncio.Event | None) -> A
             return_when=asyncio.FIRST_COMPLETED,
         )
         if cancel_task in done and cancel_event.is_set():
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
             raise asyncio.CancelledError
         return await task
     finally:
-        if not cancel_task.done():
-            cancel_task.cancel()
-            try:
-                await cancel_task
-            except asyncio.CancelledError:
-                pass
+        # Direct cancellation of the lease supervisor must close the socket too.
+        task.cancel()
+        cancel_task.cancel()
+        await asyncio.gather(task, cancel_task, return_exceptions=True)
 
 
 async def request_json(

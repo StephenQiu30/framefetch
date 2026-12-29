@@ -7,6 +7,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.metadata import version
+from pathlib import Path
 
 from app.core.config import Settings
 from app.core.security.ai_provider_cipher import FernetAiProviderSecretCipher
@@ -25,7 +26,6 @@ from app.services.ai_provider_presets import (
     normalize_official_base_url,
 )
 from app.services.analysis_execution.ports import VideoAnalyzer
-from app.workers.analysis.media_preflight import media_preflight
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,13 +44,13 @@ def build_profile_runtime(
     profile: AiProviderProfile,
     cipher: FernetAiProviderSecretCipher,
     *,
-    environment: Mapping[str, str],
+    media_tools: tuple[Path, Path],
 ) -> AnalyzerRuntime:
     """Build an official API analyzer runtime for an admin-configured profile."""
     factory = _RUNTIME_FACTORIES.get(profile.engine)
     if factory is None:
         raise AnalysisCliError("analysis_cli_unsupported")
-    return factory(settings, profile, cipher, environment)
+    return factory(settings, profile, cipher, media_tools)
 
 
 def compute_profile_binding_sha256(
@@ -97,7 +97,7 @@ def _api_runtime(
     settings: Settings,
     profile: AiProviderProfile,
     cipher: FernetAiProviderSecretCipher,
-    environment: Mapping[str, str],
+    media_tools: tuple[Path, Path],
 ) -> AnalyzerRuntime:
     if profile.auth_mode is not AiProviderAuthMode.API_KEY:
         raise AnalysisCliError("analysis_cli_unsupported")
@@ -106,11 +106,7 @@ def _api_runtime(
     except AiProviderError as exc:
         raise AnalysisCliError("analysis_cli_not_authenticated") from exc
     secret = _profile_secret(profile, cipher, base_url=base_url)
-    ffmpeg, ffprobe = media_preflight(
-        ffmpeg_binary=settings.analysis_ffmpeg_binary,
-        ffprobe_binary=settings.analysis_ffprobe_binary,
-        environment=environment,
-    )
+    ffmpeg, ffprobe = media_tools
     supports_vision = model_supports_vision(
         profile.engine, profile.model, base_url=base_url
     )
@@ -153,15 +149,20 @@ def _profile_secret(
         or profile.credential_key_id is None
     ):
         raise AnalysisCliError("analysis_cli_not_authenticated")
-    return cipher.decrypt(
-        profile.key, profile.credential_ciphertext, profile.credential_key_id
-    )
+    try:
+        return cipher.decrypt(
+            profile.key, profile.credential_ciphertext, profile.credential_key_id
+        )
+    except ValueError:
+        raise AnalysisCliError(
+            "analysis_cli_not_authenticated", no_model_execution=True
+        ) from None
 
 
 _RUNTIME_FACTORIES: Mapping[
     AiProviderEngine,
     Callable[
-        [Settings, AiProviderProfile, FernetAiProviderSecretCipher, Mapping[str, str]],
+        [Settings, AiProviderProfile, FernetAiProviderSecretCipher, tuple[Path, Path]],
         AnalyzerRuntime,
     ],
 ] = {
