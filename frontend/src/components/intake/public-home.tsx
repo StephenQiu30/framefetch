@@ -1,10 +1,8 @@
 'use client';
 
-import {
-  ArrowRightIcon,
-  ArrowUpRightIcon,
-  GithubLogoIcon,
-} from '@phosphor-icons/react/dist/ssr';
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowRight';
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight';
+import { GithubLogoIcon } from '@phosphor-icons/react/dist/ssr/GithubLogo';
 import Link from 'next/link';
 import {
   PublicHomeCapabilities,

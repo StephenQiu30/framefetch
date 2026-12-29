@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr';
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight';
 import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';

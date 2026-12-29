@@ -9,6 +9,13 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
+    // Share the actual icon modules across specs without walking the full
+    // package in each isolated browser environment.
+    deps: {
+      optimizer: {
+        client: { enabled: true, include: ['@phosphor-icons/react'] },
+      },
+    },
     globals: true,
     setupFiles: ['./tests/setupTests.ts'],
     include: [

@@ -1,13 +1,11 @@
 'use client';
 
-import {
-  ArrowCounterClockwiseIcon,
-  DownloadSimpleIcon,
-  FilmSlateIcon,
-  LinkSimpleIcon,
-  SlidersHorizontalIcon,
-  SparkleIcon,
-} from '@phosphor-icons/react/dist/ssr';
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/ssr/ArrowCounterClockwise';
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/ssr/DownloadSimple';
+import { FilmSlateIcon } from '@phosphor-icons/react/dist/ssr/FilmSlate';
+import { LinkSimpleIcon } from '@phosphor-icons/react/dist/ssr/LinkSimple';
+import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/ssr/SlidersHorizontal';
+import { SparkleIcon } from '@phosphor-icons/react/dist/ssr/Sparkle';
 import { useEffect, useRef, useState } from 'react';
 import { AnalysisLanguageField } from '@/components/analysis/analysis-language-field';
 import DownloadState from '@/components/downloads/download-state';

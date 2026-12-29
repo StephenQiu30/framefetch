@@ -1,4 +1,4 @@
-import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr';
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle';
 import { Badge } from '@/components/ui/badge';
 import {
   Item,
