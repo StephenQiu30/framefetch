@@ -25,7 +25,8 @@ $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 $full = [Security.AccessControl.FileSystemRights]::FullControl
 $acl = Get-Acl -LiteralPath $path
 if ($env:FRAMEFETCH_IDENTITY_PROTECT -eq '1') {
-    if ((Get-Item -LiteralPath $path).PSIsContainer) {
+    $item = Get-Item -Force -LiteralPath $path
+    if ($item.PSIsContainer) {
         $acl = [Security.AccessControl.DirectorySecurity]::new()
         $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit,
             ObjectInherit'
@@ -40,7 +41,8 @@ if ($env:FRAMEFETCH_IDENTITY_PROTECT -eq '1') {
             $principal, 'FullControl', $inherit, 'None', 'Allow')
         $acl.AddAccessRule($rule)
     }
-    Set-Acl -LiteralPath $path -AclObject $acl
+    # Only persist the owner and access rules. Leave the system audit policy alone.
+    $item.SetAccessControl($acl)
     $acl = Get-Acl -LiteralPath $path
 }
 if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $sid.Value) {

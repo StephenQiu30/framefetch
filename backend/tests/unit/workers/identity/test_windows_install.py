@@ -73,6 +73,18 @@ def windows_installation(tmp_path, monkeypatch):
     return tmp_path / "private/identity.env", home, service
 
 
+@pytest.mark.skipif(os.name != "nt", reason="requires native Windows ACLs")
+def test_private_identity_path_supports_repeated_owner_only_writes(tmp_path):
+    directory = tmp_path / "本地配置 [test]"
+    env_file = directory / "private.env"
+    for value in ("initial", "updated"):
+        permissions.private_directory(directory)
+        permissions.windows_permissions(directory)
+        permissions.private_write(env_file, value)
+        permissions.require_private_file(env_file)
+        assert env_file.read_text(encoding="utf-8") == value
+
+
 def test_windows_install_generates_loadable_extension_and_preserves_pairing(
     windows_installation,
 ):
@@ -115,11 +127,19 @@ def test_windows_rejects_broadened_acl_before_reading_or_overwriting(
     before = env_file.read_bytes()
     # Use a language-independent SID for the untrusted Everyone principal.
     script = """
+$ErrorActionPreference = 'Stop'
 $acl = Get-Acl -LiteralPath $env:FRAMEFETCH_TEST_PATH
 $sid = [Security.Principal.SecurityIdentifier]::new('S-1-1-0')
 $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, 'Read', 'Allow')
 $acl.AddAccessRule($rule)
-Set-Acl -LiteralPath $env:FRAMEFETCH_TEST_PATH -AclObject $acl
+(Get-Item -LiteralPath $env:FRAMEFETCH_TEST_PATH).SetAccessControl($acl)
+$stored = Get-Acl -LiteralPath $env:FRAMEFETCH_TEST_PATH
+$rules = $stored.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])
+$read = [Security.AccessControl.FileSystemRights]::Read
+if (-not ($rules | Where-Object {
+    $_.IdentityReference.Value -eq $sid.Value -and $_.AccessControlType -eq 'Allow' -and
+    ($_.FileSystemRights -band $read) -eq $read
+})) { throw 'Missing test read permission' }
 """
     subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],

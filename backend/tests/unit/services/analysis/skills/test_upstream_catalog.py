@@ -28,8 +28,9 @@ def fixture_catalog(tmp_path: Path) -> UpstreamCatalog:
     for relative, text in files.items():
         path = directory / relative
         path.parent.mkdir(exist_ok=True)
-        path.write_text(text)
-        hashes[relative] = hashlib.sha256(text.encode()).hexdigest()
+        payload = text.encode("utf-8")
+        path.write_bytes(payload)
+        hashes[relative] = hashlib.sha256(payload).hexdigest()
     (root / "manifest.json").write_text(
         json.dumps(
             {

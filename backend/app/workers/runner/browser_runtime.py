@@ -7,7 +7,6 @@ interactive login window or fallback account source in this module.
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import json
 import os
 import shutil
@@ -378,6 +377,9 @@ class BrowserRuntime:
             _private_temp_root(root)
             directory = Path(tempfile.mkdtemp(prefix=f"{profile.key}-", dir=root))
         else:
+            # Only a resident anonymous browser uses a POSIX profile lock.
+            import fcntl
+
             _private_root(root)
             descriptor = os.open(
                 root / f"{profile.key}.lock",
