@@ -17,6 +17,16 @@ def load_compose(filename: str) -> dict:
     return load_compose_file(REPOSITORY_ROOT / filename)
 
 
+def test_proxy_writes_diagnostics_to_inherited_stderr_after_dropping_privileges():
+    config = CONFIG.read_text(encoding="utf-8")
+    startup = (CONFIG_ROOT / "start.sh").read_text(encoding="utf-8")
+    assert "/dev/stderr" not in config
+    assert "cache_log stdio:/dev/null" in config
+    assert "exec squid -N -d 1 -f " in startup
+    assert "access_log none" in config
+    assert "cache_store_log none" in config
+
+
 def test_bilibili_tls_media_port_is_scoped_to_its_cdn() -> None:
     config = CONFIG.read_text(encoding="utf-8")
 

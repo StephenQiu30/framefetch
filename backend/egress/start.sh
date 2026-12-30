@@ -62,4 +62,5 @@ validate_port "$global_port"
   echo 'never_direct allow global_residential'
 } > /tmp/egress-routes.conf
 squid -k parse -f /etc/squid/policy/squid.conf
-exec squid -N -f /etc/squid/policy/squid.conf
+# Keep diagnostics on the inherited descriptor when Squid drops privileges.
+exec squid -N -d 1 -f /etc/squid/policy/squid.conf
