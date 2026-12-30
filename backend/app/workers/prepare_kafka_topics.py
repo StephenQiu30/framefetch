@@ -10,7 +10,7 @@ from aiokafka.admin import AIOKafkaAdminClient, NewTopic  # type: ignore[import-
 from aiokafka.errors import TopicAlreadyExistsError  # type: ignore[import-untyped]
 from app.core.config import KafkaSettings
 from app.workers.check_kafka import admin, issues, required_partitions
-from app.workers.kafka_storage import broker_config
+from app.workers.kafka_storage import broker_config, check_storage
 
 
 async def prepare(
@@ -18,7 +18,12 @@ async def prepare(
     required: dict[str, int],
     *,
     apply: bool = False,
+    container: str | None = None,
 ) -> list[str]:
+    if container is not None:
+        storage_errors = await check_storage(client, container)
+        if storage_errors:
+            return storage_errors
     metadata = await client.describe_topics()
     existing = {item["topic"] for item in metadata}
     missing = {name: count for name, count in required.items() if name not in existing}
@@ -50,21 +55,26 @@ async def prepare(
     return problems
 
 
-async def run(*, apply: bool) -> list[str]:
+async def run(*, apply: bool, container: str | None = None) -> list[str]:
     settings = KafkaSettings()
     async with admin(settings) as client:
-        return await prepare(client, required_partitions(settings), apply=apply)
+        return await prepare(
+            client, required_partitions(settings), apply=apply, container=container
+        )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--container", help="Verify local KRaft storage before planning"
+    )
     parser.add_argument(
         "--apply", action="store_true", help="Create only missing topics"
     )
     args = parser.parse_args()
     logging.getLogger("aiokafka").setLevel(logging.CRITICAL)
     try:
-        problems = asyncio.run(run(apply=args.apply))
+        problems = asyncio.run(run(apply=args.apply, container=args.container))
     except Exception as error:
         print(f"Kafka preparation failed ({type(error).__name__})")
         return 2

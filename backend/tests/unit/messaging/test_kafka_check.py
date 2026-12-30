@@ -177,6 +177,36 @@ async def test_topic_validation_reports_only_safe_codes_and_fails_on_missing_rec
     ]
 
 
+@pytest.mark.parametrize("apply", [False, True])
+async def test_preparation_verifies_requested_storage_before_creation(
+    monkeypatch, apply
+):
+    from app.workers import prepare_kafka_topics as topics
+
+    client = broker()
+    client.describe_topics.return_value = []
+    check = AsyncMock(return_value=["Kafka container identity mismatch"])
+    monkeypatch.setattr(topics, "check_storage", check)
+    assert await topics.prepare(
+        client, {"framefetch.inspect": 2}, apply=apply, container="local-broker"
+    ) == ["Kafka container identity mismatch"]
+    check.assert_awaited_once_with(client, "local-broker")
+    client.create_topics.assert_not_awaited()
+
+    check.return_value = []
+    created = metadata("framefetch.inspect", 2)
+    client.describe_topics.side_effect = [[], [created]]
+    client.create_topics.return_value = SimpleNamespace(
+        topic_errors=[("framefetch.inspect", 0, None)]
+    )
+    assert not await topics.prepare(
+        client, {"framefetch.inspect": 2}, apply=apply, container="local-broker"
+    )
+    assert check.await_count == 2
+    assert client.create_topics.await_count == 1
+    assert client.create_topics.await_args.kwargs["validate_only"] is not apply
+
+
 @pytest.mark.parametrize(
     ("mounts", "durable"),
     [

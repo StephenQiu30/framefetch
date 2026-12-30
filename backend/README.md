@@ -208,7 +208,9 @@ python -m app.workers.check_kafka --container kafka-start-local
 python -m app.workers.prepare_kafka_topics
 ```
 
-第二条只适用于宿主机上已有的单节点 KRaft 容器，按实际容器名替换。通过 Docker 检查有效日志路径、集群身份和挂载，不需要为应用挂载 Docker Socket。第三条仅让 Broker 校验创建计划。确认目标集群和持久化、取得变更授权后，可执行 `python -m app.workers.prepare_kafka_topics --apply`，只按默认副本策略补齐缺项。创建后重新运行只读检查。已有主题不自动扩分区，数据迁移见[Kafka 连接与回退](../workspace/content/11-运维与治理/06-Kafka连接与回退.md)。
+第二条适用于宿主机上已有的单节点 KRaft 容器，按实际容器名替换。通过 Docker 检查有效日志路径、集群身份和挂载，无需为应用挂载 Docker Socket。第三条默认只让 Broker 校验创建计划。
+
+本机单节点完成数据和位点核验、取得授权后，执行 `python -m app.workers.prepare_kafka_topics --container kafka-start-local --apply`。准备命令在同一连接上复查存储，身份不符、挂载错误或无法核实时停止。非本机集群需逐节点确认持久化，再省略 `--container` 执行。创建后重跑只读检查。已有主题不自动扩分区，数据迁移见[Kafka 连接与回退](../workspace/content/11-运维与治理/06-Kafka连接与回退.md)。
 
 在 backend 目录执行 `uv run --frozen python -m app.workers.check_kafka`，按当前环境检查全部业务主题及其死信主题。命令只读主题和消费组元数据，不输出组名、不创建主题、不加入消费组，也不阻塞 API 启动。退出码 0 表示分区数量和 Leader 满足单个 Worker 进程的配置，且消费组元数据可读。1 表示主题缺失、容量不足、分区不可用或组协调器还在恢复。2 表示配置、权限或连接检查失败。检查范围包括可选分析和去水印主题，下载服务可以独立运行。
 
