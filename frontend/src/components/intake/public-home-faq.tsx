@@ -1,8 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { publicQuestions } from '@/components/intake/public-home-content';
+import { JsonLd } from '@/components/seo/json-ld';
 import {
   Accordion,
   AccordionContent,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { useLocale, useT } from '@/lib/i18n/i18n-provider';
+import { absoluteUrl } from '@/lib/site';
 
 export function PublicHomeFaq() {
   const locale = useLocale();
@@ -56,9 +57,19 @@ export function PublicHomeFaq() {
           </AccordionItem>
         ))}
       </Accordion>
-      <Button asChild className="self-start" variant="ghost">
-        <Link href="/guide/">{t('home.faqGuide')}</Link>
-      </Button>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          '@id': absoluteUrl('/guide/#questions'),
+          mainEntity: questions.map(({ id, question, answer }) => ({
+            '@type': 'Question',
+            '@id': absoluteUrl(`/guide/#${id}`),
+            name: question,
+            acceptedAnswer: { '@type': 'Answer', text: answer },
+          })),
+        }}
+      />
     </section>
   );
 }

@@ -36,7 +36,7 @@ const resources = [
   { href: '/about', label: 'chrome.about', Icon: InfoIcon },
 ] as const;
 
-const homeSections = ['preview', 'capabilities', 'architecture'];
+const homeSections = ['preview'];
 
 export function DesktopNavigation({
   pathname,
@@ -62,14 +62,14 @@ export function DesktopNavigation({
               {t('chrome.preview')}
             </NavigationLink>
             <NavigationLink
-              active={section === 'capabilities'}
-              href="/#capabilities"
+              active={path === '/guide'}
+              href="/guide#capabilities"
             >
               {t('chrome.productCapabilities')}
             </NavigationLink>
             <NavigationLink
-              active={section === 'architecture'}
-              href="/#architecture"
+              active={path === '/self-hosting'}
+              href="/self-hosting"
             >
               {t('chrome.selfHostedArchitecture')}
             </NavigationLink>

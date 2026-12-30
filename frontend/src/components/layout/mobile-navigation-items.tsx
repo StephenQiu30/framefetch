@@ -42,11 +42,11 @@ export function MobileNavigationItems({
               <DesktopTowerIcon aria-hidden />
               {t('chrome.preview')}
             </MobileLink>
-            <MobileLink href="/#capabilities">
+            <MobileLink href="/guide#capabilities">
               <StackIcon aria-hidden />
               {t('chrome.productCapabilities')}
             </MobileLink>
-            <MobileLink href="/#architecture">
+            <MobileLink href="/self-hosting">
               <DesktopTowerIcon aria-hidden />
               {t('chrome.selfHostedArchitecture')}
             </MobileLink>
@@ -129,7 +129,7 @@ export function MobileNavigationItems({
         </MobileLink>
         <MobileLink
           active={pathname.startsWith('/self-hosting')}
-          href="/self-hosting/"
+          href="/self-hosting"
         >
           <DesktopTowerIcon aria-hidden />
           {t('chrome.selfHosting')}

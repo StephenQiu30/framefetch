@@ -21,7 +21,6 @@ const zhCN = {
     footerBrand: '帧取 · Framefetch',
     license: 'MIT 开源',
     authorizedOnly: '请仅处理已获授权内容',
-    footerIntro: '解析视频、整理剧本、生成分析报告。',
     footerHelp: '使用帮助',
     community: '开源社区',
     issues: '反馈问题',
@@ -112,10 +111,9 @@ const zhCN = {
     moveDown: '下移',
   },
   home: {
-    title: 'Framefetch 万能视频下载器',
     description:
       '粘贴公开视频链接，选择画质并下载。也可以导入本地视频与剧本文档，按需进行 AI 分析。',
-    createAccount: '创建本地账户',
+    createAccount: '注册',
     viewSource: '查看源代码',
     signIn: '登录账户',
     capabilitiesTitle: '下载、导入与分析',
@@ -155,7 +153,6 @@ const zhCN = {
     safeguardLicense: '公开视频不等于可自由使用，请仅处理已获授权的内容。',
     repositoriesTitle: '源码仓库',
     faqTitle: '常见问题',
-    faqGuide: '阅读视频分析与自托管使用指南',
   },
   auth: {
     loginTab: '登录',
@@ -282,7 +279,6 @@ const enUS = {
     footerBrand: 'Framefetch',
     license: 'MIT license',
     authorizedOnly: 'Process only content you are authorized to use',
-    footerIntro: 'Import videos and scripts, then generate reports.',
     footerHelp: 'Help',
     community: 'Open source',
     issues: 'Report an issue',
@@ -375,10 +371,9 @@ const enUS = {
     moveDown: 'Move down',
   },
   home: {
-    title: 'Framefetch video downloader',
     description:
       'Paste a public video link, choose a quality, and download. You can also import a local video or screenplay and run AI analysis when you need it.',
-    createAccount: 'Create a local account',
+    createAccount: 'Sign up',
     viewSource: 'View source',
     signIn: 'Sign in',
     capabilitiesTitle: 'Download, import, and analyze',
@@ -421,7 +416,6 @@ const enUS = {
       'A public video is not free to reuse. Process only content you are authorized to use.',
     repositoriesTitle: 'Source repositories',
     faqTitle: 'Questions',
-    faqGuide: 'Read the user guide',
   },
   auth: {
     loginTab: 'Sign in',

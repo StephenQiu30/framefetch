@@ -34,8 +34,6 @@ export default function SiteFooter({ className }: { className?: string }) {
               {t('chrome.footerBrand')}
             </Link>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              {t('chrome.footerIntro')}
-              <br />
               {t('chrome.authorizedOnly')}
             </p>
           </div>

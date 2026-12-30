@@ -26,6 +26,24 @@ describe('public page list semantics', () => {
     }
   });
 
+  it('keeps guide FAQ metadata aligned with the displayed answers', () => {
+    const document = new DOMParser().parseFromString(
+      renderToStaticMarkup(<GuidePage />),
+      'text/html',
+    );
+    const faq = JSON.parse(
+      document.querySelector('#questions script[type="application/ld+json"]')
+        ?.textContent ?? '',
+    );
+    expect(faq.mainEntity).toHaveLength(7);
+    for (const item of faq.mainEntity) {
+      const url = new URL(item['@id']);
+      expect(url.pathname).toBe('/guide/');
+      const visible = document.getElementById(url.hash.slice(1));
+      expect(visible?.textContent).toContain(item.name);
+      expect(visible?.textContent).toContain(item.acceptedAnswer.text);
+    }
+  });
   it('composes the guide directory with shadcn navigation and named regions', () => {
     const document = new DOMParser().parseFromString(
       renderToStaticMarkup(<GuidePage />),

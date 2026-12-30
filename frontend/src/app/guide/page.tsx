@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { GuideReference } from '@/components/intake/guide-reference';
+import { ProductPreview } from '@/components/intake/product-preview';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
 import { SectionNavigation } from '@/components/layout/section-navigation';
@@ -156,6 +158,8 @@ export default function GuidePage() {
           )}
         </ItemGroup>
       </SplitLayout>
+      <ProductPreview />
+      <GuideReference />
       <NavigationMenu
         aria-label="延伸阅读"
         className="max-w-none justify-start"
@@ -164,7 +168,7 @@ export default function GuidePage() {
         <NavigationMenuList className="flex-wrap justify-start gap-3">
           <NavigationMenuItem>
             <NavigationMenuLink asChild>
-              <Link href="/#questions">返回首页常见问题</Link>
+              <Link href="#questions">常见问题</Link>
             </NavigationMenuLink>
           </NavigationMenuItem>
           <NavigationMenuItem>

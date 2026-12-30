@@ -46,16 +46,12 @@ describe('anonymous homepage server rendering', () => {
       document.querySelector('script[type="application/ld+json"]')
         ?.textContent ?? '',
     );
-    const faq = graph['@graph'].find(
-      (item: Record<string, unknown>) => item['@type'] === 'FAQPage',
-    );
-    expect(faq.mainEntity).toHaveLength(7);
-    for (const item of faq.mainEntity) {
-      const id = new URL(item['@id']).hash.slice(1);
-      const visible = document.getElementById(id);
-      expect(visible?.textContent).toContain(item.name);
-      expect(visible?.textContent).toContain(item.acceptedAnswer.text);
-    }
+    expect(
+      graph['@graph'].some(
+        (item: Record<string, unknown>) => item['@type'] === 'FAQPage',
+      ),
+    ).toBe(false);
+    expect(document.querySelector('#questions')).toBeNull();
     const software = graph['@graph'].find(
       (item: Record<string, unknown>) =>
         item['@type'] === 'SoftwareApplication',

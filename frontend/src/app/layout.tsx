@@ -75,7 +75,7 @@ export default async function RootLayout({
         <I18nProvider locale={locale}>
           <ThemeProvider
             attribute="class"
-            defaultTheme="light"
+            defaultTheme="dark"
             disableTransitionOnChange
             enableSystem={false}
             storageKey="framegrab-theme"

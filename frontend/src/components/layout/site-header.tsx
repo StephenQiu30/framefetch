@@ -102,9 +102,16 @@ function SiteHeader() {
               {!authView && (
                 <>
                   {publicView ? (
-                    <Button asChild>
-                      <Link href="/user/login">{t('chrome.login')}</Link>
-                    </Button>
+                    <>
+                      <Button asChild variant="ghost">
+                        <Link href="/user/login">{t('chrome.login')}</Link>
+                      </Button>
+                      <Button asChild className="hidden sm:inline-flex">
+                        <Link href="/user/register">
+                          {t('home.createAccount')}
+                        </Link>
+                      </Button>
+                    </>
                   ) : (
                     <div className="hidden lg:block">
                       <HeaderAccount

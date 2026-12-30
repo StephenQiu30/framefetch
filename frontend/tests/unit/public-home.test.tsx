@@ -1,14 +1,28 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { GuideReference } from '@/components/intake/guide-reference';
 import { PublicHome } from '@/components/intake/public-home';
 import { I18nProvider } from '@/lib/i18n/i18n-provider';
 
 describe('PublicHome', () => {
+  it('uses the real intake controls without creating guest jobs', () => {
+    render(<PublicHome />);
+    const workspace = within(
+      screen.getByRole('region', { name: '工作台预览' }),
+    );
+    expect(workspace.queryByText('模拟数据')).toBeNull();
+    const input = workspace.getByLabelText('公开视频地址');
+    expect(input).not.toHaveAttribute('readonly');
+    fireEvent.change(input, { target: { value: 'https://example.org/movie' } });
+    fireEvent.click(workspace.getByRole('button', { name: '解析媒体' }));
+    expect(workspace.getByRole('status')).toHaveTextContent('请先登录');
+    expect(workspace.getAllByRole('tab')).toHaveLength(4);
+  });
   it('keeps the public conversion and documentation paths available', () => {
     render(<PublicHome />);
 
-    expect(screen.getByRole('link', { name: /创建本地账户/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /开始使用/ })).toHaveAttribute(
       'href',
       '/user/register',
     );
@@ -16,6 +30,7 @@ describe('PublicHome', () => {
       'href',
       'https://github.com/StephenQiu30/framefetch',
     );
+    render(<GuideReference />);
     expect(screen.getByRole('link', { name: /阅读部署说明/ })).toHaveAttribute(
       'href',
       'https://github.com/StephenQiu30/framefetch/blob/main/README.md#快速开始',
@@ -40,9 +55,11 @@ describe('PublicHome', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Framefetch 万能视频下载器',
+        name: /下载视频，\s*逐镜头分析。/,
       }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '常见问题' })).toBeNull();
+    render(<GuideReference />);
     expect(
       within(
         screen.getByRole('region', { name: '下载、导入与分析' }),
@@ -59,12 +76,13 @@ describe('PublicHome', () => {
     render(
       <I18nProvider locale="en-US">
         <PublicHome />
+        <GuideReference />
       </I18nProvider>,
     );
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Framefetch video downloader',
+        name: /Download video.\s*Explore every shot./,
       }),
     ).toBeInTheDocument();
     expect(
@@ -76,7 +94,7 @@ describe('PublicHome', () => {
   });
 
   it('keeps the workflow as an ordered accessible list', () => {
-    render(<PublicHome />);
+    render(<GuideReference />);
 
     const workflow = screen.getByRole('list', { name: '使用步骤' });
 
@@ -85,7 +103,7 @@ describe('PublicHome', () => {
   });
 
   it('can collapse and reopen all FAQ items, including after individual toggles', () => {
-    render(<PublicHome />);
+    render(<GuideReference />);
     const collapse = screen.getByRole('button', { name: '全部收起' });
     const questions = screen
       .getAllByRole('button')

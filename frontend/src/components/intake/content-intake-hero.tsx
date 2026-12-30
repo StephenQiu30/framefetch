@@ -28,10 +28,12 @@ export function IntakeSurface({
   mode,
   children,
   sampleDescription,
+  guest,
 }: {
   mode: IntakeMode;
   children: ReactNode;
   sampleDescription?: string;
+  guest?: boolean;
 }) {
   const t = useT();
   const [title, description] = headings[mode];
@@ -39,11 +41,11 @@ export function IntakeSurface({
     <div className="flex flex-col gap-6">
       <PageHeader
         size={sampleDescription ? 'default' : 'lg'}
-        titleAs={sampleDescription ? 'h2' : 'h1'}
+        titleAs={guest || sampleDescription ? 'h2' : 'h1'}
         title={t(title)}
-        description={sampleDescription ?? t(description)}
+        description={guest ? undefined : (sampleDescription ?? t(description))}
         action={
-          sampleDescription ? undefined : (
+          guest || sampleDescription ? undefined : (
             <Button asChild variant="outline">
               <Link href="/history/activity">
                 <ClockCounterClockwise aria-hidden data-icon="inline-start" />
@@ -53,7 +55,10 @@ export function IntakeSurface({
           )
         }
       />
-      <div className="relative isolate rounded-xl bg-muted/60 p-3 sm:p-5">
+      <div
+        data-slot="intake-surface"
+        className="relative isolate rounded-xl p-3 sm:p-5"
+      >
         <SurfaceLight />
         <div className="relative">{children}</div>
       </div>
@@ -63,6 +68,7 @@ export function IntakeSurface({
 
 export function ContentIntakeHero({
   disabled,
+  guest,
   linkForm,
   mode,
   onModeChange,
@@ -71,6 +77,7 @@ export function ContentIntakeHero({
   watermarkForm,
 }: {
   disabled: boolean;
+  guest?: boolean;
   linkForm: ReactNode;
   mode: IntakeMode;
   onModeChange: (mode: IntakeMode) => void;
@@ -80,7 +87,7 @@ export function ContentIntakeHero({
 }) {
   const t = useT();
   return (
-    <IntakeSurface mode={mode}>
+    <IntakeSurface mode={mode} guest={guest}>
       <Tabs
         className="w-full gap-4"
         onValueChange={(value) => onModeChange(value as IntakeMode)}

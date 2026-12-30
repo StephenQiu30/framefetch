@@ -21,9 +21,14 @@ export function PublicHomeCapabilities({
   items: readonly Capability[];
 }) {
   return (
-    <ItemGroup className="gap-3">
+    <ItemGroup className="grid gap-6 md:grid-cols-3">
       {items.map(([eyebrow, title, description]) => (
-        <Item key={title} variant="muted" role="listitem">
+        <Item
+          key={title}
+          className="items-start"
+          variant="outline"
+          role="listitem"
+        >
           <ItemContent>
             <Badge className="w-fit" variant="secondary">
               {eyebrow}
@@ -47,7 +52,7 @@ export function PublicHomeSafeguards({ items }: { items: readonly string[] }) {
         <Item
           className="flex-nowrap items-start"
           key={item}
-          variant="muted"
+          variant="default"
           role="listitem"
         >
           <ItemMedia variant="icon">
@@ -71,9 +76,9 @@ export function PublicHomeWorkflow({
   label: string;
 }) {
   return (
-    <ol aria-label={label} className="flex flex-col gap-3">
+    <ol aria-label={label} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {items.map(([title, description], index) => (
-        <Item asChild key={title}>
+        <Item asChild key={title} className="items-start">
           <li>
             <ItemMedia>
               <Badge variant="secondary">

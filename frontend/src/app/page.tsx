@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 
 import { HomeExperience } from '@/components/intake/home-experience';
 import { PublicHome } from '@/components/intake/public-home';
-import { publicQuestions } from '@/components/intake/public-home-content';
+
 import type { Locale } from '@/lib/i18n/locale';
 import { translate } from '@/lib/i18n/messages';
 import { readLocale } from '@/lib/i18n/server-locale';
@@ -140,17 +140,6 @@ function homeStructuredData(locale: Locale) {
         inLanguage: locale,
         isPartOf: { '@id': absoluteUrl('/#website') },
         about: { '@id': absoluteUrl('/#software') },
-        hasPart: { '@id': absoluteUrl('/#questions') },
-      },
-      {
-        '@type': 'FAQPage',
-        '@id': absoluteUrl('/#questions'),
-        mainEntity: publicQuestions(locale).map(({ id, question, answer }) => ({
-          '@type': 'Question',
-          '@id': absoluteUrl(`/#${id}`),
-          name: question,
-          acceptedAnswer: { '@type': 'Answer', text: answer },
-        })),
       },
     ],
   };

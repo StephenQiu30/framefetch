@@ -77,11 +77,11 @@ describe('BasicLayout', () => {
     const menu = within(sheet);
     expect(menu.getByRole('link', { name: '产品能力' })).toHaveAttribute(
       'href',
-      '/#capabilities',
+      '/guide#capabilities',
     );
     expect(menu.getByRole('link', { name: '自托管架构' })).toHaveAttribute(
       'href',
-      '/#architecture',
+      '/self-hosting',
     );
     expect(
       menu.queryByRole('link', { name: '下载记录' }),
@@ -309,10 +309,10 @@ describe('BasicLayout', () => {
       const navigation = screen.getByRole('navigation', { name: '主要导航' });
       expect(
         within(navigation).getByRole('link', { name: '产品能力' }),
-      ).toHaveAttribute('href', '/#capabilities');
+      ).toHaveAttribute('href', '/guide#capabilities');
       expect(
         within(navigation).getByRole('link', { name: '自托管架构' }),
-      ).toHaveAttribute('href', '/#architecture');
+      ).toHaveAttribute('href', '/self-hosting');
       expect(
         within(navigation).getByRole('link', { name: 'GitHub' }),
       ).toHaveAttribute('href', 'https://github.com/StephenQiu30/framefetch');
