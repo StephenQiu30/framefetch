@@ -7,25 +7,30 @@ import {
 } from '@/components/intake/content-intake-hero';
 
 describe('ContentIntakeHero', () => {
-  it('uses blue for service icons and a neutral selection indicator', () => {
+  it('uses neutral service icons and a neutral selection indicator', () => {
     render(hero('link'));
     for (const tab of screen.getAllByRole('tab')) {
-      expect(tab.querySelector('svg')).toHaveClass('text-ring');
+      expect(tab.querySelector('svg')).toHaveClass('text-muted-foreground');
       expect(tab).not.toHaveClass('after:bg-foreground');
     }
   });
 
   it.each([
-    ['link', '解析视频链接'],
-    ['video', '导入本地视频'],
-    ['screenplay', '导入剧本与字幕'],
-    ['watermark', '视频去水印'],
-  ] as const)('pairs %s with a decorative illustration', (mode, title) => {
+    ['link', '先检查链接'],
+    ['video', '选择你有权处理的 MP4'],
+    ['screenplay', '上传剧本或字幕'],
+    ['watermark', '仅处理你有权编辑的视频'],
+  ] as const)('explains %s without decorative artwork', (mode, title) => {
     const { container } = render(hero(mode));
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '新建任务',
+    );
+    expect(container.querySelector('[aria-live="polite"]')).toHaveTextContent(
+      title,
+    );
     expect(
       container.querySelector(`svg[data-intake-art="${mode}"]`),
-    ).toHaveAttribute('aria-hidden', 'true');
+    ).toBeNull();
   });
 
   it('renders the controlled intake mode immediately', () => {
@@ -43,20 +48,22 @@ describe('ContentIntakeHero', () => {
     expect(screen.getByRole('tabpanel', { name: '视频导入' })).toBeVisible();
   });
 
-  it('separates the public preview from the signed-in workspace', () => {
+  it('shares the task header across session states', () => {
     const { rerender } = render(hero('link', true));
     expect(screen.getByRole('tablist')).toHaveAttribute(
       'data-variant',
       'default',
     );
-    expect(screen.queryByRole('link', { name: '我的处理记录' })).toBeNull();
+    expect(
+      screen.getByRole('heading', { level: 2, name: '新建任务' }),
+    ).toBeVisible();
     rerender(hero('link'));
     expect(screen.getByRole('link', { name: '我的处理记录' })).toHaveAttribute(
       'href',
       '/history/activity',
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      '解析视频',
+      '新建任务',
     );
   });
 
@@ -69,6 +76,12 @@ describe('ContentIntakeHero', () => {
     expect(container.querySelector('[data-slot="tabs"]')).not.toHaveClass(
       'lg:flex-row',
     );
+    expect(container.querySelector('[data-slot="tabs"]')).not.toHaveClass(
+      'bg-muted',
+    );
+    expect(container.querySelector('[data-slot="tabs-list"]')).toHaveClass(
+      'bg-transparent',
+    );
     expect(container.querySelector('[data-slot="tabs-list"]')).toHaveClass(
       'max-w-full',
     );
@@ -79,10 +92,10 @@ describe('ContentIntakeHero', () => {
   });
 });
 
-function hero(mode: IntakeMode, guest = false) {
+function hero(mode: IntakeMode, embedded = false) {
   return (
     <ContentIntakeHero
-      guest={guest}
+      embedded={embedded}
       disabled={false}
       linkForm={<div>链接表单</div>}
       mode={mode}

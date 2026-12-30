@@ -7,9 +7,8 @@ import {
   useContext,
   useState,
 } from 'react';
-import { SurfaceLight } from '@/components/layout/surface-light';
+
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup } from '@/components/ui/field';
 
 import { formatFileSize } from '@/lib/format';
@@ -34,7 +33,7 @@ export function IntakeFileLabel({
         {file ? `${file.name} · ${formatFileSize(file.size)}` : children}
       </span>
       {file && expanded && !compact && !busy && (
-        <span className="text-sm font-normal text-muted-foreground underline underline-offset-4">
+        <span className="text-sm font-normal text-muted-foreground">
           重新选择
         </span>
       )}
@@ -49,22 +48,20 @@ export function IntakePickerButton({
   onClick,
   ...props
 }: ComponentProps<typeof Button> & { onFileSelect: (file: File) => void }) {
-  const compact = useContext(CompactIntake);
-  const expanded = !compact && props.size === 'xl';
+  const inline = !useContext(CompactIntake) && props.size === 'xl';
   const [dragging, setDragging] = useState(false);
   const [multiple, setMultiple] = useState(false);
   return (
     <>
       <Button
         className={cn(
-          'min-w-0 [&>span]:max-w-full [&_svg]:text-ring',
-          expanded
-            ? 'flex-col justify-center gap-3 aria-invalid:border-transparent aria-invalid:ring-0 dark:aria-invalid:border-transparent'
-            : 'justify-start',
+          'min-w-0 justify-start [&>span]:min-w-0 [&_svg]:text-muted-foreground',
+          inline &&
+            'h-11 gap-3 px-0 text-sm font-normal data-[dragging=true]:bg-muted',
           className,
         )}
         type="button"
-        variant="secondary"
+        variant={inline ? 'ghost' : 'secondary'}
         disabled={disabled}
         onClick={(event) => {
           setMultiple(false);
@@ -125,37 +122,17 @@ export function IntakeControlRow({
 }) {
   const compact = useContext(CompactIntake);
   return (
-    <FieldGroup>
-      {compact ? (
-        <>
-          <Field orientation="responsive" {...props}>
-            <div className="min-w-0 flex-1">{children}</div>
-            {action}
-          </Field>
-          {description}
-        </>
-      ) : (
-        <Card className="relative isolate overflow-visible bg-secondary p-2 sm:p-4">
-          <SurfaceLight />
-          <Field
-            className="relative"
-            orientation="vertical"
-            data-editor="true"
-            {...props}
-          >
-            <div className="min-w-0 [&>button]:h-46">{children}</div>
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-foreground">
-              {description && (
-                <div className="min-w-0 basis-full px-2 md:flex-1">
-                  {description}
-                </div>
-              )}
-              {tools}
-              <div className="ml-auto">{action}</div>
-            </div>
-          </Field>
-        </Card>
-      )}
+    <FieldGroup className="gap-1">
+      <Field
+        orientation={compact ? 'responsive' : 'horizontal'}
+        data-editor={compact ? undefined : 'true'}
+        {...props}
+      >
+        {!compact && tools}
+        <div className="min-w-0 flex-1">{children}</div>
+        {action}
+      </Field>
+      {description}
     </FieldGroup>
   );
 }

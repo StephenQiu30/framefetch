@@ -53,7 +53,7 @@ export default function ScreenplayRewriteResultView({
         />
       </div>
       <div className="mt-10 overflow-x-auto">
-        <TabsList className="w-max" variant="line">
+        <TabsList className="w-max">
           <ResultTab value="summary">术语与摘要</ResultTab>
           {reportMarkdown ? (
             <ResultTab value="report">改写正文</ResultTab>

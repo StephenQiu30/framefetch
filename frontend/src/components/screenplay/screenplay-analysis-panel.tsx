@@ -10,7 +10,6 @@ import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { ScreenplayAnalysisJobState } from '@/components/screenplay/screenplay-analysis-job-state';
 import { ScreenplayCompletedAnalysis } from '@/components/screenplay/screenplay-completed-analysis';
-import { Button } from '@/components/ui/button';
 import { ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Spinner } from '@/components/ui/spinner';
 
@@ -71,21 +70,12 @@ export default function ScreenplayAnalysisPanel({
         <>
           {state.error ? (
             <FeedbackNotice
-              action={
-                state.errorKind === 'sync' ? (
-                  <Button
-                    variant="ghost"
-                    size="default"
-                    onClick={() => void state.retryPoll()}
-                  >
-                    恢复同步
-                  </Button>
-                ) : undefined
-              }
-              className="mb-8"
-              presentation={state.errorKind === 'action' ? 'toast' : 'inline'}
+              presentation="toast"
+              onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
               description={state.error}
-              title="操作未完成"
+              title={
+                state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'
+              }
               tone="error"
             />
           ) : null}
@@ -109,21 +99,12 @@ export default function ScreenplayAnalysisPanel({
           </div>
           {state.error ? (
             <FeedbackNotice
-              action={
-                state.errorKind === 'sync' ? (
-                  <Button
-                    variant="ghost"
-                    size="default"
-                    onClick={() => void state.retryPoll()}
-                  >
-                    恢复同步
-                  </Button>
-                ) : undefined
-              }
-              className="mt-6"
-              presentation={state.errorKind === 'action' ? 'toast' : 'inline'}
+              presentation="toast"
+              onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
               description={state.error}
-              title="操作未完成"
+              title={
+                state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'
+              }
               tone="error"
             />
           ) : null}

@@ -374,3 +374,34 @@ async def test_official_share_does_not_claim_rights_or_original_completeness() -
     assert metadata["content_scope"] == "official_share"
     assert metadata["duration_origin"] == "candidate_file"
     assert metadata["original_completeness"] == "not_verified"
+
+
+@pytest.mark.asyncio
+async def test_guest_preview_uses_public_runner_without_saving() -> None:
+    repository = FakeRepository()
+    result = replace(
+        runner_result(),
+        provider_media_id="7674500434279406214",
+        execution_context=replace(execution_context(), provider_key="douyin"),
+    )
+    inspect, runner, cipher = use_case(repository, result)
+    for url in ("https://127.0.0.1/video", "https://v.douyin.com.example/abcd/", URL):
+        with pytest.raises(ApplicationError):
+            await inspect.preview(url)
+    assert not runner.seen
+    link = "https://v.douyin.com/SAOR-qr2dcw/"
+    view = await inspect.preview(link)
+    assert view.title == result.title
+    assert runner.seen == [link]
+    assert not cipher.seen and not repository.inspection_commands
+    private, _, _ = use_case(
+        repository,
+        replace(
+            result,
+            execution_context=replace(
+                result.execution_context, identity_used=True, identity_digest="a" * 64
+            ),
+        ),
+    )
+    with pytest.raises(ApplicationError):
+        await private.preview(link)

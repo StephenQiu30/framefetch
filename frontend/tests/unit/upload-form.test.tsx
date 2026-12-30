@@ -34,9 +34,9 @@ describe('upload form entry states', () => {
     expect(form).not.toBeNull();
     expect(screen.getByRole('button', { name: '导入视频' })).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: '选择视频或拖放到这里' }),
+      screen.getByRole('button', { name: '选择视频' }),
     ).toHaveAccessibleDescription('支持 MP4 视频。');
-    const picker = screen.getByRole('button', { name: '选择视频或拖放到这里' });
+    const picker = screen.getByRole('button', { name: '选择视频' });
     fireEvent.drop(picker, {
       dataTransfer: { files: [mediaFile], types: ['Files'] },
     });
@@ -99,7 +99,7 @@ describe('upload form entry states', () => {
         screen.getByLabelText('选择剧本文档文件'),
       ).toHaveAccessibleDescription(
         layout === 'workspace'
-          ? '支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。'
+          ? 'PDF · DOCX · TXT · Markdown · Fountain · SRT · WebVTT'
           : '支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。选择文件后，点击“上传剧本”开始导入。',
       );
       fireEvent.submit(form as HTMLFormElement);

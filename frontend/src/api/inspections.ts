@@ -47,3 +47,21 @@ export async function getInspectionThumbnail(
     ...(options || {}),
   });
 }
+
+/** 预览公开抖音视频 只返回公开作品信息，不保存解析记录或签发下载凭据。 POST /api/inspections/preview */
+export async function previewPublicVideo(
+  body: API.PublicUrlInspectionSource,
+  options?: RequestOptions
+) {
+  return request<API.ApiResponsePublicInspectionPreview_>(
+    "/api/inspections/preview",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      data: body,
+      ...(options || {}),
+    }
+  );
+}

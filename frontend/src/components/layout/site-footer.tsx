@@ -11,7 +11,7 @@ import styles from './site-footer.module.css';
 
 const projects = ['CVory', 'Ripplesight', 'Glowloom'] as const;
 const column =
-  'flex flex-col items-start text-sm [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-1 [&_a]:text-muted-foreground [&_a:hover]:text-foreground md:[&_a]:min-h-9 [&_h2]:mb-2 [&_h2]:font-medium';
+  'flex flex-col items-start text-sm [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-1 [&_a]:text-muted-foreground [&_a:hover]:text-foreground md:[&_a]:min-h-9 lg:[&_a]:min-h-7 [&_h2]:mb-2 [&_h2]:font-medium';
 
 export default function SiteFooter({ className }: { className?: string }) {
   const t = useT();
@@ -21,9 +21,9 @@ export default function SiteFooter({ className }: { className?: string }) {
     <footer
       id="site-footer"
       data-slot="footer"
-      className={cn('mt-12 shrink-0', className)}
+      className={cn('mt-auto shrink-0', className)}
     >
-      <div className="content-shell pt-12 sm:pt-20">
+      <div className="content-shell pt-6 sm:pt-10 lg:pt-4">
         <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-[2fr_1fr_1fr_1fr]">
           <div className="col-span-full md:col-span-1">
             <Link
@@ -72,7 +72,7 @@ export default function SiteFooter({ className }: { className?: string }) {
             </div>
           </nav>
         </div>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 py-4 text-xs text-muted-foreground">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 py-4 lg:mt-1 lg:py-0 text-xs text-muted-foreground">
           <span>
             © {new Date().getFullYear()} {t('chrome.footerBrand')}
           </span>

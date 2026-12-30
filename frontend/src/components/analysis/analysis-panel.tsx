@@ -93,21 +93,12 @@ export default function AnalysisPanel({
       <div className="py-12 sm:py-16">
         {state.error ? (
           <FeedbackNotice
-            action={
-              state.errorKind === 'sync' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void state.retryPoll()}
-                >
-                  恢复同步
-                </Button>
-              ) : undefined
-            }
-            className="mb-8"
-            presentation={state.errorKind === 'action' ? 'toast' : 'inline'}
+            presentation="toast"
+            onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
             description={state.error}
-            title="操作未完成"
+            title={
+              state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'
+            }
             tone="error"
           />
         ) : null}
@@ -248,21 +239,10 @@ export default function AnalysisPanel({
 
       {state.error ? (
         <FeedbackNotice
-          action={
-            state.errorKind === 'sync' ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void state.retryPoll()}
-              >
-                恢复同步
-              </Button>
-            ) : undefined
-          }
-          className="mt-6"
-          presentation={state.errorKind === 'action' ? 'toast' : 'inline'}
+          presentation="toast"
+          onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
           description={state.error}
-          title="操作未完成"
+          title={state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'}
           tone="error"
         />
       ) : null}

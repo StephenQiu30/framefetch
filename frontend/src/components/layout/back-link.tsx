@@ -11,12 +11,14 @@ type BackLinkProps = {
   className?: string;
   fallbackHref: string;
   label?: string;
+  compact?: boolean;
 };
 
 export function BackLink({
   className,
   fallbackHref,
   label = '返回上一步',
+  compact = false,
 }: BackLinkProps) {
   const canGoBack = useCanNavigateBack();
 
@@ -42,10 +44,20 @@ export function BackLink({
   }
 
   return (
-    <Button asChild className={className} variant="ghost">
-      <Link data-navigation-back="" href={fallbackHref} onClick={navigateBack}>
+    <Button
+      size={compact ? 'icon' : 'default'}
+      asChild
+      className={className}
+      variant="ghost"
+    >
+      <Link
+        title={compact ? label : undefined}
+        data-navigation-back=""
+        href={fallbackHref}
+        onClick={navigateBack}
+      >
         <ArrowLeftIcon aria-hidden data-icon="inline-start" />
-        {label}
+        <span className={compact ? 'sr-only' : undefined}>{label}</span>
       </Link>
     </Button>
   );

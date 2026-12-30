@@ -2,7 +2,6 @@
 
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-
 import { NavigationHistoryProvider } from '@/components/layout/navigation-history';
 import SiteFooter from '@/components/layout/site-footer';
 import SiteHeader from '@/components/layout/site-header';
@@ -16,7 +15,7 @@ export function BasicLayout({ children }: { children: ReactNode }) {
   return (
     <NavigationHistoryProvider currentPath={pathname}>
       <div
-        className="flex min-h-svh flex-col bg-background text-foreground"
+        className="flex min-h-dvh flex-col bg-background text-foreground"
         data-slot="basic-layout"
       >
         <Button
@@ -28,7 +27,7 @@ export function BasicLayout({ children }: { children: ReactNode }) {
         </Button>
         <SiteHeader />
         <main
-          className="content-shell flex flex-1 flex-col"
+          className="content-shell flex min-h-dvh min-w-0 flex-col"
           data-slot="basic-layout-main"
           id="main-content"
           tabIndex={-1}

@@ -610,6 +610,15 @@ declare namespace API {
     data: ProviderListResponse;
   };
 
+  type ApiResponsePublicInspectionPreview_ = {
+    /** 稳定的业务结果码。 */
+    code: ErrorCode;
+    /** Message 安全的结果说明。 */
+    message: string;
+    /** 成功时为业务数据，错误时为 null。 */
+    data: PublicInspectionPreview;
+  };
+
   type ApiResponseRegistrationCodeResponse_ = {
     /** 稳定的业务结果码。 */
     code: ErrorCode;
@@ -2311,6 +2320,19 @@ declare namespace API {
   };
 
   type ProviderSupportStatus = "unknown" | "disabled" | "unsupported";
+
+  type PublicInspectionPreview = {
+    /** Title */
+    title: string;
+    /** Source Url */
+    source_url: string;
+    /** Duration Seconds */
+    duration_seconds: number;
+    /** Thumbnail */
+    thumbnail: string | null;
+    /** Formats */
+    formats: string[];
+  };
 
   type PublicUrlInspectionSource = {
     /** Kind */

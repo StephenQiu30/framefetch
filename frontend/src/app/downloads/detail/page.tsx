@@ -18,7 +18,7 @@ export default function DownloadDetailPage() {
 
 function DetailSkeleton() {
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/history" />
       <MediaResultSkeleton label="正在读取下载任务" />
     </div>

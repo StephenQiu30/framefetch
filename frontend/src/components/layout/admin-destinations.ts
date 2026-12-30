@@ -2,12 +2,19 @@ import {
   ChartLineUpIcon,
   HardDrivesIcon,
   ListBulletsIcon,
+  PulseIcon,
   RobotIcon,
   StackIcon,
   UsersThreeIcon,
 } from '@phosphor-icons/react';
 
 export const adminDestinations = [
+  {
+    labelKey: 'chrome.providers',
+    href: '/providers',
+    keywords: '平台状态 来源 provider status',
+    icon: PulseIcon,
+  },
   {
     labelKey: 'chrome.operationLogs',
     href: '/admin/operation-logs',

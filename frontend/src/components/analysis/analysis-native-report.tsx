@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { toast } from 'sonner';
 import { exportAnalysisNativeReport } from '@/api/analyses';
 import AnalysisReportDownloadLink from '@/components/analysis/analysis-report-download-link';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
@@ -24,7 +24,7 @@ export default function AnalysisNativeReport({
 }) {
   const hasHtml = artifacts.some((item) => item.format === 'html');
   const hasBundle = artifacts.some((item) => item.format === 'zip');
-  const [copyState, setCopyState] = useState<string>();
+
   const html = useQuery({
     queryKey: privateQueryKey('analysis-native-html', analysisId),
     enabled: hasHtml,
@@ -75,9 +75,9 @@ export default function AnalysisNativeReport({
                       }),
                     }),
                   ]);
-                  setCopyState('已复制排版正文，可粘贴到公众号编辑器。');
+                  toast.success('正文已复制', { id: 'copy-article' });
                 } catch (error) {
-                  setCopyState(displayError(error));
+                  toast.error(displayError(error), { id: 'copy-article' });
                 }
               }}
             >
@@ -91,11 +91,6 @@ export default function AnalysisNativeReport({
           包含原生 HTML、Markdown、镜头
           JSON、运动曲线、逐镜关键帧和联系表。解压后打开
           report.html，可用本地视频查看；原视频不包含在包内。
-        </p>
-      ) : null}
-      {copyState ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {copyState}
         </p>
       ) : null}
       {html.error ? (

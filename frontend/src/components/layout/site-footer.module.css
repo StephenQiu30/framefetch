@@ -2,6 +2,8 @@
 .wordmark {
   --pitch: clamp(3px, 0.56vw, 7px);
   position: relative;
+  max-width: 46rem;
+  margin-inline: auto;
   aspect-ratio: 1000 / 144;
 
   mask-image:

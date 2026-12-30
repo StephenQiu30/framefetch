@@ -23,6 +23,16 @@ describe('paid content inspection', () => {
     expect(screen.getByRole('region', { name: '媒体信息' })).toContainElement(
       screen.getByRole('heading', { name: inspection.title }),
     );
+    const layout = document.querySelector('[data-slot="inspection-layout"]');
+    expect(layout).toHaveClass('grid');
+    expect(
+      layout?.querySelector('[data-slot="inspection-media"]'),
+    ).toContainElement(screen.getByRole('heading', { name: inspection.title }));
+    expect(
+      layout?.querySelector('[data-slot="inspection-settings"]'),
+    ).toContainElement(
+      screen.getByRole('radiogroup', { name: '选择下载版本' }),
+    );
     expect(screen.getByLabelText('媒体规格').tagName).toBe('DL');
     expect(screen.getByText('最高画质')).toBeVisible();
     const summary = screen.getByLabelText('下载规格');

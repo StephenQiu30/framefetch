@@ -12,7 +12,13 @@ function subscribe(update: () => void) {
   return () => media?.removeEventListener('change', update);
 }
 
-export function SurfaceLight({ wordmark = false }: { wordmark?: boolean }) {
+export function SurfaceLight({
+  wordmark = false,
+  photo = false,
+}: {
+  wordmark?: boolean;
+  photo?: boolean;
+}) {
   const enabled = useSyncExternalStore(
     subscribe,
     () => window.matchMedia?.(query)?.matches ?? false,
@@ -23,9 +29,9 @@ export function SurfaceLight({ wordmark = false }: { wordmark?: boolean }) {
     <SpotlightCard
       className="pointer-events-none absolute! inset-0 rounded-[inherit]! bg-transparent! p-0! shadow-none!"
       style={{ '--spotlight-card-border': 'transparent' } as CSSProperties}
-      spotlightColor="var(--foreground)"
-      shape={wordmark ? 'circle' : 'beam'}
-      intensity={wordmark ? 0.48 : 0.065}
+      spotlightColor={photo ? '#fff4dc' : 'var(--foreground)'}
+      shape={wordmark || photo ? 'circle' : 'beam'}
+      intensity={wordmark ? 0.48 : photo ? 0.15 : 0.065}
       spotlightSize={wordmark ? 215 : 340}
       smoothing={0.38}
       softness={0.92}

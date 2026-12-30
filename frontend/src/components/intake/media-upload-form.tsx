@@ -74,10 +74,7 @@ export function MediaUploadForm({
       <IntakeControlRow
         data-invalid={fileInvalid || undefined}
         description={
-          <p
-            className="text-sm leading-6 text-muted-foreground"
-            id={descriptionId}
-          >
+          <p className="sr-only" id={descriptionId}>
             {removeWatermark
               ? '支持 3 分钟内、1080p 以内的 MP4 视频。'
               : '支持 MP4 视频。'}
@@ -95,6 +92,7 @@ export function MediaUploadForm({
         }
       >
         <IntakePickerButton
+          title={removeWatermark ? 'MP4 · 最长 3 分钟 · 最高 1080p' : 'MP4'}
           onFileSelect={onFileSelect}
           aria-describedby={describedBy}
           aria-invalid={fileInvalid || undefined}
@@ -105,11 +103,11 @@ export function MediaUploadForm({
         >
           <ServiceIcon
             aria-hidden
-            className="group-data-[editor=true]/field:size-8"
+            className="group-data-[editor=true]/field:size-5"
             data-icon="inline-start"
           />
           <IntakeFileLabel file={file} busy={busy} expanded>
-            选择视频或拖放到这里
+            选择视频
           </IntakeFileLabel>
         </IntakePickerButton>
       </IntakeControlRow>

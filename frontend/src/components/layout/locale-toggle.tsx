@@ -1,5 +1,6 @@
 'use client';
 
+import { TranslateIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import { useLocale, useT } from '@/lib/i18n/i18n-provider';
 import { type Locale, localeCookieName } from '@/lib/i18n/locale';
@@ -9,6 +10,10 @@ export function LocaleToggle() {
   const t = useT();
   const next: Locale = locale === 'zh-CN' ? 'en-US' : 'zh-CN';
 
+  const label =
+    next === 'en-US'
+      ? t('locale.switchToEnglish')
+      : t('locale.switchToChinese');
   return (
     <Button
       onClick={() => {
@@ -17,16 +22,13 @@ export function LocaleToggle() {
         document.cookie = `${localeCookieName}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
         window.location.reload();
       }}
-      size="lg"
+      size="icon-lg"
+      title={label}
+      aria-label={label}
       type="button"
       variant="ghost"
     >
-      {next === 'en-US' ? t('locale.englishShort') : t('locale.chineseShort')}
-      <span className="sr-only">
-        {next === 'en-US'
-          ? t('locale.switchToEnglish')
-          : t('locale.switchToChinese')}
-      </span>
+      <TranslateIcon aria-hidden className="size-5" />
     </Button>
   );
 }

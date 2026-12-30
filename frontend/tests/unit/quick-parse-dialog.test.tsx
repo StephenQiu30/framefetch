@@ -47,27 +47,21 @@ describe('quick parse', () => {
     window.history.replaceState({}, '', '/history');
   });
 
-  it('shows a native placeholder and hands header input to the dialog', () => {
+  it('opens from an icon without exposing admin tools', () => {
     render(<Harness />);
-    const search = screen.getByRole('searchbox', {
-      name: '搜索或粘贴链接',
-    });
-    expect(search).toHaveAttribute('placeholder', '搜索或粘贴链接');
-    expect(search).toHaveValue('');
-    fireEvent.change(search, { target: { value: '下载记录' } });
-    expect(screen.getByRole('combobox', { name: '链接或页面' })).toHaveValue(
-      '下载记录',
-    );
-    expect(search).toHaveValue('');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '搜索或粘贴链接' }));
+    expect(screen.getByRole('combobox')).toHaveFocus();
+    for (const name of ['平台状态', '使用指南', '自托管部署', '关于'])
+      expect(screen.queryByRole('option', { name })).toBeNull();
   });
-
-  it('opens from the focused search field with Enter and restores focus', async () => {
+  it('opens from the focused search button and restores focus', async () => {
     render(<Harness />);
-    const search = screen.getByRole('searchbox', {
+    const search = screen.getByRole('button', {
       name: '搜索或粘贴链接',
     });
     search.focus();
-    fireEvent.keyDown(search, { key: 'Enter' });
+    fireEvent.click(search);
     const input = screen.getByRole('combobox', { name: '链接或页面' });
     expect(input).toHaveFocus();
     fireEvent.keyDown(input, { key: 'Escape' });
@@ -113,7 +107,7 @@ describe('quick parse', () => {
     identity.authenticated = false;
     navigation.pathname = '/user/register';
     render(<Harness />);
-    fireEvent.click(screen.getByRole('searchbox', { name: '搜索或粘贴链接' }));
+    fireEvent.click(screen.getByRole('button', { name: '搜索或粘贴链接' }));
     fireEvent.click(screen.getByRole('option', { name: '登录后使用' }));
     expect(navigation.push).toHaveBeenCalledWith('/user/login?redirect=%2F');
     expect(httpRequests()).toHaveLength(0);
@@ -200,13 +194,9 @@ describe('quick parse', () => {
 
   it.each([
     ['首页', '/'],
-    ['使用指南', '/guide/'],
-    ['自托管部署', '/self-hosting/'],
-    ['关于', '/about/'],
     ['下载记录', '/history'],
     ['我的处理记录', '/history/activity'],
     ['剧本文档', '/documents'],
-    ['平台状态', '/providers'],
     ['个人资料', '/account'],
   ])('navigates to %s without starting a parse', (label, href) => {
     render(<Harness />);
@@ -221,6 +211,10 @@ describe('quick parse', () => {
   });
 
   it.each([
+    ['使用指南', '/guide/'],
+    ['自托管部署', '/self-hosting/'],
+    ['关于', '/about/'],
+    ['平台状态', '/providers'],
     ['系统操作日志', '/admin/operation-logs'],
     ['AI 服务', '/admin/ai-providers'],
     ['使用统计', '/admin/analytics'],
@@ -291,8 +285,8 @@ describe('quick parse', () => {
       screen.getByRole('option', { name: '注册账户' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('option', { name: '使用指南' }),
-    ).toBeInTheDocument();
+      screen.queryByRole('option', { name: '使用指南' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('option', { name: '下载记录' }),
     ).not.toBeInTheDocument();

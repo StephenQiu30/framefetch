@@ -38,7 +38,7 @@ export function ScreenplayDocumentToc({
     <NavigationMenu
       aria-labelledby="screenplay-toc-title"
       className="block max-w-none flex-none"
-      orientation="vertical"
+      orientation="horizontal"
       viewport={false}
     >
       <div className="flex items-center justify-between gap-4">
@@ -52,19 +52,25 @@ export function ScreenplayDocumentToc({
       </div>
 
       {headings.length ? (
-        <div className="mt-3">
-          <NavigationMenuList className="w-full flex-none flex-col items-stretch justify-start gap-0.5">
+        <div className="mt-2 max-h-32 overflow-y-auto">
+          <NavigationMenuList className="w-full flex-none flex-wrap justify-start gap-1">
             {headings.map((heading) => (
-              <NavigationMenuItem key={heading.id}>
+              <NavigationMenuItem
+                className="min-w-0 max-w-full"
+                key={heading.id}
+              >
                 <NavigationMenuLink
                   asChild
                   className={cn(
                     'min-w-0',
-                    heading.level === 2 && 'ml-3',
-                    heading.level === 3 && 'ml-6',
+                    heading.level === 2 && 'text-muted-foreground',
+                    heading.level === 3 && 'text-xs text-muted-foreground',
                   )}
                 >
-                  <Link className="break-words" href={`#${heading.id}`}>
+                  <Link
+                    className="break-words [overflow-wrap:anywhere]"
+                    href={`#${heading.id}`}
+                  >
                     {heading.text}
                   </Link>
                 </NavigationMenuLink>

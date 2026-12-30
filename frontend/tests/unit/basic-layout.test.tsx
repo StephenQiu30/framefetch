@@ -56,7 +56,26 @@ describe('BasicLayout', () => {
     runtime.user = undefined;
   });
 
+  it('starts the landing page at the navbar without an outer frame', () => {
+    const { container } = render(<BasicLayout>首页</BasicLayout>);
+    const layout = container.querySelector('[data-slot="basic-layout"]');
+    expect(layout).not.toHaveClass('sm:mx-2');
+    expect(layout).toHaveClass('min-h-dvh');
+    expect(screen.getByRole('main')).toHaveClass('min-h-dvh');
+    expect(screen.getByRole('contentinfo')).toHaveClass('mt-auto');
+    expect(
+      layout?.querySelector(':scope > a[href="/self-hosting"]'),
+    ).toBeNull();
+  });
   it('exposes the active resource from the desktop keyboard menu', async () => {
+    runtime.user = {
+      created_at: '',
+      updated_at: '',
+      email: '',
+      id: 'owner',
+      role: 'admin',
+      username: 'owner',
+    };
     runtime.pathname = '/guide/';
     render(<BasicLayout>页面内容</BasicLayout>);
     const trigger = screen.getByRole('button', { name: '资源' });
@@ -132,17 +151,16 @@ describe('BasicLayout', () => {
       </BasicLayout>,
     );
     const quickAction = within(screen.getByRole('banner')).queryByRole(
-      'searchbox',
+      'button',
       { name: '搜索或粘贴链接' },
     );
     expect(quickAction).toBeInTheDocument();
+    expect(quickAction?.querySelector('svg')).toBeTruthy();
     expect(
-      document.querySelector('[data-slot="header-quick-actions"]'),
-    ).toHaveClass(
-      ...(pathname.startsWith('/user/') ? ['hidden'] : ['hidden', 'lg:block']),
-    );
+      within(screen.getByRole('banner')).queryByRole('searchbox'),
+    ).toBeNull();
     expect(
-      within(screen.getByRole('contentinfo')).queryByRole('searchbox', {
+      within(screen.getByRole('contentinfo')).queryByRole('button', {
         name: '搜索或粘贴链接',
       }),
     ).not.toBeInTheDocument();
@@ -178,7 +196,7 @@ describe('BasicLayout', () => {
         within(footer).getByText(/请仅处理已获授权内容/),
       ).toBeInTheDocument();
       expect(
-        within(footer).queryByRole('searchbox', { name: '搜索或粘贴链接' }),
+        within(footer).queryByRole('button', { name: '搜索或粘贴链接' }),
       ).not.toBeInTheDocument();
       const links = within(footer);
       expect(
@@ -240,10 +258,8 @@ describe('BasicLayout', () => {
         { name: '剧本文档' },
       ),
     ).toHaveAttribute('href', '/documents');
-    expect(screen.getByRole('link', { name: /平台状态/ })).toHaveAttribute(
-      'href',
-      '/providers',
-    );
+    expect(within(banner).queryByText('平台状态')).toBeNull();
+    expect(within(banner).queryByText('资源')).toBeNull();
     expect(screen.getByRole('link', { name: /账户/ })).toHaveAttribute(
       'href',
       '/user/login?redirect=%2Fproviders',
@@ -272,9 +288,8 @@ describe('BasicLayout', () => {
         .getAllByRole('link', { name: '剧本文档' })
         .find((link) => link.getAttribute('href') === '/documents'),
     ).toHaveAttribute('href', '/documents');
-    expect(
-      within(mobileNavigation).getByRole('link', { name: '平台状态' }),
-    ).toHaveAttribute('aria-current', 'page');
+    expect(within(mobileNavigation).queryByText('平台状态')).toBeNull();
+    expect(within(mobileNavigation).queryByText('资源')).toBeNull();
     expect(desktopNavigation.querySelector('a[href^="/content"]')).toBeNull();
     expect(mobileNavigation.querySelector('a[href^="/content"]')).toBeNull();
   });
@@ -331,15 +346,7 @@ describe('BasicLayout', () => {
       const mobileNavigation = screen.getByRole('navigation', {
         name: '移动导航',
       });
-      expect(
-        within(mobileNavigation).getByRole('link', { name: '使用指南' }),
-      ).toHaveAttribute('href', expect.stringMatching(/^\/guide\/?$/));
-      expect(
-        within(mobileNavigation).getByRole('link', { name: '自托管部署' }),
-      ).toHaveAttribute('href', expect.stringMatching(/^\/self-hosting\/?$/));
-      expect(
-        within(mobileNavigation).getByRole('link', { name: '关于' }),
-      ).toHaveAttribute('href', expect.stringMatching(/^\/about\/?$/));
+      expect(within(mobileNavigation).queryByText('资源')).toBeNull();
     },
   );
 
@@ -395,6 +402,11 @@ describe('BasicLayout', () => {
       </BasicLayout>,
     );
 
+    const banner = within(screen.getByRole('banner'));
+    expect(
+      banner.getByRole('navigation', { name: '主要导航' }),
+    ).toContainElement(banner.getByRole('link', { name: '下载记录' }));
+    expect(document.querySelector('aside')).toBeNull();
     const footer = within(screen.getByRole('contentinfo'));
     expect(
       footer.getByRole('navigation', { name: '友情链接' }),
@@ -539,6 +551,9 @@ describe('BasicLayout', () => {
     const mobileLink = within(mobileNavigation).getByRole('link', {
       name: '使用统计',
     });
+    expect(
+      within(mobileNavigation).getByText('平台状态').closest('a'),
+    ).toHaveAttribute('href', '/providers');
     expect(mobileLink).toHaveAttribute('href', '/admin/analytics');
     expect(mobileLink).toHaveAttribute('aria-current', 'page');
     expect(

@@ -1,6 +1,7 @@
 'use client';
 
 import { FileVideo } from '@phosphor-icons/react';
+import { cn } from 'cn';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import {
   Field,
@@ -24,11 +25,13 @@ export default function FormatPicker({
   mediaKind = 'image_gallery',
   onChange,
   selectedId,
+  singleColumn = false,
 }: {
   formats: API.FormatResponse[];
   mediaKind?: API.MediaKind;
   onChange: (id: string) => void;
   selectedId: string;
+  singleColumn?: boolean;
 }) {
   const en = useLocale() === 'en-US';
   const fpsLabels = en
@@ -52,7 +55,7 @@ export default function FormatPicker({
   return (
     <RadioGroup
       aria-label={en ? 'Choose download quality' : '选择下载版本'}
-      className="scrollbar-thin min-h-0 gap-1 p-1 lg:flex-1 lg:content-start lg:overflow-y-auto"
+      className={cn('min-h-0 gap-1 p-1', !singleColumn && 'sm:grid-cols-2')}
       onValueChange={onChange}
       value={selectedId}
     >

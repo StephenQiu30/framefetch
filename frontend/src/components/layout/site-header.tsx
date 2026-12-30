@@ -1,6 +1,5 @@
 'use client';
 
-import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -38,7 +37,7 @@ function BrandLink() {
         src="/logo.svg"
         width={32}
       />
-      <span className="truncate max-sm:[&:lang(en)]:sr-only lg:max-xl:sr-only">
+      <span className="truncate max-sm:[&:lang(en)]:sr-only">
         {t('chrome.brand')}
       </span>
     </Link>
@@ -75,19 +74,18 @@ function SiteHeader() {
       data-slot="navbar"
       className="sticky top-0 z-40 shrink-0 bg-background"
     >
-      <div
-        className={cn(
-          'content-shell flex h-14 items-center gap-2 xl:gap-4',
-          user ? 'lg:h-15' : 'lg:h-18',
-        )}
-      >
+      <div className="content-shell flex h-16 items-center gap-2 lg:gap-5">
         <BrandLink />
         {!headerAuthPending && !authView && (
-          <DesktopNavigation pathname={pathname} publicView={publicView} />
+          <DesktopNavigation
+            pathname={pathname}
+            publicView={publicView}
+            admin={user?.role === 'admin'}
+          />
         )}
         <div
           aria-busy={(headerAuthPending && loading) || undefined}
-          className="flex shrink-0 items-center justify-end gap-1 sm:gap-2"
+          className="flex shrink-0 items-center justify-end gap-1"
           data-slot="header-actions"
         >
           {headerAuthPending ? (
@@ -99,7 +97,7 @@ function SiteHeader() {
           ) : (
             <>
               <div
-                className={authView ? 'hidden' : 'hidden lg:block'}
+                className={authView || publicView ? 'hidden' : undefined}
                 data-slot="header-quick-actions"
               >
                 <QuickParseDialog />

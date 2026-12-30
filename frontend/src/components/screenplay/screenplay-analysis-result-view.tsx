@@ -139,10 +139,7 @@ export default function ScreenplayAnalysisResultView({
       </section>
 
       <Tabs defaultValue="structure" className="gap-6">
-        <TabsList
-          className="w-full justify-start overflow-x-auto"
-          variant="line"
-        >
+        <TabsList className="w-full justify-start overflow-x-auto">
           <ResultTab value="structure">结构</ResultTab>
           <ResultTab value="characters">人物</ResultTab>
           <ResultTab value="dialogue">对白</ResultTab>

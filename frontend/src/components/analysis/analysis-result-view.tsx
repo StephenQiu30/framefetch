@@ -53,7 +53,7 @@ export default function AnalysisResultView({
         </ItemDescription>
       </div>
       <div className="min-w-0 overflow-x-auto pb-1">
-        <TabsList aria-label="分析结果视图" className="w-max" variant="line">
+        <TabsList aria-label="分析结果视图" className="w-max">
           <ResultTab value="scenes">场景</ResultTab>
           <ResultTab value="shots">分镜</ResultTab>
           <ResultTab value="highlights">高光</ResultTab>

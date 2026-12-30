@@ -26,7 +26,7 @@ export default function DownloadRoute() {
     );
   if (analysisId)
     return (
-      <div className="inner-page">
+      <div className="tool-detail">
         <PageNavigation fallbackHref="/history" />
         <AnalysisPanel
           downloadId={analysisId}

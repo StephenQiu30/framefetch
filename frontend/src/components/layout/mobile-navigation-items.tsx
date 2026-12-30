@@ -8,7 +8,6 @@ import {
   HouseIcon,
   InfoIcon,
   ListBulletsIcon,
-  PulseIcon,
   StackIcon,
   UserCircleIcon,
   UserPlusIcon,
@@ -67,13 +66,6 @@ export function MobileNavigationItems({
               <FileTextIcon aria-hidden />
               {t('chrome.documents')}
             </MobileLink>
-            <MobileLink
-              active={pathname.startsWith('/providers')}
-              href="/providers"
-            >
-              <PulseIcon aria-hidden />
-              {t('chrome.providers')}
-            </MobileLink>
           </>
         )}
         {user ? (
@@ -122,31 +114,33 @@ export function MobileNavigationItems({
           ))}
         </MobileNavigationSection>
       ) : null}
-      <MobileNavigationSection title={t('chrome.resources')}>
-        <MobileLink active={pathname.startsWith('/guide')} href="/guide/">
-          <BookOpenIcon aria-hidden />
-          {t('chrome.guide')}
-        </MobileLink>
-        <MobileLink
-          active={pathname.startsWith('/self-hosting')}
-          href="/self-hosting"
-        >
-          <DesktopTowerIcon aria-hidden />
-          {t('chrome.selfHosting')}
-        </MobileLink>
-        <MobileLink active={pathname.startsWith('/about')} href="/about/">
-          <InfoIcon aria-hidden />
-          {t('chrome.about')}
-        </MobileLink>
-        <MobileLink href={siteConfig.repositoryUrl}>
-          <GithubLogoIcon aria-hidden />
-          GitHub
-        </MobileLink>
-        <MobileLink href={siteConfig.documentationUrl}>
-          <FileTextIcon aria-hidden />
-          {t('chrome.docs')}
-        </MobileLink>
-      </MobileNavigationSection>
+      {user?.role === 'admin' && (
+        <MobileNavigationSection title={t('chrome.resources')}>
+          <MobileLink active={pathname.startsWith('/guide')} href="/guide/">
+            <BookOpenIcon aria-hidden />
+            {t('chrome.guide')}
+          </MobileLink>
+          <MobileLink
+            active={pathname.startsWith('/self-hosting')}
+            href="/self-hosting"
+          >
+            <DesktopTowerIcon aria-hidden />
+            {t('chrome.selfHosting')}
+          </MobileLink>
+          <MobileLink active={pathname.startsWith('/about')} href="/about/">
+            <InfoIcon aria-hidden />
+            {t('chrome.about')}
+          </MobileLink>
+          <MobileLink href={siteConfig.repositoryUrl}>
+            <GithubLogoIcon aria-hidden />
+            GitHub
+          </MobileLink>
+          <MobileLink href={siteConfig.documentationUrl}>
+            <FileTextIcon aria-hidden />
+            {t('chrome.docs')}
+          </MobileLink>
+        </MobileNavigationSection>
+      )}
     </div>
   );
 }

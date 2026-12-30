@@ -27,7 +27,7 @@ export function PageEmptyNotice({
   action?: ReactNode;
   className?: string;
   compact?: boolean;
-  description: ReactNode;
+  description?: ReactNode;
   eyebrow?: ReactNode;
   icon?: ReactNode;
   title: ReactNode;
@@ -44,7 +44,7 @@ export function PageEmptyNotice({
         <EmptyTitle as={titleAs} className={titleClassName}>
           {title}
         </EmptyTitle>
-        <EmptyDescription>{description}</EmptyDescription>
+        {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
       {action ? (
         <EmptyContent className="flex-row flex-wrap justify-center">

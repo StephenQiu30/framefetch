@@ -5,14 +5,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from app.api.admission import RateLimitAdmission
-from app.api.deps import IdempotencyKey, get_current_user, get_download_use_cases
+from app.api.admission import RateLimitAdmission, enforce_rate_limit
+from app.api.deps import (
+    IdempotencyKey,
+    get_current_user,
+    get_download_use_cases,
+    get_runtime_settings,
+)
 from app.api.responses import ApiResponseRoute
 from app.api.thumbnails import thumbnail_response, thumbnail_validator
+from app.core.config import Settings
 from app.core.runtime import DownloadUseCases
 from app.schemas.inspections import (
     InspectionRequest,
     InspectionResponse,
+    PublicInspectionPreview,
     PublicUrlInspectionSource,
 )
 from app.services.auth.models import CurrentUser
@@ -102,3 +109,31 @@ async def get_inspection(
     """查询当前登录用户拥有的媒体解析结果。"""
     view = await use_cases.get_inspection(inspection_id, user.owner_hash)
     return InspectionResponse.from_view(view)
+
+
+@router.post(
+    "/preview",
+    operation_id="previewPublicVideo",
+    response_model=PublicInspectionPreview,
+    summary="预览公开抖音视频",
+)
+async def preview_public_video(
+    body: PublicUrlInspectionSource,
+    request: Request,
+    response: Response,
+    use_cases: UseCases,
+    settings: Annotated[Settings, Depends(get_runtime_settings)],
+) -> PublicInspectionPreview:
+    """只返回公开作品信息，不保存解析记录或签发下载凭据。"""
+    await enforce_rate_limit(
+        request, "inspect", "public-preview", settings, include_client_ip=True
+    )
+    result = await use_cases.inspect_media.preview(body.url)
+    response.headers["Cache-Control"] = "no-store"
+    return PublicInspectionPreview(
+        title=result.title,
+        source_url=f"https://www.douyin.com/video/{result.provider_media_id}",
+        duration_seconds=result.duration_seconds,
+        thumbnail=result.thumbnail_data_url,
+        formats=list(dict.fromkeys(item.display_name for item in result.formats)),
+    )

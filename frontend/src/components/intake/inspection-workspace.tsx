@@ -3,9 +3,8 @@
 import { DownloadSimple, UploadSimple } from '@phosphor-icons/react';
 import FormatPicker from '@/components/intake/format-picker';
 import { PageHeader } from '@/components/layout/page-header';
-import { SplitLayout } from '@/components/layout/split-layout';
-import { SurfaceLight } from '@/components/layout/surface-light';
 import MediaCover from '@/components/media/media-cover';
+import { MediaResult } from '@/components/media/media-result';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -62,14 +61,22 @@ export default function InspectionWorkspace({
     : null;
 
   return (
-    <div data-slot="inspection-result">
-      <SplitLayout columns="primary" data-slot="inspection-layout">
+    <div data-slot="inspection-result" className="@container/inspection">
+      <MediaResult
+        data-slot="inspection-layout"
+        className="grid grid-cols-1 items-start gap-8 @3xl/inspection:grid-cols-[minmax(0,1.35fr)_minmax(19rem,1fr)] @3xl/inspection:gap-6"
+      >
         <section
+          data-slot="inspection-media"
           aria-label={t('inspection.mediaInfo')}
-          className="flex min-w-0 flex-col gap-4 sm:gap-6"
+          className="flex min-w-0 flex-col gap-4"
         >
+          <PageHeader
+            titleAs={embedded ? 'h2' : 'h1'}
+            title={inspection.title}
+          />
           <div
-            className="overflow-hidden rounded-xl"
+            className="w-full overflow-hidden rounded-lg"
             data-slot="media-result-frame"
           >
             <MediaCover
@@ -90,10 +97,7 @@ export default function InspectionWorkspace({
             <Badge variant="secondary">{platform}</Badge>
             <FieldDescription>{scopeLabel(inspection, t)}</FieldDescription>
           </div>
-          <PageHeader
-            titleAs={embedded ? 'h2' : 'h1'}
-            title={inspection.title}
-          />
+
           <dl
             aria-label={t('inspection.specs')}
             className="grid grid-cols-2 gap-4 sm:grid-cols-4"
@@ -139,14 +143,14 @@ export default function InspectionWorkspace({
           ) : null}
         </section>
         <section
+          data-slot="inspection-settings"
           aria-label={t('inspection.settings')}
-          className="flex min-h-0 flex-col gap-4 lg:contain-size"
+          className="flex min-w-0 flex-col gap-4 rounded-xl bg-muted p-4 sm:p-5"
         >
           <Item
             variant="muted"
-            className="relative isolate min-h-0 flex-1 flex-nowrap items-stretch"
+            className="min-h-0 flex-1 flex-nowrap items-stretch rounded-none bg-transparent p-0"
           >
-            <SurfaceLight />
             <ItemContent className="relative min-h-0 gap-4">
               <ItemTitle>
                 <Heading>
@@ -163,6 +167,7 @@ export default function InspectionWorkspace({
                   mediaKind={inspection.media_kind}
                   onChange={onChange}
                   selectedId={selectedId}
+                  singleColumn
                 />
               ) : (
                 <ItemDescription aria-live="polite" className="line-clamp-none">
@@ -180,7 +185,7 @@ export default function InspectionWorkspace({
                 <dl
                   aria-label={t('inspection.preset')}
                   aria-live="polite"
-                  className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4"
+                  className="grid grid-cols-2 gap-3"
                 >
                   <Metadata
                     label={t('inspection.container')}
@@ -226,13 +231,16 @@ export default function InspectionWorkspace({
               </dl>
             ) : null}
             {inspection.access_decision === 'export_required' ? (
-              <Button className="w-full" onClick={onUseUpload}>
+              <Button
+                className="w-full sm:w-fit sm:self-end"
+                onClick={onUseUpload}
+              >
                 <UploadSimple data-icon="inline-start" />
                 上传自有 MP4
               </Button>
             ) : downloadable ? (
               <Button
-                className="w-full"
+                className="w-full sm:w-fit sm:self-end"
                 size="lg"
                 disabled={!selectedId || busy}
                 onClick={onCreate}
@@ -243,7 +251,7 @@ export default function InspectionWorkspace({
             ) : null}
           </div>
         </section>
-      </SplitLayout>
+      </MediaResult>
     </div>
   );
 }

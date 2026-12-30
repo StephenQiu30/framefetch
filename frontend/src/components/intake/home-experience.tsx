@@ -44,7 +44,11 @@ export function HomeExperience({
       data-slot="home-experience"
     >
       {resolvedView ? (
-        <div data-home-view={resolvedView} data-slot="home-auth-content">
+        <div
+          className="flex min-w-0 flex-1 flex-col"
+          data-home-view={resolvedView}
+          data-slot="home-auth-content"
+        >
           {resolvedView === 'workspace' ? <WorkspaceHome /> : publicHome}
         </div>
       ) : (

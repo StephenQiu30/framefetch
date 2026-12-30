@@ -40,9 +40,11 @@ const homeSections = ['preview'];
 
 export function DesktopNavigation({
   pathname,
+  admin,
   publicView,
 }: {
   pathname: string;
+  admin: boolean;
   publicView: boolean;
 }) {
   const t = useT();
@@ -93,39 +95,38 @@ export function DesktopNavigation({
             >
               {t('chrome.documents')}
             </NavigationLink>
-            <NavigationLink active={path === '/providers'} href="/providers">
-              {t('chrome.providers')}
-            </NavigationLink>
           </>
         )}
-        <NavigationMenuItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant={inResources ? 'secondary' : 'ghost'}
-                aria-current={inResources ? 'location' : undefined}
-              >
-                {t('chrome.resources')}
-                <CaretDownIcon aria-hidden data-icon="inline-end" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuGroup>
-                {resources.map(({ href, label, Icon }) => (
-                  <DropdownMenuItem asChild key={href}>
-                    <Link
-                      href={href}
-                      aria-current={path === href ? 'page' : undefined}
-                    >
-                      <Icon aria-hidden />
-                      {t(label)}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </NavigationMenuItem>
+        {admin && (
+          <NavigationMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant={inResources ? 'secondary' : 'ghost'}
+                  aria-current={inResources ? 'location' : undefined}
+                >
+                  {t('chrome.resources')}
+                  <CaretDownIcon aria-hidden data-icon="inline-end" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuGroup>
+                  {resources.map(({ href, label, Icon }) => (
+                    <DropdownMenuItem asChild key={href}>
+                      <Link
+                        href={href}
+                        aria-current={path === href ? 'page' : undefined}
+                      >
+                        <Icon aria-hidden />
+                        {t(label)}
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </NavigationMenuItem>
+        )}
       </NavigationMenuList>
     </NavigationMenu>
   );

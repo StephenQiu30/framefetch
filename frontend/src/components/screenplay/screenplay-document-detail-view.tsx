@@ -10,7 +10,7 @@ import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
-import { SplitLayout } from '@/components/layout/split-layout';
+
 import ScreenplayAnalysisPanel from '@/components/screenplay/screenplay-analysis-panel';
 import { ScreenplayDocumentDeleteDialog } from '@/components/screenplay/screenplay-document-delete-dialog';
 import {
@@ -53,10 +53,10 @@ const tocSkeletonKeys = [
   'toc-6',
 ] as const;
 
-const workspaceClassName = 'mt-6';
+const workspaceClassName = 'mt-6 flex flex-col gap-6 pt-5';
 const headerActionsClassName = 'flex flex-wrap items-center gap-2';
-const previewColumnClassName = 'min-w-0';
-const tocColumnClassName = 'order-first min-w-0 lg:order-none';
+const previewColumnClassName = 'w-full min-w-0';
+const tocColumnClassName = 'min-w-0';
 
 export default function ScreenplayDocumentDetailView({
   documentId,
@@ -104,19 +104,12 @@ export default function ScreenplayDocumentDetailView({
   }
 
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/documents" />
       {state.error || actionError ? (
         <FeedbackNotice
-          presentation={state.error ? 'inline' : 'toast'}
-          action={
-            state.error ? (
-              <Button onClick={state.refresh} size="default" variant="ghost">
-                重新加载
-              </Button>
-            ) : null
-          }
-          className="mb-6"
+          presentation="toast"
+          onRetry={state.error ? state.refresh : undefined}
           description={state.error ?? actionError ?? ''}
           title={state.error ? '无法读取剧本文档' : '操作未完成'}
           tone="error"
@@ -161,7 +154,7 @@ export default function ScreenplayDocumentDetailView({
               </div>
             }
           />
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-3 py-3">
             <Badge
               aria-live="polite"
               variant={documentStatusVariant(state.document.status)}
@@ -184,21 +177,20 @@ export default function ScreenplayDocumentDetailView({
             </div>
           </div>
           <ScreenplayDocumentMetadata document={state.document} />
-          <SplitLayout
+          <div
             className={workspaceClassName}
-            columns="sidebar-end"
             data-testid="screenplay-document-workspace"
           >
+            <div className={tocColumnClassName}>
+              <ScreenplayDocumentToc headings={headings} />
+            </div>
             <div className={previewColumnClassName}>
               <ScreenplayDocumentPreview
                 document={state.document}
                 headings={headings}
               />
             </div>
-            <div className={tocColumnClassName}>
-              <ScreenplayDocumentToc headings={headings} />
-            </div>
-          </SplitLayout>
+          </div>
           {state.document.status === ImportStatusCode.Ready ? (
             <ScreenplayAnalysisPanel
               documentId={documentId}
@@ -214,7 +206,7 @@ export default function ScreenplayDocumentDetailView({
 
 export function DocumentDetailSkeleton() {
   return (
-    <div aria-busy className="inner-page">
+    <div aria-busy className="tool-detail">
       <span className="sr-only" role="status">
         正在读取剧本文档
       </span>
@@ -243,7 +235,17 @@ export function DocumentDetailSkeleton() {
           ))}
         </div>
       </div>
-      <SplitLayout className={workspaceClassName} columns="sidebar-end">
+      <div className={workspaceClassName}>
+        <div className={tocColumnClassName}>
+          <div>
+            <Skeleton className="h-5 w-16" />
+          </div>
+          <div className="mt-3 flex flex-col gap-3">
+            {tocSkeletonKeys.map((key) => (
+              <Skeleton className="h-4 w-full" key={key} />
+            ))}
+          </div>
+        </div>
         <div className={previewColumnClassName}>
           <div className="flex items-baseline justify-between gap-4">
             <Skeleton className="h-6 w-28" />
@@ -260,17 +262,7 @@ export function DocumentDetailSkeleton() {
             ))}
           </div>
         </div>
-        <div className={tocColumnClassName}>
-          <div>
-            <Skeleton className="h-5 w-16" />
-          </div>
-          <div className="mt-3 flex flex-col gap-3">
-            {tocSkeletonKeys.map((key) => (
-              <Skeleton className="h-4 w-full" key={key} />
-            ))}
-          </div>
-        </div>
-      </SplitLayout>
+      </div>
     </div>
   );
 }
@@ -283,7 +275,7 @@ function DocumentDetailError({
   onRetry: () => void;
 }) {
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/documents" />
       <PageHeader title="剧本文档" />
       <PageErrorNotice

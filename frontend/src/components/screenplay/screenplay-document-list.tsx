@@ -76,7 +76,7 @@ function DocumentRowColumns(
         const detailHref = `/documents/detail?documentId=${encodeURIComponent(document.id)}`;
         return (
           <div className="flex min-w-0 flex-col gap-1">
-            <Item asChild>
+            <Item asChild className="w-fit max-w-full p-0">
               <Link href={detailHref}>
                 <ItemTitle className="line-clamp-2" title={document.title}>
                   {document.title}
@@ -93,7 +93,7 @@ function DocumentRowColumns(
               {documentFormatLabels[document.source_format]} ·{' '}
               {languageLabel(document.detected_language)}
             </ItemDescription>
-            <div className="flex flex-col gap-1 lg:hidden">
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground lg:hidden">
               <span>
                 {document.scene_count ?? '-'} 个场景 ·{' '}
                 {document.character_count?.toLocaleString('zh-CN') ?? '-'}{' '}

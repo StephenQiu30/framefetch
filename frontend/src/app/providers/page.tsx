@@ -5,7 +5,7 @@ export const metadata = { title: '平台状态' };
 
 export default function ProvidersPage() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute requireAdmin>
       <ProviderStatusView />
     </ProtectedRoute>
   );

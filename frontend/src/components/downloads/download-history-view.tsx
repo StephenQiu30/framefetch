@@ -15,15 +15,17 @@ import {
 import { useDownloadActions } from '@/components/downloads/use-download-actions';
 import { useDownloadHistory } from '@/components/downloads/use-download-history';
 import { BulkSelectionBar } from '@/components/layout/bulk-selection-bar';
-import { FeedbackNotice } from '@/components/layout/feedback-notice';
+import {
+  FeedbackNotice,
+  ProgressToast,
+} from '@/components/layout/feedback-notice';
 import { markNavigationPush } from '@/components/layout/navigation-state';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
-import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import {
   DEFAULT_PAGE_SIZE,
   PagePagination,
 } from '@/components/layout/page-pagination';
+import { ToolHeader } from '@/components/layout/tool-header';
 import { useWorkspaceState } from '@/components/layout/workspace-state-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -171,9 +173,8 @@ export default function DownloadHistoryView() {
   }
 
   return (
-    <div className="inner-page">
-      <PageNavigation fallbackHref="/" />
-      <PageHeader
+    <div className="tool-page">
+      <ToolHeader
         action={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="ghost">
@@ -187,11 +188,10 @@ export default function DownloadHistoryView() {
             </Button>
           </div>
         }
-        description="继续查看、获取或分析已创建的任务。"
         title="下载记录"
       />
 
-      <FieldGroup className="mt-6 grid gap-3 grid-cols-[minmax(0,1fr)_auto] items-end [&>*:first-child]:col-span-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:[&>*:first-child]:col-span-1">
+      <FieldGroup className="mt-4 grid gap-3 grid-cols-[minmax(0,1fr)_auto] items-end [&>*:first-child]:col-span-2 sm:grid-cols-[minmax(0,24rem)_12rem_auto] sm:justify-start sm:[&>*:first-child]:col-span-1">
         <Field>
           <FieldLabel className="sr-only" htmlFor="history-search">
             搜索下载记录
@@ -285,12 +285,8 @@ export default function DownloadHistoryView() {
       ) : null}
       {state.error && state.data ? (
         <FeedbackNotice
-          action={
-            <Button onClick={state.retry} variant="ghost">
-              重新加载
-            </Button>
-          }
-          className="mt-6"
+          presentation="toast"
+          onRetry={state.retry}
           description={state.error}
           title="下载记录刷新失败"
           tone="error"
@@ -307,9 +303,9 @@ export default function DownloadHistoryView() {
       ) : null}
 
       {bulkBusy ? (
-        <FieldDescription role="status">
-          正在处理所选记录：{bulkProgress.completed} / {bulkProgress.total}
-        </FieldDescription>
+        <ProgressToast
+          message={`批量处理 ${bulkProgress.completed} / ${bulkProgress.total}`}
+        />
       ) : null}
       {bulkMessage ? (
         <FeedbackNotice

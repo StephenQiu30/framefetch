@@ -4,7 +4,6 @@ import {
   ArrowElbowDownLeftIcon,
   BookOpenIcon,
   ClockCounterClockwiseIcon,
-  CommandIcon,
   EraserIcon,
   FileTextIcon,
   FileVideoIcon,
@@ -14,7 +13,6 @@ import {
   LinkSimpleIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
-  PulseIcon,
   SignInIcon,
   UserCircleIcon,
   UserPlusIcon,
@@ -33,6 +31,7 @@ import { useIntakeDraft } from '@/components/intake/intake-draft-provider';
 import { hasPublicInput } from '@/components/intake/public-input';
 import { adminDestinations } from '@/components/layout/admin-destinations';
 import { markNavigationPush } from '@/components/layout/navigation-state';
+import { Button } from '@/components/ui/button';
 import {
   Command,
   CommandGroup,
@@ -49,12 +48,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FieldError } from '@/components/ui/field';
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group';
-import { Kbd } from '@/components/ui/kbd';
 import { useT } from '@/lib/i18n/i18n-provider';
 import type { MessageKey } from '@/lib/i18n/messages';
 
@@ -105,12 +98,6 @@ const accountDestinations = [
     icon: FileTextIcon,
   },
   {
-    labelKey: 'chrome.providers',
-    href: '/providers',
-    keywords: '平台状态 来源 provider status',
-    icon: PulseIcon,
-  },
-  {
     labelKey: 'chrome.account',
     href: '/account',
     keywords: '个人资料 账户 profile account',
@@ -152,8 +139,10 @@ export function QuickParseDialog() {
   const labeledPublic = labelDestinations(publicDestinations, t);
   const labeledAccount = labelDestinations(accountDestinations, t);
   const labeledAdmin = labelDestinations(adminDestinations, t);
-  const publicMatches = labeledPublic.filter((item) =>
-    matchesDestination(item, query),
+  const publicMatches = labeledPublic.filter(
+    (item) =>
+      (item.href === '/' || user?.role === 'admin') &&
+      matchesDestination(item, query),
   );
   const accountMatches = user
     ? labeledAccount.filter((item) => matchesDestination(item, query))
@@ -206,18 +195,15 @@ export function QuickParseDialog() {
     !user && (!query || '注册账户 create account'.includes(query)),
   );
 
-  const openDialog = useCallback(
-    (nextValue = input) => {
-      returnFocus.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      setValue(nextValue);
-      setInvalid(false);
-      setOpen(true);
-    },
-    [input],
-  );
+  const openDialog = useCallback(() => {
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setValue(input);
+    setInvalid(false);
+    setOpen(true);
+  }, [input]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -299,31 +285,19 @@ export function QuickParseDialog() {
 
   return (
     <>
-      <InputGroup className="w-48 xl:w-60">
-        <InputGroupInput
-          aria-haspopup="dialog"
-          aria-keyshortcuts="Meta+K Control+K"
-          aria-label={t('chrome.quickParseLabel')}
-          onClick={() => openDialog()}
-          onChange={(event) => openDialog(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            openDialog();
-          }}
-          placeholder={t('chrome.quickParseLabel')}
-          type="search"
-          value=""
-        />
-        <InputGroupAddon>
-          <MagnifyingGlassIcon aria-hidden />
-        </InputGroupAddon>
-        <InputGroupAddon align="inline-end" className="hidden xl:flex">
-          <Kbd aria-label="Command + K">
-            <CommandIcon aria-hidden />K
-          </Kbd>
-        </InputGroupAddon>
-      </InputGroup>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-lg"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-keyshortcuts="Meta+K Control+K"
+        aria-label={t('chrome.quickParseLabel')}
+        title={t('chrome.quickParseLabel')}
+        onClick={openDialog}
+      >
+        <MagnifyingGlassIcon aria-hidden className="size-5" />
+      </Button>
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent
           className="max-h-svh overflow-y-auto overscroll-contain sm:max-w-2xl"

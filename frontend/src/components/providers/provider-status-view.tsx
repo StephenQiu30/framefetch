@@ -10,12 +10,11 @@ import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
-import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import {
   DEFAULT_PAGE_SIZE,
   PagePagination,
 } from '@/components/layout/page-pagination';
+import { ToolHeader } from '@/components/layout/tool-header';
 import { isDownloadEnabled } from '@/components/providers/provider-availability';
 import { ProviderStatusItem } from '@/components/providers/provider-status-item';
 import { useProviderStatuses } from '@/components/providers/use-provider-statuses';
@@ -85,9 +84,8 @@ export function ProviderStatusView() {
   );
 
   return (
-    <div className="inner-page">
-      <PageNavigation fallbackHref="/" />
-      <PageHeader
+    <div className="tool-page">
+      <ToolHeader
         action={
           <Button
             aria-label={state.refreshing ? '正在刷新平台状态' : '刷新状态'}
@@ -103,24 +101,11 @@ export function ProviderStatusView() {
             {state.refreshing ? '刷新中…' : '刷新'}
           </Button>
         }
-        description="这里展示平台的接入与身份要求。下载是否成功以实际文件结果为准。"
         title="平台状态"
         titleId="provider-status-title"
       />
 
-      <div className="mt-6 flex flex-col gap-6">
-        <Item variant="muted">
-          <ItemMedia variant="icon">
-            <ShieldCheckIcon aria-hidden />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>平台身份来自你的 Chrome</ItemTitle>
-            <ItemDescription className="line-clamp-none">
-              需要登录的平台通过 Framefetch 扩展读取你日常使用的 Chrome
-              登录态；公开内容无需登录。身份材料不会扩大可下载的内容范围。
-            </ItemDescription>
-          </ItemContent>
-        </Item>
+      <div className="mt-4 flex flex-col gap-4">
         {state.loading && !state.data ? (
           <StatusMessage label="正在加载平台状态" />
         ) : null}
@@ -134,12 +119,8 @@ export function ProviderStatusView() {
         ) : null}
         {state.error && state.data ? (
           <FeedbackNotice
-            action={
-              <Button onClick={state.retry} variant="ghost">
-                <ArrowClockwiseIcon aria-hidden data-icon="inline-start" />
-                重新加载
-              </Button>
-            }
+            presentation="toast"
+            onRetry={state.retry}
             description={state.error}
             title="平台状态刷新失败"
             tone="error"
@@ -257,6 +238,17 @@ export function ProviderStatusView() {
             )}
           </>
         ) : null}
+        <Item variant="muted" className="rounded-none bg-transparent px-0 py-4">
+          <ItemMedia variant="icon">
+            <ShieldCheckIcon aria-hidden />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>平台身份来自你的 Chrome</ItemTitle>
+            <ItemDescription className="line-clamp-none">
+              公开内容无需登录。Chrome 扩展提供登录态，不扩大下载权限。
+            </ItemDescription>
+          </ItemContent>
+        </Item>
       </div>
     </div>
   );

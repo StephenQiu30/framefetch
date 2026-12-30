@@ -4,7 +4,7 @@ import { PageNavigation } from '@/components/layout/page-navigation';
 
 export function MissingScreenplayDocument() {
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/documents" />
       <PageHeader title="剧本文档" />
       <PageEmptyNotice

@@ -3,7 +3,7 @@ import { PageNavigation } from '@/components/layout/page-navigation';
 
 export default function MissingDownload() {
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/history" />
       <PageEmptyNotice
         description="请从下载记录重新打开任务，或返回首页创建新的下载。"

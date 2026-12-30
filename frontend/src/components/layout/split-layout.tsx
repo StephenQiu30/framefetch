@@ -5,7 +5,6 @@ const columnVariants = {
   equal: 'lg:grid-cols-2',
   primary: 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]',
   'sidebar-start': 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]',
-  'sidebar-end': 'lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]',
 };
 
 /** Both columns share one grid row; content determines its height. */

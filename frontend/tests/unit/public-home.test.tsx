@@ -1,23 +1,60 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-
+import { describe, expect, it, vi } from 'vitest';
 import { GuideReference } from '@/components/intake/guide-reference';
 import { PublicHome } from '@/components/intake/public-home';
 import { I18nProvider } from '@/lib/i18n/i18n-provider';
+import { renderWithToasts } from '../helpers/query-render';
+
+const preview = vi.hoisted(() => vi.fn());
+vi.mock('@/api/inspections', () => ({ previewPublicVideo: preview }));
 
 describe('PublicHome', () => {
-  it('uses the real intake controls without creating guest jobs', () => {
-    render(<PublicHome />);
-    const workspace = within(
-      screen.getByRole('region', { name: '工作台预览' }),
-    );
-    expect(workspace.queryByText('模拟数据')).toBeNull();
-    const input = workspace.getByLabelText('公开视频地址');
+  it('inspects the pasted share text and clears the result on edit', async () => {
+    preview.mockResolvedValueOnce({
+      title: '公开作品',
+      source_url: 'https://www.douyin.com/video/7674500434279406214',
+      duration_seconds: 19,
+      thumbnail: null,
+      formats: ['1080p MP4'],
+    });
+    renderWithToasts(<PublicHome />);
+    const input = screen.getByLabelText('公开视频地址');
+    expect(input.tagName).toBe('TEXTAREA');
     expect(input).not.toHaveAttribute('readonly');
-    fireEvent.change(input, { target: { value: 'https://example.org/movie' } });
-    fireEvent.click(workspace.getByRole('button', { name: '解析媒体' }));
-    expect(workspace.getByRole('status')).toHaveTextContent('请先登录');
-    expect(workspace.getAllByRole('tab')).toHaveLength(4);
+    const url = '分享 https://v.douyin.com/SAOR-qr2dcw/ 打开抖音';
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.click(screen.getByRole('button', { name: '解析视频' }));
+    expect(await screen.findByText('公开作品')).toHaveAttribute(
+      'href',
+      'https://www.douyin.com/video/7674500434279406214',
+    );
+    expect(preview).toHaveBeenCalledWith(
+      { kind: 'public_url', url },
+      expect.anything(),
+    );
+    expect(screen.getByText('1080p MP4')).toBeVisible();
+    fireEvent.change(input, { target: { value: 'other' } });
+    expect(screen.queryByText('公开作品')).toBeNull();
+  });
+  it('uses a live request for the sample and surfaces failures as a toast', async () => {
+    preview.mockRejectedValueOnce(new Error('offline'));
+    const { container } = renderWithToasts(<PublicHome />);
+    fireEvent.click(screen.getByRole('button', { name: '解析示例链接' }));
+    expect(preview).toHaveBeenCalledWith(
+      { kind: 'public_url', url: 'https://v.douyin.com/SAOR-qr2dcw/' },
+      expect.anything(),
+    );
+    expect(await screen.findByRole('listitem')).toHaveAttribute(
+      'data-sonner-toast',
+    );
+    expect(container.querySelector('#shots')).toBeNull();
+  });
+  it('links the real cover to the supplied video', () => {
+    render(<PublicHome />);
+    expect(
+      screen.getByRole('link', { name: /好像只能礼貌地问候/ }),
+    ).toHaveAttribute('href', 'https://v.douyin.com/SAOR-qr2dcw/');
+    expect(screen.queryByRole('link', { name: '我的处理记录' })).toBeNull();
   });
   it('keeps the public conversion and documentation paths available', () => {
     render(<PublicHome />);
@@ -55,7 +92,7 @@ describe('PublicHome', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /下载视频，\s*逐镜头分析。/,
+        name: /把视频和剧本放在一起，\s*逐镜看清故事如何展开。/,
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '常见问题' })).toBeNull();
@@ -82,7 +119,7 @@ describe('PublicHome', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /Download video.\s*Explore every shot./,
+        name: /Bring video and scripts together.\s*See how each shot tells the story./,
       }),
     ).toBeInTheDocument();
     expect(
@@ -121,12 +158,13 @@ describe('PublicHome', () => {
       expect(question).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('keeps the welcome page free of structural card and separator chrome', () => {
+  it('groups only the guest preview in a single card', () => {
     const { container } = render(<PublicHome />);
 
+    expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
     expect(
-      container.querySelector('[data-slot="card"]'),
-    ).not.toBeInTheDocument();
+      container.querySelector('#preview [data-slot="card"]'),
+    ).toContainElement(screen.getByLabelText('公开视频地址'));
     expect(
       container.querySelector('[data-slot="separator"]'),
     ).not.toBeInTheDocument();

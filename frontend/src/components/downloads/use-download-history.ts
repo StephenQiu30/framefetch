@@ -20,6 +20,7 @@ export function useDownloadHistory(query: API.getDownloadHistoryParams) {
     error: result.error ? displayError(result.error) : null,
     loading: result.isPending,
     refreshing: result.isFetching,
+    changingFilter: result.isPlaceholderData,
     retry: () => {
       void result.refetch();
     },

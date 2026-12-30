@@ -157,7 +157,7 @@ export function HistoryRecordFilters({
   ];
   return (
     <Collapsible
-      className="mt-6 flex flex-col gap-4"
+      className="mt-4 flex flex-col gap-3"
       defaultOpen={filterCount > 0}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -165,7 +165,7 @@ export function HistoryRecordFilters({
           type="single"
           value={category}
           aria-label="解析类型"
-          className="flex-wrap"
+          className="flex-wrap gap-1"
           onValueChange={(value) => {
             if (value)
               update({

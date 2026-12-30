@@ -16,7 +16,7 @@ export default function AnalysisArticleResultView({
 }) {
   return (
     <Tabs className="mt-10 gap-0" defaultValue="article">
-      <TabsList className="w-max" variant="line">
+      <TabsList className="w-max">
         <TabsTrigger value="article">文章正文</TabsTrigger>
         <TabsTrigger value="evidence">回查依据</TabsTrigger>
       </TabsList>

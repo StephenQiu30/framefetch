@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkspaceHome } from '@/components/intake/workspace-home';
@@ -33,13 +33,33 @@ describe('WorkspaceHome', () => {
     runtime.history = { data: null, loading: false, error: null };
     runtime.historyHook.mockClear();
   });
-  it('shows the direct content intake instead of a workspace explainer', () => {
+  it('opens directly on tasks without the landing page', () => {
     render(
       <TooltipProvider>
         <WorkspaceHome />
       </TooltipProvider>,
     );
 
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '新建任务',
+    );
+    expect(screen.queryByRole('link', { name: '新建任务' })).toBeNull();
+    expect(screen.queryByRole('tablist', { name: '分镜示例' })).toBeNull();
+    expect(screen.queryByText(/在自己的服务器上运行帧取/)).toBeNull();
+    const cards = document.querySelectorAll(
+      '[data-slot="workspace-home"] [data-slot="card"]',
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toContainElement(screen.getByLabelText('公开视频地址'));
+    expect(
+      screen
+        .getByRole('heading', { name: '下载任务' })
+        .closest('[data-slot="card"]'),
+    ).toBeNull();
+    for (const card of cards)
+      expect(card.querySelector('[role="tablist"]')).toHaveClass(
+        'bg-transparent',
+      );
     expect(screen.queryByRole('navigation', { name: '工作区' })).toBeNull();
     expect(screen.getByLabelText('公开视频地址')).toBeInTheDocument();
     expect(
@@ -59,6 +79,25 @@ describe('WorkspaceHome', () => {
       screen.queryByText('平台身份来自你的 Chrome'),
     ).not.toBeInTheDocument();
     expect(runtime.historyHook).toHaveBeenCalledWith({ page: 1, page_size: 4 });
+  });
+  it('requests the selected download status and can return to recent tasks', () => {
+    render(
+      <TooltipProvider>
+        <WorkspaceHome />
+      </TooltipProvider>,
+    );
+    for (const [name, status] of [
+      ['失败', 'failed'],
+      ['已完成', 'succeeded'],
+      ['最近', undefined],
+    ] as const) {
+      fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+      expect(runtime.historyHook).toHaveBeenLastCalledWith({
+        page: 1,
+        page_size: 4,
+        status,
+      });
+    }
   });
   it('renders recent covers with status, source and time, keeping active progress', () => {
     runtime.history.data = {
@@ -91,5 +130,6 @@ describe('WorkspaceHome', () => {
       '/downloads/detail?jobId=recent-1',
     );
     expect(document.querySelectorAll('time')).toHaveLength(4);
+    expect(screen.queryByText(/1080P MP4/)).toBeNull();
   });
 });

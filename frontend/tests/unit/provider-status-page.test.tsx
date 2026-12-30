@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderStatusView } from '@/components/providers/provider-status-view';
-import { render } from '../helpers/query-render';
+import { render, renderWithToasts } from '../helpers/query-render';
 
 const runtime = vi.hoisted(() => ({
   listProviders: vi.fn(),
@@ -115,7 +115,7 @@ describe('provider status page', () => {
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(refresh.promise)
       .mockResolvedValueOnce(statuses());
-    render(<ProviderStatusView />);
+    renderWithToasts(<ProviderStatusView />);
 
     expect(
       screen.getByRole('status', { name: '正在加载平台状态' }),
@@ -133,13 +133,14 @@ describe('provider status page', () => {
       screen.queryByRole('status', { name: '正在加载平台状态' }),
     ).not.toBeInTheDocument();
     await act(async () => refresh.reject(new Error('状态服务暂不可用')));
-    const refreshAlert = await screen.findByRole('alert');
+    const refreshAlert = (
+      await screen.findByText('平台状态刷新失败')
+    ).closest<HTMLElement>('[data-sonner-toast]');
+    if (!refreshAlert) throw new Error('缺少刷新通知');
     expect(refreshAlert).toHaveTextContent('平台状态刷新失败');
     expect(refreshAlert).toHaveTextContent('状态服务暂不可用');
     expect(screen.getByText('YouTube')).toBeInTheDocument();
-    fireEvent.click(
-      within(refreshAlert).getByRole('button', { name: '重新加载' }),
-    );
+    fireEvent.click(within(refreshAlert).getByRole('button', { name: '重试' }));
     expect(await screen.findByText('哔哩哔哩')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByText('平台状态刷新失败')).not.toBeInTheDocument(),

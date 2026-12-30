@@ -13,7 +13,7 @@ export default function NewDownloadPage() {
     <ProtectedRoute>
       <Suspense
         fallback={
-          <div className="inner-page">
+          <div className="tool-detail">
             <InspectionSkeleton />
           </div>
         }

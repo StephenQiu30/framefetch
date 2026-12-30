@@ -6,12 +6,11 @@ import { useState } from 'react';
 import { deleteDocument as deleteScreenplayDocument } from '@/api/documents';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
-import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import {
   DEFAULT_PAGE_SIZE,
   PagePagination,
 } from '@/components/layout/page-pagination';
+import { ToolHeader } from '@/components/layout/tool-header';
 import { ScreenplayDocumentList } from '@/components/screenplay/screenplay-document-list';
 import { ScreenplayUploadDialog } from '@/components/screenplay/screenplay-upload-dialog';
 import { useScreenplayDocuments } from '@/components/screenplay/use-screenplay-documents';
@@ -52,9 +51,8 @@ export default function ScreenplayDocumentsView() {
   }
 
   return (
-    <div className="inner-page">
-      <PageNavigation fallbackHref="/" />
-      <PageHeader
+    <div className="tool-page">
+      <ToolHeader
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ScreenplayUploadDialog />
@@ -74,10 +72,9 @@ export default function ScreenplayDocumentsView() {
             </Button>
           </div>
         }
-        description="核对导入状态、提取规模和规范化剧本文本。"
         title="剧本文档"
       />
-      <div className="mt-6 flex flex-col gap-6">
+      <div className="mt-4 flex flex-col gap-4">
         {state.error && !state.data ? (
           <PageErrorNotice
             message={state.error}
@@ -88,12 +85,8 @@ export default function ScreenplayDocumentsView() {
         ) : null}
         {state.error && state.data ? (
           <FeedbackNotice
-            action={
-              <Button onClick={state.refresh} size="default" variant="ghost">
-                <ArrowClockwise aria-hidden data-icon="inline-start" />
-                重新加载
-              </Button>
-            }
+            presentation="toast"
+            onRetry={state.refresh}
             description={state.error}
             title="剧本文档刷新失败"
             tone="error"

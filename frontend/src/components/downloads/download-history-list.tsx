@@ -180,9 +180,9 @@ function HistoryContent({ item }: { item: API.DownloadHistoryItemResponse }) {
   const sourceLabel = displaySourceLabel(item);
   const recovery = downloadRecovery(item);
   return (
-    <Item asChild className="flex-nowrap">
+    <Item asChild className="flex-nowrap gap-3 rounded-none p-0">
       <Link href={detailHref}>
-        <ItemMedia className="hidden w-24 sm:block">
+        <ItemMedia className="hidden w-16 sm:block">
           <MediaCover
             alt={`${item.title} 媒体封面`}
             className="w-full"

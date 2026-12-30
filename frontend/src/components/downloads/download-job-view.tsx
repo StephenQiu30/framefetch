@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { DownloadDeleteDialog } from '@/components/downloads/download-delete-dialog';
 import DownloadState, {
   DownloadCancelAction,
@@ -25,8 +26,11 @@ import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
-import { SplitLayout } from '@/components/layout/split-layout';
 import MediaCover from '@/components/media/media-cover';
+import {
+  MediaResult,
+  MediaResultSkeleton,
+} from '@/components/media/media-result';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -144,7 +148,7 @@ export default function DownloadJobView({
 
   if (state.removed) {
     return (
-      <div className="inner-page">
+      <div className="tool-detail">
         <PageNavigation fallbackHref="/history" />
         <PageEmptyNotice
           title="下载任务已删除"
@@ -163,7 +167,7 @@ export default function DownloadJobView({
   if (state.loading && !state.job) return <DownloadJobSkeleton />;
 
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/history" />
       {state.error && !state.job ? (
         <PageErrorNotice
@@ -175,13 +179,14 @@ export default function DownloadJobView({
       ) : null}
       {state.job ? (
         <>
-          <SplitLayout columns="primary" data-slot="download-job-layout">
+          <MediaResult data-slot="download-job-layout">
             <section
               aria-label="媒体信息"
-              className="flex min-w-0 flex-col gap-4 sm:gap-6"
+              className="flex min-w-0 flex-col gap-4"
             >
+              <PageHeader title={title} />
               <div
-                className="relative overflow-hidden rounded-xl"
+                className="relative mx-auto w-full max-w-3xl overflow-hidden rounded-lg"
                 data-slot="media-result-frame"
               >
                 {state.job.status === DownloadStatusCode.Succeeded &&
@@ -259,7 +264,7 @@ export default function DownloadJobView({
                     : '内容范围以解析结果为准'}
                 </FieldDescription>
               </div>
-              <PageHeader title={title} />
+
               <dl
                 aria-label="媒体规格"
                 className="grid grid-cols-2 gap-4 sm:grid-cols-4"
@@ -291,45 +296,26 @@ export default function DownloadJobView({
                 ) : null}
               </dl>
             </section>
-            <aside
+            <section
               aria-label="文件信息与操作"
               className="flex min-h-0 flex-col"
             >
               <Item
                 variant="muted"
-                className="min-h-0 flex-1 flex-nowrap items-stretch"
+                className="min-h-0 flex-1 flex-nowrap items-stretch rounded-none bg-transparent px-0 py-5"
               >
                 <ItemContent
                   className="min-h-0 gap-6"
                   data-slot="download-status-panel"
                 >
                   {state.retryTarget && state.retryTarget !== jobId ? (
-                    <FeedbackNotice
-                      title="已创建新的下载任务"
-                      description="重新下载的进度和结果会保存在新任务中。"
-                      tone="info"
-                      action={
-                        <Button asChild variant="ghost">
-                          <Link
-                            href={`/downloads/detail?jobId=${encodeURIComponent(state.retryTarget)}`}
-                          >
-                            查看新任务
-                          </Link>
-                        </Button>
-                      }
-                    />
+                    <NewDownloadToast jobId={state.retryTarget} />
                   ) : null}
                   {state.error ? (
                     <FeedbackNotice
-                      action={
-                        state.errorKind === 'sync' ? (
-                          <Button variant="ghost" onClick={state.refresh}>
-                            恢复下载状态
-                          </Button>
-                        ) : undefined
-                      }
-                      presentation={
-                        state.errorKind === 'action' ? 'toast' : 'inline'
+                      presentation="toast"
+                      onRetry={
+                        state.errorKind === 'sync' ? state.refresh : undefined
                       }
                       description={state.error}
                       title={errorTitle(state.errorKind)}
@@ -353,7 +339,7 @@ export default function DownloadJobView({
                   state.job.file_available ? (
                     <dl
                       aria-label="文件规格"
-                      className="grid grid-cols-2 gap-4"
+                      className="grid grid-cols-2 gap-4 sm:grid-cols-4"
                     >
                       {filename ? (
                         <FileMetadata label="文件名" value={filename} />
@@ -391,7 +377,7 @@ export default function DownloadJobView({
                           : '正在连接实时状态'}
                     </FieldDescription>
                   ) : null}
-                  <div className="mt-auto flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center gap-3 [&>div:first-child]:w-auto">
                     {state.job.status !== DownloadStatusCode.Failed ? (
                       <DownloadTaskActions
                         action={state.action}
@@ -476,19 +462,11 @@ export default function DownloadJobView({
                         />
                       )}
                     </div>
-                    <FieldDescription>
-                      {state.job.status === DownloadStatusCode.Succeeded &&
-                      state.job.file_available
-                        ? '可获取文件保存到本机，并继续查看分析结果。'
-                        : !isTerminalDownloadStatus(state.job.status)
-                          ? '下载并校验完成后可获取文件；单视频可继续进行 AI 分析。'
-                          : '文件暂不可获取，请按任务提示恢复。'}
-                    </FieldDescription>
                   </div>
                 </ItemContent>
               </Item>
-            </aside>
-          </SplitLayout>
+            </section>
+          </MediaResult>
           {state.job.status === DownloadStatusCode.Succeeded &&
           state.job.file_available &&
           !gallery &&
@@ -550,24 +528,9 @@ function errorTitle(kind: 'load' | 'sync' | 'action' | null) {
 
 function DownloadJobSkeleton() {
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/history" />
-      <SplitLayout
-        aria-label="正在读取下载任务"
-        columns="primary"
-        role="status"
-      >
-        <div aria-hidden className="flex flex-col gap-4">
-          <AspectRatio ratio={16 / 9}>
-            <Skeleton className="size-full" />
-          </AspectRatio>
-          <Skeleton className="aspect-[8/1] w-full" />
-        </div>
-        <div aria-hidden className="flex flex-col gap-4">
-          <Skeleton className="aspect-square w-full" />
-          <Skeleton className="aspect-[8/1] w-full" />
-        </div>
-      </SplitLayout>
+      <MediaResultSkeleton label="正在读取下载任务" />
     </div>
   );
 }
@@ -609,4 +572,23 @@ const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
 });
 function formatDate(value: string) {
   return dateFormatter.format(new Date(value));
+}
+
+function NewDownloadToast({ jobId }: { jobId: string }) {
+  useEffect(() => {
+    const id = toast.success('已创建下载任务', {
+      id: jobId,
+      action: (
+        <Button size="sm" asChild>
+          <Link href={`/downloads/detail?jobId=${encodeURIComponent(jobId)}`}>
+            查看
+          </Link>
+        </Button>
+      ),
+    });
+    return () => {
+      toast.dismiss(id);
+    };
+  }, [jobId]);
+  return null;
 }

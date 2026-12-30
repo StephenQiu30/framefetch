@@ -59,11 +59,11 @@ export function ScreenplayDocumentMetadata({
         <span>导入摘要</span>
       </div>
       <MetadataGrid
-        className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:grid-cols-8"
+        className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-8"
         fields={fields}
       />
       {parseFields.length ? (
-        <div className="mt-7">
+        <div className="mt-5">
           <ItemTitle className="line-clamp-none">
             <h3>基础解析</h3>
           </ItemTitle>
@@ -110,7 +110,11 @@ function MetadataGrid({
   return (
     <ItemGroup className={cn(className, 'items-stretch')}>
       {fields.map(([label, value]) => (
-        <Item className="min-w-0 items-start" key={label} role="listitem">
+        <Item
+          className="min-w-0 items-start rounded-none p-0"
+          key={label}
+          role="listitem"
+        >
           <ItemContent className="gap-1">
             <ItemTitle className="line-clamp-none">{label}</ItemTitle>
             <ItemDescription

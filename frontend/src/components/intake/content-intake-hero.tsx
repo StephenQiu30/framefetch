@@ -10,10 +10,15 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { ToolHeader } from '@/components/layout/tool-header';
+import {
+  WorkspaceTab,
+  WorkspaceTabList,
+} from '@/components/layout/workspace-card';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useT } from '@/lib/i18n/i18n-provider';
-import { IntakeArt } from './intake-art';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { useLocale, useT } from '@/lib/i18n/i18n-provider';
+
 import { CompactIntake } from './intake-control-row';
 
 export type IntakeMode = 'link' | 'video' | 'screenplay' | 'watermark';
@@ -36,16 +41,17 @@ export function IntakeSurface({
   mode,
   children,
   sampleDescription,
-  guest,
+  embedded,
 }: {
   mode: IntakeMode;
   children: ReactNode;
   sampleDescription?: string;
-  guest?: boolean;
+  embedded?: boolean;
 }) {
   const t = useT();
+  const en = useLocale() === 'en-US';
   const [title, description] = headings[mode];
-  if (guest || sampleDescription !== undefined) {
+  if (sampleDescription !== undefined) {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader
@@ -59,27 +65,33 @@ export function IntakeSurface({
   }
   return (
     <section
-      className="flex min-w-0 flex-col gap-6 sm:gap-5"
+      className="flex min-w-0 flex-col gap-4"
       aria-labelledby="intake-title"
     >
-      <div className="relative flex min-h-24 items-center justify-between">
-        <PageHeader
-          size="lg"
-          titleId="intake-title"
-          titleClassName="pr-24 max-[380px]:text-2xl sm:pr-0 sm:text-4xl lg:text-[2.625rem] font-medium"
-          title={t(title)}
-          description={t(description)}
-        />
-        <IntakeArt mode={mode} />
-      </div>
+      <ToolHeader
+        home
+        titleAs={embedded ? 'h2' : 'h1'}
+        titleId="intake-title"
+        title={en ? 'New task' : '新建任务'}
+        action={
+          <Button asChild variant="ghost" className="text-muted-foreground">
+            <Link href="/history/activity" prefetch={false}>
+              <ClockCounterClockwise aria-hidden data-icon="inline-start" />
+              {t('chrome.activity')}
+            </Link>
+          </Button>
+        }
+      />
       {children}
+      <p className="sr-only" aria-live="polite">
+        {t(description)}
+      </p>
     </section>
   );
 }
-
 export function ContentIntakeHero({
   disabled,
-  guest,
+  embedded,
   linkForm,
   mode,
   onModeChange,
@@ -88,7 +100,7 @@ export function ContentIntakeHero({
   watermarkForm,
 }: {
   disabled: boolean;
-  guest?: boolean;
+  embedded?: boolean;
   linkForm: ReactNode;
   mode: IntakeMode;
   onModeChange: (mode: IntakeMode) => void;
@@ -98,44 +110,21 @@ export function ContentIntakeHero({
 }) {
   const t = useT();
   return (
-    <IntakeSurface mode={mode} guest={guest}>
+    <IntakeSurface mode={mode} embedded={embedded}>
       <Tabs
-        className={
-          guest
-            ? 'w-full min-w-0 gap-5'
-            : 'grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:[&>[role=tabpanel]]:col-span-full'
-        }
+        className="w-full min-w-0 gap-4"
         onValueChange={(value) => onModeChange(value as IntakeMode)}
         value={mode}
       >
-        <TabsList
-          aria-label={t('intake.sourceLabel')}
-          className="grid w-full max-w-full grid-cols-2 gap-1 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
-        >
+        <WorkspaceTabList label={t('intake.sourceLabel')}>
+          {' '}
           {sources.map(({ mode: value, icon: Icon, label }) => (
-            <TabsTrigger
-              key={value}
-              className="h-11 min-w-0 px-3 sm:h-10 sm:px-4"
-              disabled={disabled}
-              value={value}
-            >
-              <Icon aria-hidden className="text-ring" />
+            <WorkspaceTab key={value} disabled={disabled} value={value}>
+              <Icon aria-hidden className="text-muted-foreground" />
               {t(label)}
-            </TabsTrigger>
+            </WorkspaceTab>
           ))}
-        </TabsList>
-        {!guest && (
-          <Button
-            asChild
-            variant="ghost"
-            className="row-start-3 justify-self-start text-muted-foreground lg:col-start-2 lg:row-start-1 lg:self-center"
-          >
-            <Link href="/history/activity">
-              <ClockCounterClockwise aria-hidden data-icon="inline-start" />
-              {t('chrome.activity')}
-            </Link>
-          </Button>
-        )}
+        </WorkspaceTabList>
         <TabsContent value="link">{linkForm}</TabsContent>
         <TabsContent value="watermark">{watermarkForm}</TabsContent>
         <TabsContent value="video">{videoForm}</TabsContent>

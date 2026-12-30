@@ -45,7 +45,7 @@ import { displayError } from '@/lib/request-error';
 export default function AnalysisDetailRoute() {
   const id = useSearchParams().get('analysisId')?.trim();
   return (
-    <div className="inner-page">
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/history/activity" />
       {id ? (
         <AnalysisDetail key={id} id={id} />
@@ -181,7 +181,8 @@ function AnalysisDetailContent({
       {state.error ? (
         <FeedbackNotice
           className="mt-6"
-          presentation={state.errorKind === 'action' ? 'toast' : 'inline'}
+          presentation={state.errorKind === 'load' ? 'inline' : 'toast'}
+          onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
           title="无法完成操作"
           description={state.error}
           tone="error"
@@ -201,7 +202,7 @@ function AnalysisDetailContent({
       {job ? (
         <>
           <div
-            className="mt-6 flex flex-wrap items-center gap-3"
+            className="mt-4 flex flex-wrap items-center gap-3 py-3 text-sm"
             aria-live="polite"
           >
             <Badge variant="secondary">
@@ -308,36 +309,38 @@ function AnalysisDetailContent({
               tone="error"
             />
           ) : null}
-          {job.result?.kind === 'skill_report' ? (
-            <AnalysisReportPreview
-              markdown={job.report_markdown ?? job.result.body}
-            />
-          ) : isVideoAnalysisResult(job.result, job.input_kind) ? (
-            <AnalysisVideoResult
-              onSelectTime={canReviewVideo ? reviewTime : undefined}
-              result={job.result}
-              reportMarkdown={job.report_markdown}
-            />
-          ) : job.result?.kind === 'content_document' ? (
-            <ContentResultView
-              result={job.result}
-              markdown={job.report_markdown}
-              analysisId={job.id}
-              reportId={job.current_report_id}
-              historicalEdit={job.run_trigger === 'manual_edit'}
-            />
-          ) : job.result ? (
-            <ScreenplayResultView
-              result={job.result}
-              reportMarkdown={job.report_markdown}
-            />
-          ) : null}
-          {job.report?.status === 'available' ? (
-            <AnalysisNativeReport
-              analysisId={job.id}
-              artifacts={job.report.artifacts}
-            />
-          ) : null}
+          <div className="w-full min-w-0 pt-5">
+            {job.result?.kind === 'skill_report' ? (
+              <AnalysisReportPreview
+                markdown={job.report_markdown ?? job.result.body}
+              />
+            ) : isVideoAnalysisResult(job.result, job.input_kind) ? (
+              <AnalysisVideoResult
+                onSelectTime={canReviewVideo ? reviewTime : undefined}
+                result={job.result}
+                reportMarkdown={job.report_markdown}
+              />
+            ) : job.result?.kind === 'content_document' ? (
+              <ContentResultView
+                result={job.result}
+                markdown={job.report_markdown}
+                analysisId={job.id}
+                reportId={job.current_report_id}
+                historicalEdit={job.run_trigger === 'manual_edit'}
+              />
+            ) : job.result ? (
+              <ScreenplayResultView
+                result={job.result}
+                reportMarkdown={job.report_markdown}
+              />
+            ) : null}
+            {job.report?.status === 'available' ? (
+              <AnalysisNativeReport
+                analysisId={job.id}
+                artifacts={job.report.artifacts}
+              />
+            ) : null}
+          </div>
           <AnalysisRuns
             key={`${job.id}:${job.run_no}`}
             id={job.id}

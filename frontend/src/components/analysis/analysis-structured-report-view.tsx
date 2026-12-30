@@ -46,7 +46,7 @@ export default function AnalysisStructuredReportView({
         </ItemDescription>
       </div>
       <div className="mt-10 overflow-x-auto">
-        <TabsList className="w-max" variant="line">
+        <TabsList className="w-max">
           <TabsTrigger value="report-sections">报告内容</TabsTrigger>
           {reportMarkdown ? (
             <TabsTrigger value="report">报告预览</TabsTrigger>

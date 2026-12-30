@@ -38,31 +38,10 @@ function renderNavigation({
 }
 
 describe('mobile navigation', () => {
-  it('keeps public resources and authentication reachable for anonymous visitors', () => {
+  it('hides admin resources and keeps authentication reachable for anonymous visitors', () => {
     renderNavigation();
 
-    const resources = screen.getByRole('region', { name: '资源' });
-    expect(
-      within(resources).getByRole('link', { name: '使用指南' }),
-    ).toHaveAttribute('href', '/guide');
-    expect(
-      within(resources).getByRole('link', { name: '使用指南' }),
-    ).toHaveAttribute('aria-current', 'page');
-    expect(
-      within(resources).getByRole('link', { name: '自托管部署' }),
-    ).toHaveAttribute('href', '/self-hosting');
-    expect(
-      within(resources).getByRole('link', { name: '关于' }),
-    ).toHaveAttribute('href', '/about');
-    expect(
-      within(resources).getByRole('link', { name: 'GitHub' }),
-    ).toHaveAttribute('href', 'https://github.com/StephenQiu30/framefetch');
-    expect(
-      within(resources).getByRole('link', { name: '文档' }),
-    ).toHaveAttribute(
-      'href',
-      'https://github.com/StephenQiu30/framefetch/blob/main/workspace/content/index.mdx',
-    );
+    expect(screen.queryByRole('region', { name: '资源' })).toBeNull();
     expect(screen.getByRole('link', { name: '登录账户' })).toHaveAttribute(
       'href',
       '/user/login?redirect=%2Fguide%2F',
@@ -98,7 +77,8 @@ describe('mobile navigation', () => {
     expect(
       within(workspace).getByRole('link', { name: '个人资料' }),
     ).toHaveAttribute('href', '/account');
-    expect(screen.getByRole('region', { name: '资源' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '资源' })).toBeNull();
+    expect(screen.queryByText('平台状态')).toBeNull();
     expect(
       screen.queryByRole('region', { name: '管理' }),
     ).not.toBeInTheDocument();
@@ -114,7 +94,7 @@ describe('mobile navigation', () => {
     });
 
     const management = screen.getByRole('region', { name: '管理' });
-    expect(within(management).getAllByRole('link')).toHaveLength(6);
+    expect(within(management).getAllByRole('link')).toHaveLength(7);
     expect(
       within(management).getByRole('link', { name: '用户管理' }),
     ).toHaveAttribute('aria-current', 'page');
@@ -124,7 +104,31 @@ describe('mobile navigation', () => {
   });
 
   it('focuses the title and restores focus after a resource link closes the drawer', async () => {
-    const { trigger } = renderNavigation({ user: viewer });
+    const { trigger } = renderNavigation({
+      user: { ...viewer, role: 'admin' },
+    });
+    const resources = screen.getByRole('region', { name: '资源' });
+    expect(
+      within(resources).getByRole('link', { name: '使用指南' }),
+    ).toHaveAttribute('href', '/guide');
+    expect(
+      within(resources).getByRole('link', { name: '使用指南' }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(resources).getByRole('link', { name: '自托管部署' }),
+    ).toHaveAttribute('href', '/self-hosting');
+    expect(
+      within(resources).getByRole('link', { name: '关于' }),
+    ).toHaveAttribute('href', '/about');
+    expect(
+      within(resources).getByRole('link', { name: 'GitHub' }),
+    ).toHaveAttribute('href', 'https://github.com/StephenQiu30/framefetch');
+    expect(
+      within(resources).getByRole('link', { name: '文档' }),
+    ).toHaveAttribute(
+      'href',
+      'https://github.com/StephenQiu30/framefetch/blob/main/workspace/content/index.mdx',
+    );
 
     const title = screen.getByRole('heading', { name: '导航' });
     await waitFor(() => expect(title).toHaveFocus());

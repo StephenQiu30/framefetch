@@ -27,13 +27,15 @@ import {
 import { useBulkParseDownload } from '@/components/intake/use-bulk-parse-download';
 import { BulkSelectionBar } from '@/components/layout/bulk-selection-bar';
 import { DataTable } from '@/components/layout/data-table';
-import { FeedbackNotice } from '@/components/layout/feedback-notice';
+import {
+  FeedbackNotice,
+  ProgressToast,
+} from '@/components/layout/feedback-notice';
 import { PageEmptyNotice } from '@/components/layout/page-empty-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
-import { PageHeader } from '@/components/layout/page-header';
-import { PageNavigation } from '@/components/layout/page-navigation';
 import { PagePagination } from '@/components/layout/page-pagination';
 import { TableDateTime } from '@/components/layout/table-date-time';
+import { ToolHeader } from '@/components/layout/tool-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -94,45 +96,52 @@ export function IntentHistory({
     skills.map((skill) => [skill.id, skill.display_name]),
   );
   return (
-    <div className="inner-page">
-      <PageNavigation
-        fallbackHref="/"
+    <div className="tool-page">
+      <ToolHeader
         action={
-          <Button asChild variant="ghost">
-            <Link href="/history">下载记录</Link>
-          </Button>
+          <>
+            <Button asChild variant="ghost">
+              <Link href="/history">下载记录</Link>
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={history.isFetching}
+              onClick={() => {
+                if (filters.page > 1) filters.first();
+                else void history.refetch();
+              }}
+            >
+              <ArrowClockwise data-icon="inline-start" />
+              {history.isFetching ? '更新中…' : '刷新'}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button>
+                  <Plus data-icon="inline-start" />
+                  新建解析
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  {(
+                    [
+                      ['link', '粘贴链接'],
+                      ['video', '上传视频'],
+                      ['screenplay', '上传剧本'],
+                      ['watermark', '视频去水印'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <DropdownMenuItem key={mode} asChild>
+                      <Link href="/" onClick={() => setMode(mode)}>
+                        {label}
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
         }
-      />
-      <PageHeader
-        action={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button>
-                <Plus data-icon="inline-start" />
-                新建解析
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                {(
-                  [
-                    ['link', '粘贴链接'],
-                    ['video', '上传视频'],
-                    ['screenplay', '上传剧本'],
-                    ['watermark', '视频去水印'],
-                  ] as const
-                ).map(([mode, label]) => (
-                  <DropdownMenuItem key={mode} asChild>
-                    <Link href="/" onClick={() => setMode(mode)}>
-                      {label}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-        description="查看链接解析、视频 AI 分析、剧本基础解析与 AI 分析的处理记录。"
         title="我的处理记录"
       />
       <HistoryRecordFilters
@@ -145,23 +154,7 @@ export function IntentHistory({
               : skills
         }
       />
-      <section aria-label="已提交的解析" className="mt-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <ItemTitle className="line-clamp-none">
-            <h2>解析任务</h2>
-          </ItemTitle>
-          <Button
-            variant="ghost"
-            disabled={history.isFetching}
-            onClick={() => {
-              if (filters.page > 1) filters.first();
-              else void history.refetch();
-            }}
-          >
-            <ArrowClockwise data-icon="inline-start" />
-            {history.isFetching ? '更新中…' : '刷新'}
-          </Button>
-        </div>
+      <section aria-label="已提交的解析" className="mt-3">
         {history.isPending ? (
           <>
             <span className="sr-only" role="status">
@@ -193,7 +186,8 @@ export function IntentHistory({
         ) : null}
         {history.error && history.data ? (
           <FeedbackNotice
-            className="mt-4"
+            presentation="toast"
+            onRetry={() => void history.refetch()}
             title="解析记录刷新失败"
             description={displayError(history.error)}
             tone="error"
@@ -211,9 +205,9 @@ export function IntentHistory({
           />
         ) : null}
         {bulk.busy ? (
-          <ItemDescription className="line-clamp-none" role="status">
-            正在创建下载任务：{bulk.progress.completed} / {bulk.progress.total}
-          </ItemDescription>
+          <ProgressToast
+            message={`创建下载任务 ${bulk.progress.completed} / ${bulk.progress.total}`}
+          />
         ) : null}
         {bulk.message ? (
           <FeedbackNotice
@@ -289,7 +283,7 @@ export function IntentHistory({
                           源文件不可用 · 已有结果仍可查看
                         </ItemDescription>
                       ) : null}
-                      <div className="mt-1 flex flex-col gap-1 lg:hidden">
+                      <div className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground lg:hidden">
                         <time dateTime={item.created_at}>
                           {new Date(item.created_at).toLocaleString('zh-CN', {
                             hour12: false,

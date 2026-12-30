@@ -92,17 +92,17 @@
 }
 
 .dark {
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  --background: #08090a;
+  --foreground: #f7f8f8;
   --card: #171717;
   --card-foreground: #ededed;
   --popover: #171717;
   --popover-foreground: #ededed;
-  --primary: #ededed;
-  --primary-foreground: #0a0a0a;
+  --primary: #e5e5e6;
+  --primary-foreground: #08090a;
   --secondary: #262626;
   --secondary-foreground: #ededed;
-  --muted: #171717;
+  --muted: #111214;
   --muted-foreground: #a1a1a1;
   --accent: #262626;
   --accent-foreground: #ededed;
@@ -145,7 +145,7 @@
   }
 
   body {
-    @apply min-h-svh text-sm;
+    @apply min-h-dvh text-sm;
     margin: 0;
     overflow-y: scroll;
     background: var(--background);
@@ -224,27 +224,57 @@
     letter-spacing: -0.035em;
   }
 
-  .display-title {
-    font-size: clamp(2.5rem, 4.5vw, 4.75rem);
-    font-weight: 600;
-    line-height: 1.09;
-    letter-spacing: -0.055em;
-    text-wrap: balance;
+  @media (prefers-reduced-motion: no-preference) {
+    [data-home-view-root] > header [data-slot="button"] {
+      transition-duration: 160ms;
+    }
   }
 
-  .display-title:lang(zh) {
-    line-height: 1.18;
-    letter-spacing: -0.04em;
-  }
-
-  [data-home-view-root="public"] > header [data-slot="button"],
   [data-slot="navbar"] [data-slot="header-actions"] > [data-slot="button"] {
     border-radius: 100vmax;
   }
 
-  [data-home-view-root="public"] > header [data-size="lg"] {
-    min-height: 2.625rem;
-    padding-inline: 1.125rem;
+  .tool-page,
+  .tool-detail {
+    @apply w-full min-w-0 py-5 sm:py-8;
+  }
+
+  .tool-page [data-slot="table-header"] th {
+    @apply h-9 text-xs font-medium text-muted-foreground;
+  }
+
+  .tool-page [data-slot="table-body"] :is(td, th) {
+    @apply py-3;
+  }
+
+  :is(.tool-page, .tool-detail) [data-slot="table"] tr {
+    @apply border-0;
+  }
+
+  :is(.tool-page, .tool-detail) [data-slot="table-header"] {
+    @apply bg-muted;
+  }
+
+  :is(.tool-page, .tool-detail) [data-slot="table-header"] th:first-child {
+    @apply rounded-l-md;
+  }
+
+  :is(.tool-page, .tool-detail) [data-slot="table-header"] th:last-child {
+    @apply rounded-r-md;
+  }
+
+  :is(.tool-page, .tool-detail)
+    [data-slot="tabs-trigger"][data-state="active"] {
+    @apply border-transparent bg-secondary shadow-none;
+  }
+
+  [data-slot="tabs"]
+    [data-workspace-tabs]
+    [data-slot="tabs-trigger"][data-state="active"] {
+    @apply border-transparent bg-transparent font-semibold text-foreground shadow-none;
+  }
+  .tool-detail [data-slot="page-title"] {
+    @apply text-xl leading-snug sm:text-2xl;
   }
 
   .inner-page {

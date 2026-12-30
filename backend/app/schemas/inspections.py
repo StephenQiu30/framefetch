@@ -146,3 +146,11 @@ class InspectionResponse(StrictModel):
             restriction_reason=view.restriction_reason,
             user_action=view.user_action,
         )
+
+
+class PublicInspectionPreview(StrictModel):
+    title: str
+    source_url: str
+    duration_seconds: int
+    thumbnail: str | None
+    formats: list[str]

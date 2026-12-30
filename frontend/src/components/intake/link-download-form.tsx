@@ -146,7 +146,7 @@ export function LinkDownloadForm({
     maxLength: 4096,
     disabled,
     readOnly,
-    placeholder: en ? 'Paste link or share text' : '粘贴公开视频链接或分享文案',
+    placeholder: en ? 'Paste link or share text' : '粘贴链接或分享文案',
     value: url,
     onKeyDown: handleKeyDown,
     onChange: (
@@ -235,6 +235,7 @@ export function LinkDownloadForm({
           />
         ) : (
           <Textarea
+            rows={1}
             {...control}
             ref={input}
             spellCheck={false}
@@ -252,7 +253,7 @@ export function LinkDownloadForm({
                   }
             }
             aria-keyshortcuts="Meta+Enter Control+Enter"
-            className="max-h-72 min-h-22 resize-none overflow-y-auto border-0 bg-transparent px-3 py-3 leading-relaxed text-foreground caret-foreground focus-visible:ring-0 sm:max-h-80 aria-invalid:ring-0 forced-colors:focus-visible:outline-2 md:text-base"
+            className="max-h-72 min-h-11 resize-none overflow-y-auto border-0 bg-transparent px-0 py-2.5 leading-6 text-foreground caret-foreground focus-visible:ring-0 sm:max-h-80 aria-invalid:ring-0 forced-colors:focus-visible:outline-2 md:text-base"
           />
         )}
       </IntakeControlRow>

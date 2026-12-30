@@ -6,7 +6,7 @@ import {
   WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { cn } from 'cn';
-import { type ReactNode, useEffect, useId } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -21,12 +21,27 @@ import {
 
 type FeedbackTone = 'error' | 'info' | 'success';
 
+export function ProgressToast({ message }: { message: string }) {
+  const id = useId();
+  useEffect(() => {
+    toast.loading(message, { id });
+  }, [id, message]);
+  useEffect(
+    () => () => {
+      toast.dismiss(id);
+    },
+    [id],
+  );
+  return null;
+}
+
 export function FeedbackNotice({
   action,
   className,
   description,
   descriptionId,
   id,
+  onRetry,
   role,
   title,
   tone = 'info',
@@ -37,19 +52,32 @@ export function FeedbackNotice({
   description: ReactNode;
   descriptionId?: string;
   id?: string;
+  onRetry?: () => void;
   role?: 'alert' | 'status';
   title?: ReactNode;
   tone?: FeedbackTone;
   presentation?: 'inline' | 'toast';
 }) {
   const toastId = useId();
+  const retry = useRef(onRetry);
+  useEffect(() => {
+    retry.current = onRetry;
+  }, [onRetry]);
+  const retryable = Boolean(onRetry);
   useEffect(() => {
     if (presentation !== 'toast' || !description) return;
     toast[tone](title ?? description, {
       id: toastId,
-      description: title ? description : undefined,
+      description: title && title !== description ? description : undefined,
+      action: retryable
+        ? { label: '重试', onClick: () => retry.current?.() }
+        : undefined,
     });
-  }, [description, presentation, title, toastId, tone]);
+    if (retryable)
+      return () => {
+        toast.dismiss(toastId);
+      };
+  }, [description, retryable, presentation, title, toastId, tone]);
 
   if (presentation === 'toast') return null;
 

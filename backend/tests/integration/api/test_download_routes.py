@@ -423,10 +423,19 @@ def test_download_history_route_supports_filters_and_returns_public_fields(
     }
 
 
+def test_provider_status_requires_admin(tmp_path: Path) -> None:
+    test_client, _ = client(tmp_path)
+    with test_client:
+        assert test_client.get("/api/providers").status_code == 403
+
+
 def test_provider_status_distinguishes_registered_and_unsupported(
     tmp_path: Path,
 ) -> None:
     test_client, _ = client(tmp_path)
+    test_client.app.dependency_overrides[get_current_user] = lambda: replace(
+        TEST_USER, role=UserRole.ADMIN
+    )
     with test_client:
         response = test_client.get("/api/providers")
 

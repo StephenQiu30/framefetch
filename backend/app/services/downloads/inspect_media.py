@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -115,30 +116,7 @@ class InspectMedia:
                 idempotency_key,
                 restricted,
             )
-        try:
-            result = await self._runner.inspect(
-                validated_url, task_id=task_id, deadline=deadline
-            )
-        except MediaInspectionFailure as exc:
-            failure = exc.failure or ProviderFailure.for_code("extractor_broken")
-            raise ApplicationError(
-                ApplicationErrorCode(failure.failure_class.value),
-                retry_at=failure.retry_after,
-                failure=failure,
-            ) from exc
-        if result.media_kind is MediaKind.VIDEO and result.duration_seconds <= 0:
-            raise ApplicationError(ApplicationErrorCode.EXTRACTOR_BROKEN)
-        if (
-            result.media_kind in {MediaKind.IMAGE_GALLERY, MediaKind.VIDEO_COLLECTION}
-            and result.asset_count <= 0
-        ):
-            raise ApplicationError(ApplicationErrorCode.EXTRACTOR_BROKEN)
-        if (
-            result.media_kind is MediaKind.VIDEO
-            and result.duration_seconds > self._max_duration
-        ):
-            raise ApplicationError(ApplicationErrorCode.DURATION_LIMIT_EXCEEDED)
-
+        result = await self._inspect_public(validated_url, task_id, deadline)
         now = validate_now(self._now())
         expires_at = now + self._ttl
         formats = self._formats(
@@ -169,6 +147,60 @@ class InspectMedia:
             formats=formats,
         )
         return command
+
+    async def preview(self, url: str) -> RunnerInspection:
+        """Inspect a public Douyin share without creating an owned inspection."""
+        try:
+            source = self._url_validator.validate(url)
+        except ValueError as exc:
+            raise ApplicationError(ApplicationErrorCode.INVALID_URL) from exc
+        if not re.fullmatch(
+            r"https://(?:v[.]douyin[.]com/[A-Za-z0-9_-]{4,64}|"
+            r"(?:www[.])?douyin[.]com/video/[0-9]{12,24})/?(?:[?][^#]*)?",
+            source,
+        ):
+            raise ApplicationError(ApplicationErrorCode.INVALID_URL)
+        result = await self._inspect_public(source.split("?", 1)[0], None, None)
+        context = result.execution_context
+        if (
+            context.provider_key != ProviderKey.DOUYIN
+            or context.identity_used
+            or result.media_kind is not MediaKind.VIDEO
+            or not re.fullmatch(r"[0-9]{12,24}", result.provider_media_id)
+        ):
+            raise ApplicationError(ApplicationErrorCode.CONTENT_PROTECTED)
+        if not result.formats:
+            raise ApplicationError(ApplicationErrorCode.FORMAT_UNAVAILABLE)
+        return result
+
+    async def _inspect_public(
+        self, validated_url: str, task_id: str | None, deadline: datetime | None
+    ) -> RunnerInspection:
+        try:
+            result = await self._runner.inspect(
+                validated_url, task_id=task_id, deadline=deadline
+            )
+        except MediaInspectionFailure as exc:
+            failure = exc.failure or ProviderFailure.for_code("extractor_broken")
+            raise ApplicationError(
+                ApplicationErrorCode(failure.failure_class.value),
+                retry_at=failure.retry_after,
+                failure=failure,
+            ) from exc
+        if result.media_kind is MediaKind.VIDEO and result.duration_seconds <= 0:
+            raise ApplicationError(ApplicationErrorCode.EXTRACTOR_BROKEN)
+        if (
+            result.media_kind in {MediaKind.IMAGE_GALLERY, MediaKind.VIDEO_COLLECTION}
+            and result.asset_count <= 0
+        ):
+            raise ApplicationError(ApplicationErrorCode.EXTRACTOR_BROKEN)
+        if (
+            result.media_kind is MediaKind.VIDEO
+            and result.duration_seconds > self._max_duration
+        ):
+            raise ApplicationError(ApplicationErrorCode.DURATION_LIMIT_EXCEEDED)
+
+        return result
 
     async def cancel(self, task_id: str) -> None:
         """Return only after the Runner confirms its resource cleanup."""

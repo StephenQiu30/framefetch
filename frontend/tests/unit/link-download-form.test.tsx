@@ -105,17 +105,15 @@ describe('LinkDownloadForm', () => {
     expect(submit).toHaveAttribute('data-size', 'icon');
     expect(submit.textContent).toBe('');
     expect(submit).toHaveAttribute('title', '解析视频');
-    expect(field.closest('[data-slot="card"]')).not.toHaveClass(
-      'has-[textarea:focus-visible]:outline-2',
-    );
-    expect(field).toHaveAttribute('placeholder', '粘贴公开视频链接或分享文案');
+    expect(field.closest('[data-slot="card"]')).toBeNull();
+    expect(field).toHaveAttribute('placeholder', '粘贴链接或分享文案');
     const controlRow = field.closest('[data-slot="field"]');
     expect(controlRow).toBe(
       screen
         .getByRole('button', { name: '解析视频' })
         .closest('[data-slot="field"]'),
     );
-    expect(controlRow).toHaveAttribute('data-orientation', 'vertical');
+    expect(controlRow).toHaveAttribute('data-orientation', 'horizontal');
 
     field.focus();
     expect(field).toHaveFocus();

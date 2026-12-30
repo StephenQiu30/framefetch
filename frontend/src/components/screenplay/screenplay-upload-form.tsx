@@ -68,8 +68,10 @@ export function ScreenplayUploadForm({
     if (canStart) onStart();
   };
 
+  const formats = 'PDF · DOCX · TXT · Markdown · Fountain · SRT · WebVTT';
   const filePicker = (
     <IntakePickerButton
+      title={workspace ? formats : undefined}
       onFileSelect={onFileSelect}
       aria-describedby={describedBy}
       aria-invalid={fileInvalid || undefined}
@@ -80,11 +82,11 @@ export function ScreenplayUploadForm({
     >
       <FileText
         aria-hidden
-        className="group-data-[editor=true]/field:size-8"
+        className="group-data-[editor=true]/field:size-5"
         data-icon="inline-start"
       />
       <IntakeFileLabel file={file} busy={busy} expanded={workspace}>
-        {workspace ? '选择文档或拖放到这里' : '选择剧本文档'}
+        {workspace ? '选择文档' : '选择剧本文档'}
       </IntakeFileLabel>
     </IntakePickerButton>
   );
@@ -106,9 +108,13 @@ export function ScreenplayUploadForm({
     />
   );
   const fileDescription = (
-    <ItemDescription className={workspace ? '' : 'mt-2'} id={descriptionId}>
-      支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。
-      {!workspace && '选择文件后，点击“上传剧本”开始导入。'}
+    <ItemDescription
+      className={workspace ? 'sr-only' : 'mt-2'}
+      id={descriptionId}
+    >
+      {workspace
+        ? formats
+        : '支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。选择文件后，点击“上传剧本”开始导入。'}
     </ItemDescription>
   );
   const errorNotice =
