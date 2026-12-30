@@ -26,6 +26,14 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
   Field,
   FieldDescription,
   FieldError,
@@ -36,7 +44,6 @@ import {
 } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { ItemDescription, ItemTitle } from '@/components/ui/item';
 import {
   Select,
   SelectContent,
@@ -45,6 +52,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { avatarUrl } from '@/lib/avatar';
@@ -59,11 +67,6 @@ import {
 type Notice = { text: string } | null;
 const MAX_AVATAR_UPLOAD_BYTES = 4 * 1024 * 1024;
 const AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const formClassName = 'mt-6 max-w-5xl';
-const summaryClassName =
-  'flex min-w-0 flex-col gap-5 self-start rounded-xl bg-muted/50 p-5';
-const identityClassName =
-  'flex flex-wrap items-center gap-3 lg:flex-col lg:items-start';
 
 export function AccountView() {
   const { user, loading, setUser, refreshUser } = useAuth();
@@ -170,7 +173,7 @@ export function AccountView() {
 
   if (loading) {
     return (
-      <>
+      <div className="tool-detail">
         <PageNavigation fallbackHref="/" />
         <PageHeader
           description="更新头像与用户名，查看登录邮箱和账户身份。"
@@ -178,37 +181,33 @@ export function AccountView() {
         />
         <SplitLayout
           aria-label="正在加载个人资料"
-          className={formClassName}
+          className="mt-6 max-w-5xl"
           columns="sidebar-start"
           role="status"
         >
-          <div aria-hidden className={summaryClassName}>
-            <div className={identityClassName}>
-              <Skeleton className="size-10 rounded-full" />
-              <Skeleton className="h-6 w-24" />
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-5 w-16" />
-            </div>
-            <div className="flex flex-col items-center gap-2">
+          <Card aria-hidden className="self-start">
+            <CardContent className="flex flex-col gap-4">
+              <Skeleton className="size-12 rounded-full" />
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-5 w-16 rounded-full" />
               <Skeleton className="h-8 w-28" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          </div>
-          <div aria-hidden className="flex min-w-0 flex-col gap-6">
-            <Skeleton className="h-5 w-16" />
-            <div className="flex flex-col gap-6">
+            </CardContent>
+          </Card>
+          <Card aria-hidden>
+            <CardContent className="flex flex-col gap-5">
               {['username', 'email', 'role'].map((key) => (
                 <div className="flex flex-col gap-2" key={key}>
-                  <Skeleton className="h-5 w-20" />
+                  <Skeleton className="h-4 w-20" />
                   <Skeleton className="h-8 w-full" />
-                  <Skeleton className="h-5 w-4/5" />
+                  <Skeleton className="h-4 w-3/4" />
                 </div>
               ))}
-            </div>
-            <Skeleton className="mt-3 h-8 w-24" />
-          </div>
+              <Skeleton className="mt-2 h-8 w-24" />
+            </CardContent>
+          </Card>
         </SplitLayout>
-      </>
+      </div>
     );
   }
 
@@ -229,163 +228,204 @@ export function AccountView() {
   const initials = user.username.trim().slice(0, 2).toUpperCase();
 
   return (
-    <>
+    <div className="tool-detail">
       <PageNavigation fallbackHref="/" />
       <PageHeader
         description="更新头像与用户名，查看登录邮箱和账户身份。"
         title="个人资料"
       />
 
-      <Form className={formClassName} onSubmit={submit}>
+      <Form className="mt-6 max-w-5xl" onSubmit={submit}>
         <SplitLayout columns="sidebar-start">
-          <section aria-label="头像与账户概览" className={summaryClassName}>
-            <div className={identityClassName}>
-              <Avatar aria-hidden size="lg">
-                <AvatarImage alt="" src={avatarUrl(user)} />
-                <AvatarFallback>{initials}</AvatarFallback>
-              </Avatar>
-              <ItemTitle className="line-clamp-none">
-                <h2 className="[overflow-wrap:anywhere]">{user.username}</h2>
-              </ItemTitle>
-              <ItemDescription className="line-clamp-none [overflow-wrap:anywhere]">
-                {user.email}
-              </ItemDescription>
-              <Badge variant="secondary">{role}</Badge>
-            </div>
-            <div>
-              <Input
-                accept="image/jpeg,image/png,image/webp"
-                aria-describedby={
-                  avatarError ? 'avatar-help avatar-error' : 'avatar-help'
-                }
-                aria-invalid={avatarError ? true : undefined}
-                aria-label="选择头像图片"
-                aria-hidden="true"
-                className="hidden"
-                disabled={avatarBusy}
-                id="avatar-image"
-                onChange={uploadAvatar}
-                ref={avatarInput}
-                tabIndex={-1}
-                type="file"
-              />
-              <Field
-                className="items-start"
-                data-invalid={avatarError ? true : undefined}
-              >
-                <FieldGroup className="flex-row flex-wrap gap-2">
-                  <Button
+          <section aria-label="头像与账户概览" className="self-start">
+            <Card>
+              <CardContent className="flex flex-col gap-5">
+                <div className="flex flex-wrap items-center gap-3.5 lg:flex-col lg:items-start">
+                  <Avatar aria-hidden className="size-12 rounded-xl">
+                    <AvatarImage alt="" src={avatarUrl(user)} />
+                    <AvatarFallback className="rounded-xl text-sm font-medium">
+                      {initials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <h2 className="text-base font-medium text-foreground [overflow-wrap:anywhere]">
+                      {user.username}
+                    </h2>
+                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      {user.email}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={user.role === 'admin' ? 'brand' : 'secondary'}
+                  >
+                    {role}
+                  </Badge>
+                </div>
+
+                <Separator />
+
+                <div>
+                  <Input
+                    accept="image/jpeg,image/png,image/webp"
                     aria-describedby={
                       avatarError ? 'avatar-help avatar-error' : 'avatar-help'
                     }
+                    aria-hidden="true"
+                    aria-invalid={avatarError ? true : undefined}
+                    aria-label="选择头像图片"
+                    className="hidden"
                     disabled={avatarBusy}
-                    onClick={() => avatarInput.current?.click()}
-                    type="button"
-                    variant="ghost"
+                    id="avatar-image"
+                    onChange={uploadAvatar}
+                    ref={avatarInput}
+                    tabIndex={-1}
+                    type="file"
+                  />
+                  <Field
+                    className="items-start"
+                    data-invalid={avatarError ? true : undefined}
                   >
-                    {avatarBusy ? (
-                      <Spinner aria-hidden data-icon="inline-start" />
-                    ) : (
-                      <UploadSimpleIcon aria-hidden data-icon="inline-start" />
-                    )}
-                    {avatarBusy ? '正在处理头像' : '上传头像'}
-                  </Button>
-                  {user.avatar_version ? (
-                    <Button
-                      disabled={avatarBusy}
-                      onClick={() => void deleteAvatar()}
-                      type="button"
-                      variant="ghost"
-                    >
-                      <XIcon aria-hidden data-icon="inline-start" />
-                      移除头像
-                    </Button>
-                  ) : null}
-                </FieldGroup>
-                <FieldDescription aria-live="polite" id="avatar-help">
-                  JPEG、PNG 或 WebP，最大 4 MB。上传后自动裁切为方形。
-                </FieldDescription>
-                {avatarError ? (
-                  <FieldError id="avatar-error">{avatarError}</FieldError>
-                ) : null}
-              </Field>
-            </div>
+                    <FieldGroup className="flex-row flex-wrap gap-2">
+                      <Button
+                        aria-describedby={
+                          avatarError
+                            ? 'avatar-help avatar-error'
+                            : 'avatar-help'
+                        }
+                        disabled={avatarBusy}
+                        onClick={() => avatarInput.current?.click()}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        {avatarBusy ? (
+                          <Spinner aria-hidden data-icon="inline-start" />
+                        ) : (
+                          <UploadSimpleIcon
+                            aria-hidden
+                            data-icon="inline-start"
+                          />
+                        )}
+                        {avatarBusy ? '正在处理头像' : '上传头像'}
+                      </Button>
+                      {user.avatar_version ? (
+                        <Button
+                          disabled={avatarBusy}
+                          onClick={() => void deleteAvatar()}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <XIcon aria-hidden data-icon="inline-start" />
+                          移除头像
+                        </Button>
+                      ) : null}
+                    </FieldGroup>
+                    <FieldDescription aria-live="polite" id="avatar-help">
+                      JPEG、PNG 或 WebP，最大 4 MB。上传后自动裁切为方形。
+                    </FieldDescription>
+                    {avatarError ? (
+                      <FieldError id="avatar-error">{avatarError}</FieldError>
+                    ) : null}
+                  </Field>
+                </div>
+              </CardContent>
+            </Card>
           </section>
 
-          <FieldSet className="min-w-0 gap-6">
-            <FieldLegend variant="label">资料字段</FieldLegend>
-            <FieldGroup className="gap-6">
-              <Field>
-                <FieldLabel
-                  className="w-full justify-between"
-                  htmlFor="username"
-                >
-                  用户名
-                  <span aria-hidden="true" className="tabular-nums">
-                    {usernameLength(username)}/32
-                  </span>
-                </FieldLabel>
-                <Input
-                  aria-describedby="username-help"
-                  disabled={saving}
-                  id="username"
-                  onChange={(event) => {
-                    setUsername(event.target.value);
-                    setNotice(null);
-                  }}
-                  required
-                  value={username}
-                />
-                <FieldDescription id="username-help">
-                  {USERNAME_HELP} 将显示在导航和任务记录中。
-                </FieldDescription>
-              </Field>
-              <ReadOnlyField
-                description="用于登录账户，暂不支持在此修改。"
-                id="email"
-                label="登录邮箱"
-                value={user.email}
-              />
-              <Field data-disabled={user.role !== 'admin' ? true : undefined}>
-                <FieldLabel htmlFor="role">账户身份</FieldLabel>
-                <Select
-                  disabled={user.role !== 'admin' || saving}
-                  onValueChange={(value) => {
-                    setSelectedRole(value as API.UserRole);
-                    setNotice(null);
-                  }}
-                  value={selectedRole}
-                >
-                  <SelectTrigger
-                    aria-describedby="role-help"
-                    className="w-full"
-                    id="role"
+          <Card className="min-w-0">
+            <CardHeader className="border-b border-border/80 pb-4">
+              <CardTitle>账户信息</CardTitle>
+              <CardDescription>
+                修改将同步反映在左侧边栏和所有任务记录中。
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FieldSet className="min-w-0 gap-5">
+                <FieldLegend className="sr-only" variant="label">
+                  资料字段
+                </FieldLegend>
+                <FieldGroup className="gap-5">
+                  <Field>
+                    <FieldLabel
+                      className="w-full justify-between"
+                      htmlFor="username"
+                    >
+                      用户名
+                      <span
+                        aria-hidden="true"
+                        className="font-mono text-xs text-muted-foreground tabular-nums"
+                      >
+                        {usernameLength(username)}/32
+                      </span>
+                    </FieldLabel>
+                    <Input
+                      aria-describedby="username-help"
+                      disabled={saving}
+                      id="username"
+                      onChange={(event) => {
+                        setUsername(event.target.value);
+                        setNotice(null);
+                      }}
+                      required
+                      value={username}
+                    />
+                    <FieldDescription id="username-help">
+                      {USERNAME_HELP} 将显示在导航和任务记录中。
+                    </FieldDescription>
+                  </Field>
+
+                  <ReadOnlyField
+                    description="用于登录账户，暂不支持在此修改。"
+                    id="email"
+                    label="登录邮箱"
+                    value={user.email}
+                  />
+
+                  <Field
+                    data-disabled={user.role !== 'admin' ? true : undefined}
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="admin">管理员</SelectItem>
-                      <SelectItem value="user">普通用户</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                <FieldDescription id="role-help">
-                  {user.role === 'admin'
-                    ? '更改为普通用户前，必须保留另一位启用的管理员。'
-                    : '仅管理员可以修改账户身份。'}
-                </FieldDescription>
-              </Field>
-            </FieldGroup>
-            {notice ? (
-              <FeedbackNotice
-                presentation="toast"
-                description={notice.text}
-                title="资料保存失败"
-                tone="error"
-              />
-            ) : null}
-            <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <FieldLabel htmlFor="role">账户身份</FieldLabel>
+                    <Select
+                      disabled={user.role !== 'admin' || saving}
+                      onValueChange={(value) => {
+                        setSelectedRole(value as API.UserRole);
+                        setNotice(null);
+                      }}
+                      value={selectedRole}
+                    >
+                      <SelectTrigger
+                        aria-describedby="role-help"
+                        className="w-full"
+                        id="role"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="admin">管理员</SelectItem>
+                          <SelectItem value="user">普通用户</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <FieldDescription id="role-help">
+                      {user.role === 'admin'
+                        ? '更改为普通用户前，必须保留另一位启用的管理员。'
+                        : '仅管理员可以修改账户身份。'}
+                    </FieldDescription>
+                  </Field>
+                </FieldGroup>
+              </FieldSet>
+              {notice ? (
+                <FeedbackNotice
+                  description={notice.text}
+                  presentation="toast"
+                  title="资料保存失败"
+                  tone="error"
+                />
+              ) : null}
+            </CardContent>
+            <CardFooter className="gap-2.5">
               <Button disabled={saving || unchanged} type="submit">
                 {saving ? (
                   <Spinner
@@ -400,8 +440,6 @@ export function AccountView() {
               </Button>
               {!unchanged ? (
                 <Button
-                  type="button"
-                  variant="ghost"
                   disabled={saving}
                   onClick={() => {
                     setUsername(user.username);
@@ -409,14 +447,16 @@ export function AccountView() {
                     setNotice(null);
                     document.getElementById('username')?.focus();
                   }}
+                  type="button"
+                  variant="ghost"
                 >
                   撤销更改
                 </Button>
               ) : null}
-            </div>
-          </FieldSet>
+            </CardFooter>
+          </Card>
         </SplitLayout>
       </Form>
-    </>
+    </div>
   );
 }

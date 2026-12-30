@@ -58,7 +58,8 @@ describe('WorkspaceHome', () => {
     ).toBeNull();
     for (const card of cards)
       expect(card.querySelector('[role="tablist"]')).toHaveClass(
-        'bg-transparent',
+        'border-border',
+        'bg-surface-elevated',
       );
     expect(screen.queryByRole('navigation', { name: '工作区' })).toBeNull();
     expect(screen.getByLabelText('公开视频地址')).toBeInTheDocument();

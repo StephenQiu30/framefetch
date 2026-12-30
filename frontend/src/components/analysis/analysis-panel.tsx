@@ -22,6 +22,9 @@ import AnalysisVideoResult, {
 import { useAnalysisJob } from '@/components/analysis/use-analysis-job';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
+import StatusMark, {
+  type StatusMarkStatus,
+} from '@/components/react-bits/StatusMark';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,10 +39,26 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
 import { localizedErrorMessage } from '@/lib/error-messages';
 import { TaskSocketStatusCode } from '@/lib/task-socket';
+
+function toStatusMark(status: API.AnalysisStatus): StatusMarkStatus {
+  if (status === AnalysisStatusCode.Succeeded) return 'done';
+  if (status === AnalysisStatusCode.Failed) return 'failed';
+  if (status === AnalysisStatusCode.Cancelled) return 'cancelled';
+  if (status === AnalysisStatusCode.Queued) return 'pending';
+  return 'running';
+}
 
 export default function AnalysisPanel({
   downloadId,
@@ -59,19 +78,24 @@ export default function AnalysisPanel({
 
   if (state.loading && state.action !== 'start') {
     return (
-      <div className="py-12" role="status">
-        <Spinner aria-hidden className="mr-2 inline" />
-        正在读取分析记录
-      </div>
+      <Card>
+        <CardContent
+          className="flex items-center gap-2.5 py-6 text-sm text-muted-foreground"
+          role="status"
+        >
+          <Spinner aria-hidden />
+          <span>正在读取分析记录</span>
+        </CardContent>
+      </Card>
     );
   }
   if (state.errorKind === 'load' && state.error) {
     return (
       <PageErrorNotice
         compact
-        title="暂时无法读取分析记录"
         message={state.error}
         onRetry={() => void state.retryPoll()}
+        title="暂时无法读取分析记录"
       />
     );
   }
@@ -90,125 +114,151 @@ export default function AnalysisPanel({
     );
     const reportAvailable = formats.has('markdown') && formats.has('docx');
     return (
-      <div className="py-12 sm:py-16">
+      <div className="flex flex-col gap-6 pt-4">
         {state.error ? (
           <FeedbackNotice
-            presentation="toast"
-            onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
             description={state.error}
+            onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
+            presentation="toast"
             title={
               state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'
             }
             tone="error"
           />
         ) : null}
-        <div className="flex flex-col gap-6">
-          {completedResult.kind !== 'video_article' ? (
-            <div className="min-w-0 w-full">
-              <h2 className="w-full text-xl font-semibold tracking-tight">
-                {completedResult.title}
-              </h2>
+
+        <Card>
+          <CardHeader className="border-b border-border/80 pb-4">
+            {completedResult.kind !== 'video_article' ? (
+              <CardTitle className="text-base font-medium">
+                <h2>{completedResult.title}</h2>
+              </CardTitle>
+            ) : (
+              <CardTitle>AI 分析报告</CardTitle>
+            )}
+            <CardDescription className="flex flex-wrap items-center gap-2.5 pt-1">
+              <StatusMark
+                doneColor="var(--success)"
+                label={null}
+                size={15}
+                status="done"
+              />
+              <Badge variant="success">已完成</Badge>
+              <span className="font-mono text-xs tabular-nums">
+                第 {state.job.run_no} 次执行
+              </span>
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {reportAvailable ? (
+                <>
+                  <Button asChild size="sm" variant="outline">
+                    <AnalysisReportDownloadLink
+                      analysisId={state.job.id}
+                      download={`analysis-report-${state.job.id}.md`}
+                      format="md"
+                    >
+                      <DownloadSimple data-icon="inline-start" />
+                      导出 Markdown
+                    </AnalysisReportDownloadLink>
+                  </Button>
+                  <Button asChild size="sm">
+                    <AnalysisReportDownloadLink
+                      analysisId={state.job.id}
+                      download={`analysis-report-${state.job.id}.docx`}
+                      format="docx"
+                    >
+                      <DownloadSimple data-icon="inline-start" />
+                      导出 DOCX
+                    </AnalysisReportDownloadLink>
+                  </Button>
+                </>
+              ) : null}
+              <Button
+                disabled={
+                  Boolean(state.action) ||
+                  completedResult.kind === 'skill_report' ||
+                  state.job.error_code === 'analysis_outcome_unknown'
+                }
+                onClick={() => void state.retry()}
+                size="sm"
+                variant="secondary"
+              >
+                {state.action === 'retry' ? (
+                  <Spinner aria-hidden data-icon="inline-start" />
+                ) : (
+                  <ArrowClockwise data-icon="inline-start" />
+                )}
+                {state.action === 'retry' ? '正在重新分析' : '重新分析'}
+              </Button>
+              <Button
+                disabled={Boolean(state.action)}
+                onClick={() => setCreating(!creating)}
+                size="sm"
+                variant="ghost"
+              >
+                {creating ? '收起新建任务' : '新建分析'}
+              </Button>
+              <AnalysisDeleteDialog
+                busy={state.action === 'delete'}
+                disabled={Boolean(state.action)}
+                onDelete={state.remove}
+              />
             </div>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge variant="default">已完成</Badge>
-            <span className="text-sm text-muted-foreground tabular-nums">
-              第 {state.job.run_no} 次执行
-            </span>
-            {reportAvailable ? (
+
+            {!reportAvailable ? (
+              <FeedbackNotice
+                description={
+                  completedResult.kind === 'skill_report'
+                    ? '历史报告仅保留已保存的正文；请使用最新 Skill 新建任务以分析这份视频。'
+                    : '分析结果仍可查看，但报告文件已被清理或暂时不可读取。你可以重新分析以生成新报告。'
+                }
+                title="报告已清理或暂时不可用"
+                tone="error"
+              />
+            ) : null}
+
+            <AnalysisStorageNotice />
+
+            {!onSelectTime ? (
+              <p className="text-xs text-muted-foreground">
+                {playbackUnavailableReason}
+              </p>
+            ) : null}
+
+            {creating ? (
               <>
-                <Button asChild variant="ghost">
-                  <AnalysisReportDownloadLink
-                    download={`analysis-report-${state.job.id}.md`}
-                    analysisId={state.job.id}
-                    format="md"
-                  >
-                    <DownloadSimple data-icon="inline-start" />
-                    导出 Markdown
-                  </AnalysisReportDownloadLink>
-                </Button>
-                <Button asChild>
-                  <AnalysisReportDownloadLink
-                    download={`analysis-report-${state.job.id}.docx`}
-                    analysisId={state.job.id}
-                    format="docx"
-                  >
-                    <DownloadSimple data-icon="inline-start" />
-                    导出 DOCX
-                  </AnalysisReportDownloadLink>
-                </Button>
+                <Separator />
+                <AnalysisConfigurator
+                  busy={state.action === 'start'}
+                  inputId={downloadId}
+                  onStart={(input) => {
+                    setCreating(false);
+                    void state.start(input);
+                  }}
+                />
               </>
             ) : null}
-            <Button
-              disabled={
-                Boolean(state.action) ||
-                completedResult.kind === 'skill_report' ||
-                state.job.error_code === 'analysis_outcome_unknown'
-              }
-              onClick={() => void state.retry()}
-              variant="ghost"
-            >
-              {state.action === 'retry' ? (
-                <Spinner aria-hidden data-icon="inline-start" />
-              ) : (
-                <ArrowClockwise data-icon="inline-start" />
-              )}
-              {state.action === 'retry' ? '正在重新分析' : '重新分析'}
-            </Button>
-            <Button
-              disabled={Boolean(state.action)}
-              onClick={() => setCreating(!creating)}
-              variant="ghost"
-            >
-              {creating ? '收起新建任务' : '新建分析'}
-            </Button>
-            <AnalysisDeleteDialog
-              disabled={Boolean(state.action)}
-              busy={state.action === 'delete'}
-              onDelete={state.remove}
-            />
-          </div>
-        </div>
-        {!reportAvailable ? (
-          <FeedbackNotice
-            className="mt-8"
-            description={
-              completedResult.kind === 'skill_report'
-                ? '历史报告仅保留已保存的正文；请使用最新 Skill 新建任务以分析这份视频。'
-                : '分析结果仍可查看，但报告文件已被清理或暂时不可读取。你可以重新分析以生成新报告。'
-            }
-            title="报告已清理或暂时不可用"
-            tone="error"
-          />
-        ) : null}
-        <div className="mt-5">
-          <AnalysisStorageNotice />
-        </div>
-        {!onSelectTime ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            {playbackUnavailableReason}
-          </p>
-        ) : null}
-        {creating ? (
-          <AnalysisConfigurator
-            inputId={downloadId}
-            busy={state.action === 'start'}
-            onStart={(input) => {
-              setCreating(false);
-              void state.start(input);
-            }}
-          />
-        ) : null}
+          </CardContent>
+        </Card>
+
         {state.job.report?.status === 'available' ? (
           <AnalysisNativeReport
             analysisId={state.job.id}
             artifacts={state.job.report.artifacts}
           />
         ) : null}
+
         {completedResult.kind === 'skill_report' ? (
-          <div className="mt-10">
-            <AnalysisReportPreview markdown={state.job.report_markdown ?? ''} />
-          </div>
+          <Card>
+            <CardContent>
+              <AnalysisReportPreview
+                markdown={state.job.report_markdown ?? ''}
+              />
+            </CardContent>
+          </Card>
         ) : (
           <AnalysisVideoResult
             onSelectTime={onSelectTime}
@@ -222,67 +272,70 @@ export default function AnalysisPanel({
   }
 
   return (
-    <div className="py-12 sm:py-16">
-      <div className="flex items-start justify-between gap-6">
-        <div className="max-w-3xl">
-          <h2
-            className="text-xl font-semibold tracking-tight"
-            id="analysis-title"
-          >
-            AI 智能分析
-          </h2>
-          <p className="mt-4 max-w-2xl leading-7 text-muted-foreground">
-            根据视频材料撰写文章、审阅成片、拆解素材，或制定传播方案。
-          </p>
-        </div>
-      </div>
+    <Card className="mt-4">
+      <CardHeader className="border-b border-border/80 pb-4">
+        <CardTitle className="flex items-center gap-2 text-base font-medium">
+          <Robot aria-hidden className="size-4 text-brand" />
+          <h2 id="analysis-title">AI 智能分析</h2>
+        </CardTitle>
+        <CardDescription>
+          根据视频材料撰写文章、审阅成片、拆解素材，或制定传播方案。
+        </CardDescription>
+      </CardHeader>
 
-      {state.error ? (
-        <FeedbackNotice
-          presentation="toast"
-          onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
-          description={state.error}
-          title={state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'}
-          tone="error"
-        />
-      ) : null}
+      <CardContent className="flex flex-col gap-5">
+        {state.error ? (
+          <FeedbackNotice
+            description={state.error}
+            onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
+            presentation="toast"
+            title={
+              state.errorKind === 'sync' ? '分析状态同步失败' : '操作未完成'
+            }
+            tone="error"
+          />
+        ) : null}
 
-      {!state.job ? (
-        <AnalysisConfigurator
-          inputId={downloadId}
-          busy={state.action === 'start'}
-          onStart={state.start}
-        />
-      ) : (
-        <AnalysisJobState
-          job={state.job}
-          state={state}
-          onSelectTime={onSelectTime}
-          playbackUnavailableReason={playbackUnavailableReason}
-        />
-      )}
-      {state.job && !isActiveAnalysisStatus(state.job.status) ? (
-        <div className="mt-6">
-          <Button
-            disabled={Boolean(state.action)}
-            onClick={() => setCreating(!creating)}
-            variant="ghost"
-          >
-            {creating ? '收起新建任务' : '新建分析'}
-          </Button>
-          {creating ? (
-            <AnalysisConfigurator
-              inputId={downloadId}
-              busy={state.action === 'start'}
-              onStart={(input) => {
-                setCreating(false);
-                void state.start(input);
-              }}
-            />
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+        {!state.job ? (
+          <AnalysisConfigurator
+            busy={state.action === 'start'}
+            inputId={downloadId}
+            onStart={state.start}
+          />
+        ) : (
+          <AnalysisJobState
+            job={state.job}
+            onSelectTime={onSelectTime}
+            playbackUnavailableReason={playbackUnavailableReason}
+            state={state}
+          />
+        )}
+
+        {state.job && !isActiveAnalysisStatus(state.job.status) ? (
+          <div className="flex flex-col gap-4 border-t border-border/80 pt-4">
+            <Button
+              className="w-fit"
+              disabled={Boolean(state.action)}
+              onClick={() => setCreating(!creating)}
+              size="sm"
+              variant="secondary"
+            >
+              {creating ? '收起新建任务' : '新建分析'}
+            </Button>
+            {creating ? (
+              <AnalysisConfigurator
+                busy={state.action === 'start'}
+                inputId={downloadId}
+                onStart={(input) => {
+                  setCreating(false);
+                  void state.start(input);
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -299,29 +352,37 @@ function AnalysisJobState({
 }) {
   const cancellable = isActiveAnalysisStatus(job.status);
   return (
-    <div className="mt-10 w-full">
-      <div className="flex justify-between gap-4 text-sm font-medium">
-        <span>{statusLabels[job.status]}</span>
-        <span className="tabular-nums">{job.progress}%</span>
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex items-center justify-between gap-4 text-sm font-medium">
+        <div className="flex items-center gap-2">
+          <StatusMark
+            color="var(--brand)"
+            doneColor="var(--success)"
+            errorColor="var(--destructive)"
+            label={null}
+            progress={cancellable ? job.progress / 100 : undefined}
+            size={16}
+            status={toStatusMark(job.status)}
+          />
+          <span>{statusLabels[job.status]}</span>
+        </div>
+        <span className="font-mono text-xs tabular-nums">{job.progress}%</span>
       </div>
-      <Progress
-        aria-label={`分析进度 ${job.progress}%`}
-        className="mt-3"
-        value={job.progress}
-      />
-      <p className="mt-3 text-sm text-muted-foreground">
+
+      <Progress aria-label={`分析进度 ${job.progress}%`} value={job.progress} />
+
+      <p className="text-xs text-muted-foreground">
         第 {job.run_no} 次执行 · 当前阶段：
         {job.stage ? stageLabels[job.stage] : '等待调度'} ·{' '}
         {job.attempt > 0
           ? `本次第 ${job.attempt} 个技术尝试`
           : '尚未开始技术尝试'}
       </p>
-      <div className="mt-2">
-        <AnalysisStorageNotice />
-      </div>
+
+      <AnalysisStorageNotice />
+
       {job.status === AnalysisStatusCode.Failed ? (
         <PageErrorNotice
-          className="mt-6"
           compact
           message={
             localizedErrorMessage(job.error_code) ??
@@ -330,18 +391,24 @@ function AnalysisJobState({
           title="分析失败"
         />
       ) : null}
-      <p aria-live="polite" className="mt-2 text-xs text-muted-foreground">
+
+      <p aria-live="polite" className="text-xs text-muted-foreground">
         {state.socketStatus === TaskSocketStatusCode.Connected
           ? '实时状态已连接'
           : state.socketStatus === TaskSocketStatusCode.Degraded
             ? '实时连接中断，正在低频恢复'
             : '正在连接实时状态'}
       </p>
-      <div className="mt-7 flex flex-wrap gap-3">
+
+      <div className="flex flex-wrap gap-2.5 pt-1">
         {cancellable ? (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button disabled={Boolean(state.action)} variant="ghost">
+              <Button
+                disabled={Boolean(state.action)}
+                size="sm"
+                variant="outline"
+              >
                 {state.action === 'cancel' ? (
                   <Spinner aria-hidden data-icon="inline-start" />
                 ) : null}
@@ -362,8 +429,8 @@ function AnalysisJobState({
                 <AlertDialogCancel>继续分析</AlertDialogCancel>
                 <AlertDialogAction
                   disabled={Boolean(state.action)}
-                  variant="destructive"
                   onClick={state.cancel}
+                  variant="destructive"
                 >
                   确认取消分析
                 </AlertDialogAction>
@@ -379,6 +446,7 @@ function AnalysisJobState({
               job.error_code === 'analysis_outcome_unknown'
             }
             onClick={() => void state.retry()}
+            size="sm"
           >
             {state.action === 'retry' ? (
               <Spinner aria-hidden data-icon="inline-start" />
@@ -387,34 +455,37 @@ function AnalysisJobState({
           </Button>
         ) : null}
         <AnalysisDeleteDialog
-          disabled={Boolean(state.action)}
           busy={state.action === 'delete'}
+          disabled={Boolean(state.action)}
           onDelete={state.remove}
         />
       </div>
-      <p className="mt-8 text-sm text-muted-foreground">
+
+      <p className="text-xs text-muted-foreground">
         结果会按所选任务检查结构、材料引用与事实范围。
       </p>
+
       {job.report?.status === 'available' ? (
         <AnalysisNativeReport
           analysisId={job.id}
           artifacts={job.report.artifacts}
         />
       ) : null}
+
       {isVideoAnalysisResult(job.result, job.input_kind) ? (
-        <div className="mt-10">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="mt-4 flex flex-col gap-4 border-t border-border/80 pt-5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Badge variant="secondary">
               {analysisReportStatusLabel(job.report?.status)}
             </Badge>
             {job.current_report_id ? (
               <>
-                <Button asChild size="sm" variant="ghost">
+                <Button asChild size="sm" variant="outline">
                   <AnalysisReportDownloadLink analysisId={job.id} format="md">
                     下载上一版 Markdown
                   </AnalysisReportDownloadLink>
                 </Button>
-                <Button asChild size="sm" variant="ghost">
+                <Button asChild size="sm" variant="outline">
                   <AnalysisReportDownloadLink analysisId={job.id} format="docx">
                     下载上一版 DOCX
                   </AnalysisReportDownloadLink>
@@ -423,7 +494,7 @@ function AnalysisJobState({
             ) : null}
           </div>
           {!onSelectTime ? (
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {playbackUnavailableReason}
             </p>
           ) : null}

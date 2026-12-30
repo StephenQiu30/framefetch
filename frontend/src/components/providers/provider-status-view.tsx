@@ -19,18 +19,12 @@ import { isDownloadEnabled } from '@/components/providers/provider-availability'
 import { ProviderStatusItem } from '@/components/providers/provider-status-item';
 import { useProviderStatuses } from '@/components/providers/use-provider-statuses';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from '@/components/ui/item';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
@@ -70,12 +64,14 @@ export function ProviderStatusView() {
       ),
     [filter, providers, needle],
   );
+
   function reset() {
     setQuery('');
     setFilter('all');
     setPage(1);
     input.current?.focus();
   }
+
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
   const visibleProviders = filtered.slice(
@@ -84,14 +80,15 @@ export function ProviderStatusView() {
   );
 
   return (
-    <div className="tool-page">
+    <div className="tool-page flex flex-col gap-6">
       <ToolHeader
         action={
           <Button
             aria-label={state.refreshing ? '正在刷新平台状态' : '刷新状态'}
             disabled={state.refreshing}
             onClick={state.retry}
-            variant="ghost"
+            size="sm"
+            variant="outline"
           >
             {state.refreshing ? (
               <Spinner aria-hidden data-icon="inline-start" />
@@ -105,7 +102,7 @@ export function ProviderStatusView() {
         titleId="provider-status-title"
       />
 
-      <div className="mt-4 flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {state.loading && !state.data ? (
           <StatusMessage label="正在加载平台状态" />
         ) : null}
@@ -119,9 +116,9 @@ export function ProviderStatusView() {
         ) : null}
         {state.error && state.data ? (
           <FeedbackNotice
-            presentation="toast"
-            onRetry={state.retry}
             description={state.error}
+            onRetry={state.retry}
+            presentation="toast"
             title="平台状态刷新失败"
             tone="error"
           />
@@ -131,22 +128,21 @@ export function ProviderStatusView() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <InputGroup className="sm:max-w-sm">
                 <InputGroupInput
-                  type="search"
                   aria-label="搜索平台"
-                  placeholder="搜索平台名称或域名"
-                  ref={input}
-                  value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
                     setPage(1);
                   }}
+                  placeholder="搜索平台名称或域名"
+                  ref={input}
+                  type="search"
+                  value={query}
                 />
                 <InputGroupAddon>
                   <MagnifyingGlassIcon aria-hidden />
                 </InputGroupAddon>
               </InputGroup>
               <ToggleGroup
-                type="single"
                 aria-label="筛选平台状态"
                 className="flex w-auto flex-wrap items-center gap-1"
                 onKeyDownCapture={(event) => {
@@ -161,6 +157,7 @@ export function ProviderStatusView() {
                   setFilter(value as StatusFilter);
                   setPage(1);
                 }}
+                type="single"
                 value={filter}
               >
                 <ToggleGroupItem data-filter="all" value="all">
@@ -205,50 +202,58 @@ export function ProviderStatusView() {
                 </Table>
                 <footer className="flex justify-end">
                   <PagePagination
-                    pageSize={pageSize}
+                    ariaLabel="平台状态分页"
+                    className="w-auto justify-end"
+                    onPageChange={setPage}
                     onPageSizeChange={(size) => {
                       setPageSize(size);
                       setPage(1);
                     }}
-                    ariaLabel="平台状态分页"
-                    className="w-auto justify-end"
-                    onPageChange={setPage}
                     page={currentPage}
+                    pageSize={pageSize}
                     pages={pages}
                   />
                 </footer>
               </div>
             ) : (
-              <PageEmptyNotice
-                description={
-                  providers.length
-                    ? '试试其他平台名称或域名，也可以清除当前筛选。'
-                    : '平台列表暂时为空，请稍后刷新。'
-                }
-                action={
-                  providers.length ? (
-                    <Button onClick={reset} variant="ghost">
-                      清除筛选
-                    </Button>
-                  ) : undefined
-                }
-                icon={<FunnelX aria-hidden />}
-                title="没有匹配的平台"
-              />
+              <Card className="p-6">
+                <PageEmptyNotice
+                  action={
+                    providers.length ? (
+                      <Button onClick={reset} size="sm" variant="secondary">
+                        清除筛选
+                      </Button>
+                    ) : undefined
+                  }
+                  description={
+                    providers.length
+                      ? '试试其他平台名称或域名，也可以清除当前筛选。'
+                      : '平台列表暂时为空，请稍后刷新。'
+                  }
+                  icon={<FunnelX aria-hidden />}
+                  title="没有匹配的平台"
+                />
+              </Card>
             )}
           </>
         ) : null}
-        <Item variant="muted" className="rounded-none bg-transparent px-0 py-4">
-          <ItemMedia variant="icon">
-            <ShieldCheckIcon aria-hidden />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>平台身份来自你的 Chrome</ItemTitle>
-            <ItemDescription className="line-clamp-none">
-              公开内容无需登录。Chrome 扩展提供登录态，不扩大下载权限。
-            </ItemDescription>
-          </ItemContent>
-        </Item>
+
+        <Card size="sm">
+          <CardContent className="flex items-start gap-3">
+            <ShieldCheckIcon
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-brand"
+            />
+            <div className="flex flex-col gap-0.5">
+              <p className="text-sm font-medium text-foreground">
+                平台身份来自你的 Chrome
+              </p>
+              <p className="text-xs text-muted-foreground">
+                公开内容无需登录。Chrome 扩展提供登录态，不扩大下载权限。
+              </p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
@@ -294,13 +299,15 @@ function nextStatusFilter(
 
 function StatusMessage({ label }: { label: string }) {
   return (
-    <Item aria-label={label} role="status">
-      <ItemMedia variant="icon">
+    <Card className="p-4">
+      <div
+        aria-label={label}
+        className="flex items-center gap-3 text-sm text-muted-foreground"
+        role="status"
+      >
         <Spinner aria-hidden />
-      </ItemMedia>
-      <ItemContent>
-        <ItemDescription>{label}</ItemDescription>
-      </ItemContent>
-    </Item>
+        <span>{label}</span>
+      </div>
+    </Card>
   );
 }

@@ -48,6 +48,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FieldError } from '@/components/ui/field';
+import { Kbd } from '@/components/ui/kbd';
 import { useT } from '@/lib/i18n/i18n-provider';
 import type { MessageKey } from '@/lib/i18n/messages';
 
@@ -124,7 +125,11 @@ function labelDestinations<T extends { labelKey: MessageKey }>(
   }));
 }
 
-export function QuickParseDialog() {
+export function QuickParseDialog({
+  trigger = 'icon',
+}: {
+  trigger?: 'icon' | 'bar';
+}) {
   const t = useT();
   const { user } = useAuth();
   const { input, requestQuickParse, setMode } = useIntakeDraft();
@@ -285,19 +290,40 @@ export function QuickParseDialog() {
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-lg"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-keyshortcuts="Meta+K Control+K"
-        aria-label={t('chrome.quickParseLabel')}
-        title={t('chrome.quickParseLabel')}
-        onClick={openDialog}
-      >
-        <MagnifyingGlassIcon aria-hidden className="size-5" />
-      </Button>
+      {trigger === 'bar' ? (
+        <Button
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          aria-label={t('chrome.quickParseLabel')}
+          className="text-muted-foreground"
+          onClick={openDialog}
+          size="sm"
+          title={t('chrome.quickParseLabel')}
+          type="button"
+          variant="outline"
+        >
+          <MagnifyingGlassIcon aria-hidden data-icon="inline-start" />
+          <span className="hidden sm:inline">
+            {t('chrome.quickParseLabel')}
+          </span>
+          <Kbd className="hidden sm:inline-flex">⌘K</Kbd>
+        </Button>
+      ) : (
+        <Button
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K Control+K"
+          aria-label={t('chrome.quickParseLabel')}
+          onClick={openDialog}
+          size="icon"
+          title={t('chrome.quickParseLabel')}
+          type="button"
+          variant="ghost"
+        >
+          <MagnifyingGlassIcon aria-hidden />
+        </Button>
+      )}
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent
           className="max-h-svh overflow-y-auto overscroll-contain sm:max-w-2xl"

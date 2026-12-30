@@ -37,9 +37,10 @@ export function CommandField({
         </Button>
       </div>
       <Textarea
+        className="font-mono text-xs leading-relaxed"
         id={id}
-        ref={command}
         readOnly
+        ref={command}
         rows={code.split('\n').length + 1}
         value={code}
         wrap="off"

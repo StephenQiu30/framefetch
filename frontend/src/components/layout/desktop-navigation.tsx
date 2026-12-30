@@ -51,6 +51,7 @@ export function DesktopNavigation({
   const path = pathname.replace(/\/$/, '') || '/';
   const section = useActiveSection(homeSections, publicView && path === '/');
   const inResources = resources.some((item) => item.href === path);
+
   return (
     <NavigationMenu
       aria-label={t('chrome.primaryNav')}
@@ -77,8 +78,8 @@ export function DesktopNavigation({
             </NavigationLink>
             <NavigationLink href={siteConfig.repositoryUrl}>
               <GithubLogoIcon aria-hidden />
-              <span className="max-xl:sr-only">GitHub</span>
-              <ArrowUpRightIcon aria-hidden className="max-xl:hidden" />
+              <span>GitHub</span>
+              <ArrowUpRightIcon aria-hidden className="opacity-60" />
             </NavigationLink>
           </>
         ) : (
@@ -97,13 +98,14 @@ export function DesktopNavigation({
             </NavigationLink>
           </>
         )}
-        {admin && (
+        {admin ? (
           <NavigationMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant={inResources ? 'secondary' : 'ghost'}
                   aria-current={inResources ? 'location' : undefined}
+                  size="sm"
+                  variant={inResources ? 'secondary' : 'ghost'}
                 >
                   {t('chrome.resources')}
                   <CaretDownIcon aria-hidden data-icon="inline-end" />
@@ -114,8 +116,8 @@ export function DesktopNavigation({
                   {resources.map(({ href, label, Icon }) => (
                     <DropdownMenuItem asChild key={href}>
                       <Link
-                        href={href}
                         aria-current={path === href ? 'page' : undefined}
+                        href={href}
                       >
                         <Icon aria-hidden />
                         {t(label)}
@@ -126,7 +128,7 @@ export function DesktopNavigation({
               </DropdownMenuContent>
             </DropdownMenu>
           </NavigationMenuItem>
-        )}
+        ) : null}
       </NavigationMenuList>
     </NavigationMenu>
   );
@@ -148,7 +150,10 @@ function NavigationLink({
       <NavigationMenuLink
         active={active}
         asChild
-        className={buttonVariants({ variant: active ? 'secondary' : 'ghost' })}
+        className={buttonVariants({
+          size: 'sm',
+          variant: active ? 'secondary' : 'ghost',
+        })}
       >
         <Link
           aria-current={

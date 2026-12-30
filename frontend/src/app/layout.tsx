@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/components/auth/auth-provider';
 import { IntakeDraftProvider } from '@/components/intake/intake-draft-provider';
@@ -18,14 +18,16 @@ import '@vidstack/react/player/styles/default/theme.css';
 import '@vidstack/react/player/styles/default/layouts/video.css';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const inter = Inter({
+  variable: '--font-inter',
   subsets: ['latin'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const jetbrainsMono = JetBrains_Mono({
+  variable: '--font-jetbrains-mono',
   subsets: ['latin'],
+  display: 'swap',
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -45,7 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     appleWebApp: {
       capable: true,
-      statusBarStyle: 'default',
+      statusBarStyle: 'black-translucent',
       title: english ? 'Framefetch' : siteConfig.shortName,
     },
     robots: {
@@ -67,7 +69,7 @@ export default async function RootLayout({
   const initialUser = await readServerSession();
   return (
     <html
-      className={`${geistSans.variable} ${geistMono.variable}`}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
       lang={locale}
       suppressHydrationWarning
     >
@@ -84,13 +86,13 @@ export default async function RootLayout({
             <AuthProvider initialUser={initialUser}>
               <QueryProvider>
                 <IntakeDraftProvider>
-                  <TooltipProvider delayDuration={300}>
+                  <TooltipProvider delayDuration={250}>
                     <BasicLayout>{children}</BasicLayout>
                   </TooltipProvider>
                   <Toaster
                     expand
-                    mobileOffset={{ top: 72, left: 16, right: 16 }}
-                    offset={{ top: 80 }}
+                    mobileOffset={{ top: 68, left: 16, right: 16 }}
+                    offset={{ top: 76 }}
                     position="top-center"
                   />
                 </IntakeDraftProvider>

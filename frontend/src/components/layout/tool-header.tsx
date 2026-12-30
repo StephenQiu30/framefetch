@@ -16,12 +16,15 @@ export function ToolHeader({
 }) {
   return (
     <header
+      className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-4"
       data-slot="tool-header"
-      className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2"
     >
       <div className="flex min-w-0 items-center gap-2">
-        {!home && <BackLink fallbackHref="/" compact />}
-        <Heading id={titleId} className="text-xl font-medium tracking-tight">
+        {!home ? <BackLink compact fallbackHref="/" /> : null}
+        <Heading
+          className="type-page-title truncate text-foreground"
+          id={titleId}
+        >
           {title}
         </Heading>
       </div>

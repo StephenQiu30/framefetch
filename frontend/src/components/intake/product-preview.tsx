@@ -13,6 +13,7 @@ import { SplitLayout } from '@/components/layout/split-layout';
 import MediaCover from '@/components/media/media-cover';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
@@ -77,8 +78,6 @@ export function ProductPreview() {
   useEffect(() => {
     if (previous.current === stage) return;
     previous.current = stage;
-    // A removed or disabled submit button leaves focus on the document.
-    // Don't take it back if the visitor has moved elsewhere during the wait.
     const nextFrame = requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
       panel.current
@@ -96,189 +95,203 @@ export function ProductPreview() {
     setFormat(formats[0]);
     setLanguage(uiLocale);
   }
+
   return (
     <section
       aria-label={en ? 'Workspace preview' : '工作台预览'}
+      className="scroll-mt-24"
       id="preview"
       tabIndex={-1}
-      className="scroll-mt-4 overflow-hidden rounded-xl bg-muted"
     >
-      <Tabs
-        ref={panel}
-        value={stage}
-        onValueChange={(next) => {
-          if (next === 'download') setStep(0);
-          setPhase(next as Stage);
-        }}
-        className="gap-0"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-muted/50 px-3 pt-3 sm:px-6 sm:py-3">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <FilmSlateIcon aria-hidden className="size-5" />
-            {en ? 'Workspace' : '工作台'}
-            <Badge variant="secondary">{en ? 'Demo' : '模拟数据'}</Badge>
-          </div>
-          <TabsList
-            variant="line"
-            aria-label={en ? 'Workflow' : '体验流程'}
-            className="order-last w-full sm:order-none sm:w-auto"
-          >
-            {steps.map(({ id, icon: Icon, ...labels }) => (
-              <TabsTrigger key={id} value={id}>
-                <Icon className="hidden md:block" aria-hidden />
-                {labels[locale]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <Button variant="ghost" size="sm" onClick={restart}>
-            <ArrowCounterClockwiseIcon data-icon="inline-start" aria-hidden />
-            {en ? 'Restart' : '重新体验'}
-          </Button>
-        </div>
-        <TabsContent value="link">
-          <div className="flex flex-col gap-6 p-4 sm:p-8">
-            <IntakeSurface
-              mode="link"
-              sampleDescription={
-                en
-                  ? 'Pick a sample, then inspect its link. This local demo uses no AI credits.'
-                  : '选择样片后点击「解析媒体」。演示仅使用本地数据，不下载文件，也不消耗 AI 额度。'
-              }
+      <Card className="gap-0 overflow-hidden rounded-2xl py-0">
+        <Tabs
+          className="gap-0"
+          onValueChange={(next) => {
+            if (next === 'download') setStep(0);
+            setPhase(next as Stage);
+          }}
+          ref={panel}
+          value={stage}
+        >
+          <CardHeader className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-surface px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <FilmSlateIcon aria-hidden className="size-4 text-brand" />
+              <span>{en ? 'Workspace' : '工作台'}</span>
+              <Badge variant="brand">{en ? 'Demo' : '模拟数据'}</Badge>
+            </div>
+            <TabsList
+              aria-label={en ? 'Workflow' : '体验流程'}
+              className="order-last w-full sm:order-none sm:w-auto"
             >
-              <LinkDownloadForm
-                readOnly
-                busy={phase === 'parsing'}
-                disabled={phase === 'parsing'}
-                invalid={false}
-                hasResult={false}
-                url={`https://example.com/videos/${example.id}`}
-                onInspect={() => setPhase('parsing')}
-              />
-            </IntakeSurface>
-            <RadioGroup
-              aria-label={en ? 'Sample videos' : '选择样片'}
-              disabled={phase === 'parsing'}
-              value={example.id}
-              onValueChange={(id) =>
-                selectExample(
-                  examples.find((item) => item.id === id) ?? examples[0],
-                )
-              }
-              className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-5"
-            >
-              {examples.map((item) => (
-                <Field
-                  key={item.id}
-                  orientation="horizontal"
-                  className="relative"
-                >
-                  <div className="flex w-full flex-row items-center gap-3 sm:flex-col sm:items-stretch">
-                    <div className="w-1/3 overflow-hidden rounded-lg sm:w-full">
-                      <MediaCover
-                        priority
-                        compact
-                        alt=""
-                        src={`/${item.id}.svg`}
-                      />
-                    </div>
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <RadioGroupItem
-                        className="relative z-10"
-                        id={`demo-${item.id}`}
-                        value={item.id}
-                      />
-                      <FieldLabel
-                        className="cursor-pointer after:absolute after:inset-0"
-                        htmlFor={`demo-${item.id}`}
-                      >
-                        {item[locale]}
-                      </FieldLabel>
-                      <span className="ml-auto font-mono text-xs text-muted-foreground">
-                        00:12
-                      </span>
-                    </div>
-                  </div>
-                </Field>
+              {steps.map(({ id, icon: Icon, ...labels }) => (
+                <TabsTrigger key={id} value={id}>
+                  <Icon aria-hidden className="hidden md:block" />
+                  {labels[locale]}
+                </TabsTrigger>
               ))}
-            </RadioGroup>
-          </div>
-        </TabsContent>
-        <TabsContent value="format" className="p-4 sm:p-8">
-          <InspectionWorkspace
-            embedded
-            busy={false}
-            inspection={exampleInspection(example.id, title)}
-            selectedId={format.id}
-            onChange={(id) =>
-              setFormat(formats.find((item) => item.id === id) ?? formats[0])
-            }
-            onCreate={() => {
-              setStep(0);
-              setPhase('download');
-            }}
-            onUseUpload={restart}
-          />
-        </TabsContent>
-        <TabsContent value="download" className="p-4 sm:p-8">
-          <SplitLayout columns="primary">
-            <div className="flex flex-col gap-3">
-              <MediaCover alt={title} src={`/${example.id}.svg`} />
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="mr-auto text-lg font-medium">{title}</h2>
-                <Badge variant="secondary">MP4</Badge>
-                <Badge variant="secondary">{format.display_name}</Badge>
-                <span className="font-mono text-xs text-muted-foreground">
-                  00:12
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col gap-5">
-              <DownloadState job={job} simulated />
-              {complete && (
-                <AnalysisLanguageField
-                  id="sample-language"
-                  language={language}
-                  onChange={setLanguage}
-                  disabled={phase === 'analyzing'}
-                />
-              )}
-              {complete && (
-                <Button
-                  className="mt-auto"
-                  disabled={phase === 'analyzing'}
-                  onClick={() => setPhase('analyzing')}
+            </TabsList>
+            <Button onClick={restart} size="sm" variant="ghost">
+              <ArrowCounterClockwiseIcon aria-hidden data-icon="inline-start" />
+              {en ? 'Restart' : '重新体验'}
+            </Button>
+          </CardHeader>
+
+          <CardContent className="p-0">
+            <TabsContent value="link">
+              <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8">
+                <IntakeSurface
+                  mode="link"
+                  sampleDescription={
+                    en
+                      ? 'Pick a sample, then inspect its link. This local demo uses no AI credits.'
+                      : '选择样片后点击「解析媒体」。演示仅使用本地数据，不下载文件，也不消耗 AI 额度。'
+                  }
                 >
-                  {phase === 'analyzing' ? (
-                    <Spinner aria-hidden data-icon="inline-start" />
-                  ) : (
-                    <SparkleIcon aria-hidden data-icon="inline-start" />
-                  )}
-                  {phase === 'analyzing'
-                    ? en
-                      ? 'Analyzing scenes…'
-                      : '正在分析场景…'
-                    : en
-                      ? 'Start AI analysis'
-                      : '开始 AI 分析'}
-                </Button>
-              )}
-            </div>
-          </SplitLayout>
-        </TabsContent>
-        <TabsContent value="report" className="p-4 sm:p-8">
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <h2 className="text-lg font-semibold">{title}</h2>
-            <Badge variant="secondary">
-              {en ? 'Analysis complete' : '分析完成'}
-            </Badge>
-          </div>
-          <PreviewReport
-            example={example}
-            format={format}
-            language={language}
-          />
-        </TabsContent>
-      </Tabs>
+                  <LinkDownloadForm
+                    busy={phase === 'parsing'}
+                    disabled={phase === 'parsing'}
+                    hasResult={false}
+                    invalid={false}
+                    onInspect={() => setPhase('parsing')}
+                    readOnly
+                    url={`https://example.com/videos/${example.id}`}
+                  />
+                </IntakeSurface>
+                <RadioGroup
+                  aria-label={en ? 'Sample videos' : '选择样片'}
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4"
+                  disabled={phase === 'parsing'}
+                  onValueChange={(id) =>
+                    selectExample(
+                      examples.find((item) => item.id === id) ?? examples[0],
+                    )
+                  }
+                  value={example.id}
+                >
+                  {examples.map((item) => (
+                    <Field
+                      className="relative rounded-xl border border-border bg-surface/60 p-3 transition-colors hover:border-input has-[[data-state=checked]]:border-brand/50 has-[[data-state=checked]]:bg-accent/50"
+                      key={item.id}
+                      orientation="horizontal"
+                    >
+                      <div className="flex w-full flex-row items-center gap-3 sm:flex-col sm:items-stretch">
+                        <div className="w-1/3 overflow-hidden rounded-lg sm:w-full">
+                          <MediaCover
+                            alt=""
+                            compact
+                            priority
+                            src={`/${item.id}.svg`}
+                          />
+                        </div>
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <RadioGroupItem
+                            className="relative z-10"
+                            id={`demo-${item.id}`}
+                            value={item.id}
+                          />
+                          <FieldLabel
+                            className="cursor-pointer after:absolute after:inset-0"
+                            htmlFor={`demo-${item.id}`}
+                          >
+                            {item[locale]}
+                          </FieldLabel>
+                          <span className="ml-auto font-mono text-xs text-muted-foreground">
+                            00:12
+                          </span>
+                        </div>
+                      </div>
+                    </Field>
+                  ))}
+                </RadioGroup>
+              </div>
+            </TabsContent>
+
+            <TabsContent className="p-4 sm:p-6 lg:p-8" value="format">
+              <InspectionWorkspace
+                busy={false}
+                embedded
+                inspection={exampleInspection(example.id, title)}
+                onChange={(id) =>
+                  setFormat(
+                    formats.find((item) => item.id === id) ?? formats[0],
+                  )
+                }
+                onCreate={() => {
+                  setStep(0);
+                  setPhase('download');
+                }}
+                onUseUpload={restart}
+                selectedId={format.id}
+              />
+            </TabsContent>
+
+            <TabsContent className="p-4 sm:p-6 lg:p-8" value="download">
+              <SplitLayout columns="primary">
+                <div className="flex flex-col gap-3">
+                  <MediaCover alt={title} src={`/${example.id}.svg`} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="mr-auto text-base font-medium text-foreground">
+                      {title}
+                    </h2>
+                    <Badge variant="secondary">MP4</Badge>
+                    <Badge variant="outline">{format.display_name}</Badge>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      00:12
+                    </span>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-5">
+                  <DownloadState job={job} simulated />
+                  {complete ? (
+                    <AnalysisLanguageField
+                      disabled={phase === 'analyzing'}
+                      id="sample-language"
+                      language={language}
+                      onChange={setLanguage}
+                    />
+                  ) : null}
+                  {complete ? (
+                    <Button
+                      className="mt-auto"
+                      disabled={phase === 'analyzing'}
+                      onClick={() => setPhase('analyzing')}
+                    >
+                      {phase === 'analyzing' ? (
+                        <Spinner aria-hidden data-icon="inline-start" />
+                      ) : (
+                        <SparkleIcon aria-hidden data-icon="inline-start" />
+                      )}
+                      {phase === 'analyzing'
+                        ? en
+                          ? 'Analyzing scenes…'
+                          : '正在分析场景…'
+                        : en
+                          ? 'Start AI analysis'
+                          : '开始 AI 分析'}
+                    </Button>
+                  ) : null}
+                </div>
+              </SplitLayout>
+            </TabsContent>
+
+            <TabsContent className="p-4 sm:p-6 lg:p-8" value="report">
+              <div className="mb-5 flex flex-wrap items-center gap-3">
+                <h2 className="text-base font-medium text-foreground">
+                  {title}
+                </h2>
+                <Badge variant="success">
+                  {en ? 'Analysis complete' : '分析完成'}
+                </Badge>
+              </div>
+              <PreviewReport
+                example={example}
+                format={format}
+                language={language}
+              />
+            </TabsContent>
+          </CardContent>
+        </Tabs>
+      </Card>
     </section>
   );
 }

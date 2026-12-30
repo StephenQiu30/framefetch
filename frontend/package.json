@@ -38,6 +38,7 @@
     "htmlparser2": "^12.0.0",
     "input-otp": "^1.5.0",
     "marked": "^18.0.14",
+    "motion": "^15.0.3",
     "next": "^16.3.0",
     "next-themes": "^0.4.6",
     "radix-ui": "^1.6.7",

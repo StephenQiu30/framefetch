@@ -15,6 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { Separator } from '@/components/ui/separator';
 
 export const ANALYTICS_CHART_ASPECT = 'aspect-[4/3] w-full';
 export const ANALYTICS_TREND_ASPECT = 'aspect-[4/3] w-full sm:aspect-[4/1]';
@@ -34,8 +35,8 @@ export function AnalyticsChartPanel({
 }) {
   return (
     <Collapsible className="h-full min-w-0">
-      <Card className="min-w-0 h-full" aria-labelledby={`${id}-title`}>
-        <CardHeader className="items-center">
+      <Card aria-labelledby={`${id}-title`} className="h-full min-w-0">
+        <CardHeader className="items-center border-b border-border/80 pb-3.5">
           <CardTitle>
             <h2 id={`${id}-title`}>{title}</h2>
           </CardTitle>
@@ -44,8 +45,8 @@ export function AnalyticsChartPanel({
               <CollapsibleTrigger asChild>
                 <Button
                   aria-label={detailsLabel}
+                  size="icon-sm"
                   title={detailsLabel}
-                  size="icon"
                   variant="ghost"
                 >
                   <TableIcon aria-hidden />
@@ -57,7 +58,8 @@ export function AnalyticsChartPanel({
         <CardContent>{children}</CardContent>
         {details ? (
           <CollapsibleContent>
-            <CardContent>{details}</CardContent>
+            <Separator />
+            <CardContent className="pt-4">{details}</CardContent>
           </CollapsibleContent>
         ) : null}
       </Card>

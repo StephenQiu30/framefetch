@@ -80,7 +80,8 @@ describe('ContentIntakeHero', () => {
       'bg-muted',
     );
     expect(container.querySelector('[data-slot="tabs-list"]')).toHaveClass(
-      'bg-transparent',
+      'border-border',
+      'bg-surface-elevated',
     );
     expect(container.querySelector('[data-slot="tabs-list"]')).toHaveClass(
       'max-w-full',

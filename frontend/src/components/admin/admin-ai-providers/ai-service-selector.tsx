@@ -1,4 +1,5 @@
 import { CheckCircle, Key } from '@phosphor-icons/react';
+import { cn } from 'cn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,38 +33,48 @@ export function AiServiceSelector({
       {items.map((item) => {
         const selected = item.engine === selectedEngine;
         return (
-          <Card key={item.engine} className="justify-between">
+          <Card
+            className={cn(
+              'justify-between transition-colors',
+              selected && 'border-brand/60 bg-surface-elevated/60',
+            )}
+            key={item.engine}
+            size="sm"
+          >
             <CardHeader>
               <CardTitle>
                 <Button
-                  variant={selected ? 'secondary' : 'ghost'}
                   aria-pressed={selected}
-                  onClick={() => onSelect(item)}
-                  type="button"
                   className="w-full justify-start"
+                  onClick={() => onSelect(item)}
+                  size="sm"
+                  type="button"
+                  variant={selected ? 'secondary' : 'ghost'}
                 >
                   {item.display_name}
                 </Button>
               </CardTitle>
               <CardDescription className="flex flex-col gap-2 pt-2">
-                <span className="break-all">{item.model}</span>
-                <span>
+                <span className="font-mono text-xs break-all text-foreground/90">
+                  {item.model}
+                </span>
+                <span className="text-xs">
                   {item.supports_vision
                     ? '支持视频与文档 Skill'
                     : '仅支持文本与剧本 Skill'}
                 </span>
                 {item.is_active ? (
-                  <Badge>
+                  <Badge variant="success">
                     <CheckCircle aria-hidden weight="fill" />
                     当前启用
                   </Badge>
                 ) : item.credential_configured ? (
-                  <Badge variant="secondary">
+                  <Badge variant="brand">
                     <Key aria-hidden />
                     已配置密钥
                   </Badge>
                 ) : (
-                  <Badge variant="secondary">未配置</Badge>
+                  <Badge variant="outline">未配置</Badge>
                 )}
               </CardDescription>
             </CardHeader>

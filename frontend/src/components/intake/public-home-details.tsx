@@ -1,13 +1,12 @@
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr/CheckCircle';
 import { Badge } from '@/components/ui/badge';
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from '@/components/ui/item';
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 
 type Capability = readonly [
   eyebrow: string,
@@ -15,59 +14,56 @@ type Capability = readonly [
   description: string,
 ];
 type WorkflowStep = readonly [title: string, description: string];
+
 export function PublicHomeCapabilities({
   items,
 }: {
   items: readonly Capability[];
 }) {
   return (
-    <ItemGroup className="grid gap-6 md:grid-cols-3">
+    <ul className="grid gap-4 md:grid-cols-3">
       {items.map(([eyebrow, title, description]) => (
-        <Item
-          key={title}
-          className="items-start"
-          variant="muted"
-          role="listitem"
-        >
-          <ItemContent>
-            <Badge className="w-fit" variant="secondary">
-              {eyebrow}
-            </Badge>
-            <ItemTitle>
-              <h3>{title}</h3>
-            </ItemTitle>
-            <ItemDescription className="line-clamp-none">
-              {description}
-            </ItemDescription>
-          </ItemContent>
-        </Item>
+        <li key={title}>
+          <Card className="h-full" size="sm">
+            <CardHeader>
+              <Badge className="mb-1 w-fit" variant="brand">
+                {eyebrow}
+              </Badge>
+              <CardTitle>
+                <h3>{title}</h3>
+              </CardTitle>
+              <CardDescription>{description}</CardDescription>
+            </CardHeader>
+          </Card>
+        </li>
       ))}
-    </ItemGroup>
+    </ul>
   );
 }
+
 export function PublicHomeSafeguards({ items }: { items: readonly string[] }) {
   return (
-    <ItemGroup className="gap-3">
-      {items.map((item) => (
-        <Item
-          className="flex-nowrap items-start"
-          key={item}
-          variant="default"
-          role="listitem"
-        >
-          <ItemMedia variant="icon">
-            <CheckCircleIcon aria-hidden />
-          </ItemMedia>
-          <ItemContent>
-            <ItemDescription className="line-clamp-none">
-              {item}
-            </ItemDescription>
-          </ItemContent>
-        </Item>
-      ))}
-    </ItemGroup>
+    <Card size="sm">
+      <CardContent>
+        <ul className="flex flex-col gap-3">
+          {items.map((item) => (
+            <li
+              className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground"
+              key={item}
+            >
+              <CheckCircleIcon
+                aria-hidden
+                className="mt-0.5 size-4 shrink-0 text-success"
+              />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
+
 export function PublicHomeWorkflow({
   items,
   label,
@@ -76,23 +72,19 @@ export function PublicHomeWorkflow({
   label: string;
 }) {
   return (
-    <ol aria-label={label} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+    <ol aria-label={label} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {items.map(([title, description], index) => (
-        <Item asChild key={title} className="items-start">
-          <li>
-            <ItemMedia>
-              <Badge variant="secondary">
+        <li key={title}>
+          <Card className="h-full" size="sm">
+            <CardHeader>
+              <Badge className="mb-1 w-fit font-mono" variant="outline">
                 {String(index + 1).padStart(2, '0')}
               </Badge>
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{title}</ItemTitle>
-              <ItemDescription className="line-clamp-none">
-                {description}
-              </ItemDescription>
-            </ItemContent>
-          </li>
-        </Item>
+              <CardTitle>{title}</CardTitle>
+              <CardDescription>{description}</CardDescription>
+            </CardHeader>
+          </Card>
+        </li>
       ))}
     </ol>
   );

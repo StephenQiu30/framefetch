@@ -158,15 +158,11 @@ describe('PublicHome', () => {
       expect(question).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('groups only the guest preview in a single card', () => {
+  it('groups the guest preview inside a structured card', () => {
     const { container } = render(<PublicHome />);
 
-    expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
     expect(
       container.querySelector('#preview [data-slot="card"]'),
     ).toContainElement(screen.getByLabelText('公开视频地址'));
-    expect(
-      container.querySelector('[data-slot="separator"]'),
-    ).not.toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@ import { CaretDownIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { adminDestinations } from '@/components/layout/admin-destinations';
 import { PageNavigation } from '@/components/layout/page-navigation';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,33 +31,42 @@ export function AdminPageNavigation({
   const t = useT();
   return (
     <PageNavigation
-      fallbackHref={fallbackHref}
       action={
         <>
           <NavigationMenu
-            viewport={false}
             aria-label={t('chrome.admin')}
-            className="hidden max-w-none lg:flex"
+            className="hidden max-w-none xl:flex"
+            viewport={false}
           >
-            <NavigationMenuList>
-              {adminDestinations.map(({ href, labelKey, icon: Icon }) => (
-                <NavigationMenuItem key={href}>
-                  <NavigationMenuLink asChild active={current === href}>
-                    <Link
-                      href={href}
-                      aria-current={current === href ? 'page' : undefined}
+            <NavigationMenuList className="gap-1">
+              {adminDestinations.map(({ href, labelKey, icon: Icon }) => {
+                const active = current === href;
+                return (
+                  <NavigationMenuItem key={href}>
+                    <NavigationMenuLink
+                      active={active}
+                      asChild
+                      className={buttonVariants({
+                        size: 'sm',
+                        variant: active ? 'secondary' : 'ghost',
+                      })}
                     >
-                      <Icon aria-hidden />
-                      {t(labelKey)}
-                    </Link>
-                  </NavigationMenuLink>
-                </NavigationMenuItem>
-              ))}
+                      <Link
+                        aria-current={active ? 'page' : undefined}
+                        href={href}
+                      >
+                        <Icon aria-hidden />
+                        {t(labelKey)}
+                      </Link>
+                    </NavigationMenuLink>
+                  </NavigationMenuItem>
+                );
+              })}
             </NavigationMenuList>
           </NavigationMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="lg:hidden">
+              <Button className="xl:hidden" size="sm" variant="outline">
                 {t('chrome.admin')}
                 <CaretDownIcon aria-hidden data-icon="inline-end" />
               </Button>
@@ -68,8 +77,8 @@ export function AdminPageNavigation({
                 {adminDestinations.map(({ href, labelKey, icon: Icon }) => (
                   <DropdownMenuItem asChild key={href}>
                     <Link
-                      href={href}
                       aria-current={current === href ? 'page' : undefined}
+                      href={href}
                     >
                       <Icon aria-hidden />
                       {t(labelKey)}
@@ -81,6 +90,7 @@ export function AdminPageNavigation({
           </DropdownMenu>
         </>
       }
+      fallbackHref={fallbackHref}
     />
   );
 }

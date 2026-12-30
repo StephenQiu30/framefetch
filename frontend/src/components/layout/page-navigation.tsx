@@ -21,12 +21,14 @@ export function PageNavigation({
   fallbackHref: string;
   breadcrumbs?: { label: string; href?: string }[];
 }) {
-  const className = 'mb-6 flex h-8 items-center justify-between gap-4';
-  if (breadcrumbs)
+  const rowClass =
+    'mb-6 flex min-h-9 items-center justify-between gap-4 border-b border-border/80 pb-3';
+
+  if (breadcrumbs) {
     return (
       <Breadcrumb
         aria-label="面包屑"
-        className={className}
+        className={rowClass}
         data-slot="page-navigation"
       >
         <BreadcrumbList>
@@ -48,12 +50,10 @@ export function PageNavigation({
         {action}
       </Breadcrumb>
     );
+  }
+
   return (
-    <nav
-      aria-label="页面导航"
-      className={className}
-      data-slot="page-navigation"
-    >
+    <nav aria-label="页面导航" className={rowClass} data-slot="page-navigation">
       <BackLink className="-ml-2" fallbackHref={fallbackHref} />
       {action}
     </nav>

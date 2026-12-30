@@ -1,12 +1,14 @@
 'use client';
+
 import { useRef, useState } from 'react';
 import AnalysisSceneList from '@/components/analysis/analysis-scene-list';
 import { SplitLayout } from '@/components/layout/split-layout';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useLocale } from '@/lib/i18n/i18n-provider';
 import type { examples, formats } from './preview-data';
-import styles from './public-home.module.css';
 
 export function PreviewReport({
   example,
@@ -25,58 +27,62 @@ export function PreviewReport({
   const shot = shots[index];
   const [title, scale, movement, description, slug, script] =
     language === 'en-US' ? shot.en : shot.zh;
+
   return (
     <SplitLayout columns="primary">
       <div className="flex flex-col gap-3">
         <div
-          role="img"
-          ref={frame}
-          tabIndex={-1}
           aria-label={title}
-          className={`${styles.frame} rounded-lg`}
+          className="aspect-video w-full overflow-hidden rounded-xl border border-border bg-surface-elevated bg-cover bg-center shadow-xs transition-all"
+          ref={frame}
+          role="img"
           style={{ ...shot.style, backgroundImage }}
+          tabIndex={-1}
         />
         <ToggleGroup
-          type="single"
-          spacing={2}
           aria-label={en ? 'Choose shot' : '选择镜头'}
           className="w-full"
-          value={String(index)}
           onValueChange={(value) => {
             if (value) setIndex(Number(value));
           }}
+          spacing={2}
+          type="single"
+          value={String(index)}
         >
           {shots.map((item, i) => (
             <ToggleGroupItem
+              className="flex-1 gap-2"
               key={item.start}
               value={String(i)}
-              className="flex-1"
             >
               <span
                 aria-hidden
-                className={`${styles.frame} hidden w-9 rounded-sm sm:block`}
+                className="hidden aspect-video w-9 shrink-0 rounded-sm border border-border bg-cover bg-center sm:block"
                 style={{ ...item.style, backgroundImage }}
               />
-              {item.start}
+              <span className="font-mono text-xs">{item.start}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
-      <Tabs defaultValue="shots" className="gap-4">
-        <TabsList variant="line" aria-label={en ? 'Project views' : '项目视图'}>
-          <TabsTrigger value="shots">
-            {en ? 'Storyboard' : '分镜分析'}
-          </TabsTrigger>
-          <TabsTrigger value="script">{en ? 'Script' : '剧本'}</TabsTrigger>
-          <TabsTrigger value="media">{en ? 'Media' : '素材信息'}</TabsTrigger>
-        </TabsList>
-        <div aria-live="polite" className="flex flex-col gap-2">
-          <span className="font-mono text-xs text-muted-foreground">
-            0{index + 1} / 03　 {shot.start} – {shot.end}
-          </span>
+
+      <Tabs className="gap-4" defaultValue="shots">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList aria-label={en ? 'Project views' : '项目视图'}>
+            <TabsTrigger value="shots">
+              {en ? 'Storyboard' : '分镜分析'}
+            </TabsTrigger>
+            <TabsTrigger value="script">{en ? 'Script' : '剧本'}</TabsTrigger>
+            <TabsTrigger value="media">{en ? 'Media' : '素材信息'}</TabsTrigger>
+          </TabsList>
+          <Badge aria-live="polite" className="font-mono" variant="outline">
+            0{index + 1} / 03 · {shot.start} – {shot.end}
+          </Badge>
         </div>
+
         <TabsContent value="shots">
           <AnalysisSceneList
+            onSelectTime={() => frame.current?.focus()}
             scenes={[
               {
                 id: shot.start,
@@ -93,37 +99,53 @@ export function PreviewReport({
                 evidence_shot_ids: [],
               },
             ]}
-            onSelectTime={() => frame.current?.focus()}
           />
         </TabsContent>
+
         <TabsContent value="script">
-          <h3 className="font-mono text-sm">{slug}</h3>
-          <p className="mt-3 text-sm leading-7 text-muted-foreground">
-            {script}
-          </p>
+          <Card size="sm">
+            <CardContent className="flex flex-col gap-3">
+              <h3 className="font-mono text-xs font-medium text-foreground">
+                {slug}
+              </h3>
+              <p className="text-sm leading-7 text-muted-foreground">
+                {script}
+              </p>
+            </CardContent>
+          </Card>
         </TabsContent>
+
         <TabsContent value="media">
-          <dl className="flex flex-col gap-3 text-sm">
-            {[
-              [en ? 'Source' : '源文件', `${example.id}.mp4`],
-              [
-                en ? 'Resolution' : '分辨率',
-                [format.plan.width, format.plan.height].join(' × '),
-              ],
-              [en ? 'Frame rate' : '帧率', '24 fps'],
-              [
-                en ? 'Shot length' : '镜头时长',
-                `${String(
-                  Number(shot.end.slice(3)) - Number(shot.start.slice(3)),
-                )} s`,
-              ],
-            ].map(([key, value]) => (
-              <div key={key} className="flex justify-between gap-2">
-                <dt className="text-muted-foreground">{key}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <Card size="sm">
+            <CardContent>
+              <dl className="flex flex-col gap-3 text-sm">
+                {[
+                  [en ? 'Source' : '源文件', `${example.id}.mp4`],
+                  [
+                    en ? 'Resolution' : '分辨率',
+                    [format.plan.width, format.plan.height].join(' × '),
+                  ],
+                  [en ? 'Frame rate' : '帧率', '24 fps'],
+                  [
+                    en ? 'Shot length' : '镜头时长',
+                    `${String(
+                      Number(shot.end.slice(3)) - Number(shot.start.slice(3)),
+                    )} s`,
+                  ],
+                ].map(([key, value]) => (
+                  <div
+                    className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 last:border-b-0 last:pb-0"
+                    key={key}
+                  >
+                    <dt className="text-muted-foreground">{key}</dt>
+                    <dd className="font-mono text-xs text-foreground">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </SplitLayout>

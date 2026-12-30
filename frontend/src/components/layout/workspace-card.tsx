@@ -1,10 +1,17 @@
+import { cn } from 'cn';
 import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-export function WorkspaceCard({ children }: { children: ReactNode }) {
+export function WorkspaceCard({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <Card className="min-w-0 bg-muted p-4 sm:p-6 lg:px-8 lg:py-5">
+    <Card className={cn('min-w-0 p-4 sm:p-5 lg:p-6', className)}>
       {children}
     </Card>
   );
@@ -19,9 +26,9 @@ export function WorkspaceTabList({
 }) {
   return (
     <TabsList
-      data-workspace-tabs=""
       aria-label={label}
-      className="flex w-full max-w-full gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto sm:w-fit sm:gap-6"
+      className="flex w-full max-w-full flex-wrap justify-start sm:w-fit"
+      data-workspace-tabs=""
     >
       {children}
     </TabsList>
@@ -39,9 +46,9 @@ export function WorkspaceTab({
 }) {
   return (
     <TabsTrigger
-      value={value}
+      className="min-w-0 flex-none px-2.5 sm:px-3"
       disabled={disabled}
-      className="h-11 min-w-0 rounded-sm px-0 text-xs data-active:shadow-none sm:h-8 sm:text-[13px] max-sm:[&_svg]:hidden max-sm:whitespace-normal max-sm:leading-tight"
+      value={value}
     >
       {children}
     </TabsTrigger>

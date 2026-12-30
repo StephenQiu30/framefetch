@@ -10,7 +10,6 @@ import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
 import { PageNavigation } from '@/components/layout/page-navigation';
-
 import ScreenplayAnalysisPanel from '@/components/screenplay/screenplay-analysis-panel';
 import { ScreenplayDocumentDeleteDialog } from '@/components/screenplay/screenplay-document-delete-dialog';
 import {
@@ -27,6 +26,7 @@ import { ScreenplayUploadDialog } from '@/components/screenplay/screenplay-uploa
 import { useScreenplayDocument } from '@/components/screenplay/use-screenplay-document';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { ImportStatusCode } from '@/lib/import-status';
@@ -53,7 +53,7 @@ const tocSkeletonKeys = [
   'toc-6',
 ] as const;
 
-const workspaceClassName = 'mt-6 flex flex-col gap-6 pt-5';
+const workspaceClassName = 'mt-6 flex flex-col gap-6';
 const headerActionsClassName = 'flex flex-wrap items-center gap-2';
 const previewColumnClassName = 'w-full min-w-0';
 const tocColumnClassName = 'min-w-0';
@@ -76,6 +76,7 @@ export default function ScreenplayDocumentDetailView({
     () => extractMarkdownHeadings(state.document?.preview ?? ''),
     [state.document?.preview],
   );
+
   async function remove() {
     setDeleting(true);
     setActionError(null);
@@ -98,6 +99,7 @@ export default function ScreenplayDocumentDetailView({
       setDeleting(false);
     }
   }
+
   if (state.loading && !state.document) return <DocumentDetailSkeleton />;
   if (state.error && !state.document) {
     return <DocumentDetailError error={state.error} onRetry={state.refresh} />;
@@ -108,26 +110,16 @@ export default function ScreenplayDocumentDetailView({
       <PageNavigation fallbackHref="/documents" />
       {state.error || actionError ? (
         <FeedbackNotice
-          presentation="toast"
-          onRetry={state.error ? state.refresh : undefined}
           description={state.error ?? actionError ?? ''}
+          onRetry={state.error ? state.refresh : undefined}
+          presentation="toast"
           title={state.error ? '无法读取剧本文档' : '操作未完成'}
           tone="error"
         />
       ) : null}
       {state.document ? (
-        <>
+        <div className="flex flex-col gap-6">
           <PageHeader
-            title={
-              <span className="[overflow-wrap:anywhere]">
-                {state.document.title}
-              </span>
-            }
-            description={
-              <span className="[overflow-wrap:anywhere]">
-                {state.document.original_filename}
-              </span>
-            }
             action={
               <div className={headerActionsClassName}>
                 {state.document.status === ImportStatusCode.Uploading &&
@@ -137,8 +129,9 @@ export default function ScreenplayDocumentDetailView({
                 <Button
                   disabled={state.loading}
                   onClick={state.refresh}
+                  size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                 >
                   {state.loading ? (
                     <Spinner aria-hidden data-icon="inline-start" />
@@ -153,21 +146,36 @@ export default function ScreenplayDocumentDetailView({
                 />
               </div>
             }
+            description={
+              <span className="font-mono text-xs [overflow-wrap:anywhere]">
+                {state.document.original_filename}
+              </span>
+            }
+            title={
+              <span className="[overflow-wrap:anywhere]">
+                {state.document.title}
+              </span>
+            }
           />
-          <div className="mt-4 flex flex-wrap items-center gap-3 py-3">
+
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface/60 px-4 py-3">
             <Badge
               aria-live="polite"
-              variant={documentStatusVariant(state.document.status)}
+              variant={
+                state.document.status === ImportStatusCode.Ready
+                  ? 'success'
+                  : documentStatusVariant(state.document.status)
+              }
             >
               {documentStatusLabels[state.document.status]}
             </Badge>
             <div className="flex flex-wrap gap-2">
               {state.document.status === ImportStatusCode.Ready ? (
-                <Button asChild>
+                <Button asChild size="sm">
                   <a href="#document-analysis">前往文档分析</a>
                 </Button>
               ) : null}
-              <Button asChild variant="ghost">
+              <Button asChild size="sm" variant="ghost">
                 <Link
                   href={`/history/activity?document_id=${encodeURIComponent(documentId)}`}
                 >
@@ -176,7 +184,13 @@ export default function ScreenplayDocumentDetailView({
               </Button>
             </div>
           </div>
-          <ScreenplayDocumentMetadata document={state.document} />
+
+          <Card size="sm">
+            <CardContent>
+              <ScreenplayDocumentMetadata document={state.document} />
+            </CardContent>
+          </Card>
+
           <div
             className={workspaceClassName}
             data-testid="screenplay-document-workspace"
@@ -184,21 +198,24 @@ export default function ScreenplayDocumentDetailView({
             <div className={tocColumnClassName}>
               <ScreenplayDocumentToc headings={headings} />
             </div>
-            <div className={previewColumnClassName}>
-              <ScreenplayDocumentPreview
-                document={state.document}
-                headings={headings}
-              />
-            </div>
+            <Card className={previewColumnClassName}>
+              <CardContent>
+                <ScreenplayDocumentPreview
+                  document={state.document}
+                  headings={headings}
+                />
+              </CardContent>
+            </Card>
           </div>
+
           {state.document.status === ImportStatusCode.Ready ? (
             <ScreenplayAnalysisPanel
-              documentId={documentId}
               analysisId={analysisId}
+              documentId={documentId}
               pollIntervalMs={pollIntervalMs}
             />
           ) : null}
-        </>
+        </div>
       ) : null}
     </div>
   );
@@ -212,46 +229,41 @@ export function DocumentDetailSkeleton() {
       </span>
       <PageNavigation fallbackHref="/documents" />
       <PageHeader
-        title="剧本文档"
-        description="正在读取剧本文档"
         action={
           <div className={headerActionsClassName}>
             <Skeleton className="h-8 w-full sm:w-16" />
             <Skeleton className="h-8 w-full sm:w-24" />
           </div>
         }
+        description="正在读取剧本文档"
+        title="剧本文档"
       />
       <div className="mt-6">
-        <Skeleton className="h-8 w-52" />
+        <Skeleton className="h-12 w-full rounded-xl" />
       </div>
-      <div className="mt-8">
-        <Skeleton className="h-6 w-24" />
-        <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:grid-cols-8">
-          {metadataSkeletonKeys.map((key) => (
-            <div className="flex flex-col gap-2" key={key}>
-              <Skeleton className="h-3 w-14" />
-              <Skeleton className="h-4 w-20" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <Card className="mt-6" size="sm">
+        <CardContent>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-8">
+            {metadataSkeletonKeys.map((key) => (
+              <div className="flex flex-col gap-2" key={key}>
+                <Skeleton className="h-3 w-14" />
+                <Skeleton className="h-4 w-20" />
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
       <div className={workspaceClassName}>
         <div className={tocColumnClassName}>
-          <div>
-            <Skeleton className="h-5 w-16" />
-          </div>
+          <Skeleton className="h-5 w-16" />
           <div className="mt-3 flex flex-col gap-3">
             {tocSkeletonKeys.map((key) => (
               <Skeleton className="h-4 w-full" key={key} />
             ))}
           </div>
         </div>
-        <div className={previewColumnClassName}>
-          <div className="flex items-baseline justify-between gap-4">
-            <Skeleton className="h-6 w-28" />
-            <Skeleton className="h-4 w-20" />
-          </div>
-          <div className="mt-4 flex flex-col gap-6">
+        <Card className={previewColumnClassName}>
+          <CardContent className="flex flex-col gap-6">
             {['first', 'second', 'third', 'fourth'].map((key) => (
               <div className="flex flex-col gap-3" key={key}>
                 <Skeleton className="h-6 w-3/5" />
@@ -260,8 +272,8 @@ export function DocumentDetailSkeleton() {
                 <Skeleton className="h-5 w-4/5" />
               </div>
             ))}
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

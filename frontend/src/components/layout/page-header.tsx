@@ -24,22 +24,20 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      data-slot="page-header"
       className={cn(
         'flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6',
         className,
       )}
+      data-slot="page-header"
     >
-      <div className="min-w-0 max-w-4xl [overflow-wrap:anywhere]">
+      <div className="min-w-0 max-w-3xl [overflow-wrap:anywhere]">
         <Title
-          data-slot="page-title"
           className={cn(
-            'text-balance font-medium tracking-tight',
-            size === 'lg'
-              ? 'text-3xl sm:text-[2.125rem]'
-              : 'text-2xl sm:text-3xl',
+            'text-balance font-medium tracking-[-0.028em] text-foreground',
+            size === 'lg' ? 'type-section' : 'type-page-title',
             titleClassName,
           )}
+          data-slot="page-title"
           id={titleId}
         >
           {title}
@@ -47,7 +45,7 @@ export function PageHeader({
         {description ? (
           <p
             className={cn(
-              'mt-3 max-w-prose text-pretty leading-relaxed text-muted-foreground',
+              'mt-2.5 max-w-prose text-pretty leading-relaxed text-muted-foreground',
               size === 'lg' ? 'text-base' : 'text-sm',
             )}
           >
@@ -56,7 +54,7 @@ export function PageHeader({
         ) : null}
       </div>
       {action ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 [&>*]:max-w-full md:justify-end md:pt-0.5 md:shrink-0 md:max-w-1/2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 [&>*]:max-w-full md:max-w-1/2 md:shrink-0 md:justify-end">
           {action}
         </div>
       ) : null}

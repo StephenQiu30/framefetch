@@ -14,6 +14,7 @@ import { MobileNavigation } from '@/components/layout/mobile-navigation';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import GradualBlur from '@/components/react-bits/GradualBlur';
 import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { displayError } from '@/lib/request-error';
 import { isPublicPage } from '@/lib/site';
@@ -23,19 +24,17 @@ function BrandLink() {
   return (
     <Link
       aria-label={t('chrome.homeLabel')}
-      className="focus-ring mr-auto inline-flex min-w-0 items-center gap-2 rounded-md text-lg font-semibold tracking-tight"
+      className="focus-ring mr-auto inline-flex min-w-0 items-center gap-2.5 rounded-md text-base font-medium tracking-[-0.025em] text-foreground transition-opacity hover:opacity-90"
       href="/"
     >
       <Image
         alt=""
         aria-hidden
-        className="size-8 shrink-0"
-        height={32}
-        // Always above the fold: lazy loading made the brand mark pop in
-        // after every navigation.
+        className="size-7 shrink-0"
+        height={28}
         loading="eager"
         src="/logo.svg"
-        width={32}
+        width={28}
       />
       <span className="truncate max-sm:[&:lang(en)]:sr-only">
         {t('chrome.brand')}
@@ -71,27 +70,30 @@ function SiteHeader() {
 
   return (
     <header
+      className="sticky top-0 z-40 shrink-0 border-b border-border bg-background/75 backdrop-blur-xl"
       data-slot="navbar"
-      className="sticky top-0 z-40 shrink-0 bg-background"
     >
-      <div className="content-shell flex h-16 items-center gap-2 lg:gap-5">
+      <div className="content-shell flex h-[72px] items-center gap-3 lg:gap-6">
         <BrandLink />
-        {!headerAuthPending && !authView && (
+        {!headerAuthPending && !authView ? (
           <DesktopNavigation
+            admin={user?.role === 'admin'}
             pathname={pathname}
             publicView={publicView}
-            admin={user?.role === 'admin'}
           />
-        )}
+        ) : null}
+        {!headerAuthPending && !authView ? (
+          <Separator className="hidden h-4 lg:block" orientation="vertical" />
+        ) : null}
         <div
           aria-busy={(headerAuthPending && loading) || undefined}
-          className="flex shrink-0 items-center justify-end gap-1"
+          className="flex shrink-0 items-center justify-end gap-1.5"
           data-slot="header-actions"
         >
           {headerAuthPending ? (
             <div
               aria-hidden
-              className="h-9 w-32"
+              className="h-8 w-32"
               data-slot="header-auth-pending"
             />
           ) : (
@@ -104,14 +106,18 @@ function SiteHeader() {
               </div>
               <LocaleToggle />
               <ThemeToggle />
-              {!authView && (
+              {!authView ? (
                 <>
                   {publicView ? (
                     <>
-                      <Button asChild variant="ghost">
+                      <Button asChild size="sm" variant="ghost">
                         <Link href="/user/login">{t('chrome.login')}</Link>
                       </Button>
-                      <Button asChild className="hidden sm:inline-flex">
+                      <Button
+                        asChild
+                        className="hidden sm:inline-flex"
+                        size="pill"
+                      >
                         <Link href="/user/register">
                           {t('home.createAccount')}
                         </Link>
@@ -136,7 +142,7 @@ function SiteHeader() {
                     user={user}
                   />
                 </>
-              )}
+              ) : null}
             </>
           )}
         </div>
@@ -145,10 +151,10 @@ function SiteHeader() {
         autoHide
         className="hidden lg:motion-safe:block forced-colors:hidden print:hidden"
         duration={0.14}
-        height="0.875rem"
-        layers={3}
+        height="1rem"
+        layers={4}
         position="top"
-        strength={0.42}
+        strength={0.45}
         style={{ position: 'absolute', top: '100%' }}
         target="page"
         zIndex={0}

@@ -41,6 +41,7 @@ export default function FormatPicker({
         above_60: 'High frame rate',
       }
     : zhFpsLabels;
+
   if (!formats.length) {
     return (
       <PageEmptyNotice
@@ -55,19 +56,22 @@ export default function FormatPicker({
   return (
     <RadioGroup
       aria-label={en ? 'Choose download quality' : '选择下载版本'}
-      className={cn('min-h-0 gap-1 p-1', !singleColumn && 'sm:grid-cols-2')}
+      className={cn('min-h-0 gap-2', !singleColumn && 'sm:grid-cols-2')}
       onValueChange={onChange}
       value={selectedId}
     >
       {formats.map((format) => {
         const plan = format.plan;
         return (
-          <FieldLabel className="w-full" key={format.id} htmlFor={format.id}>
+          <FieldLabel
+            className="w-full cursor-pointer rounded-lg border border-border bg-surface/60 px-3 py-2.5 transition-colors hover:border-input hover:bg-accent/40 has-[[data-state=checked]]:border-brand/60 has-[[data-state=checked]]:bg-accent/70"
+            htmlFor={format.id}
+            key={format.id}
+          >
             <Field orientation="horizontal">
               <RadioGroupItem
-                className="border-muted-foreground"
-                aria-labelledby={`${format.id}-label`}
                 aria-describedby={`${format.id}-description`}
+                aria-labelledby={`${format.id}-label`}
                 id={format.id}
                 value={format.id}
               />
@@ -75,7 +79,10 @@ export default function FormatPicker({
                 <FieldTitle id={`${format.id}-label`}>
                   {format.display_name}
                 </FieldTitle>
-                <FieldDescription id={`${format.id}-description`}>
+                <FieldDescription
+                  className="font-mono text-xs"
+                  id={`${format.id}-description`}
+                >
                   {plan
                     ? `${plan.width}×${plan.height} · ${plan.video_codec_family.toUpperCase()} · ${audioCodecLabel(plan.audio_codec_family)} · ${fpsLabels[plan.fps_bucket]}`
                     : mediaKind === 'video_collection'

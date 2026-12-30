@@ -40,18 +40,29 @@
   },
   "overrides": [
     {
-      "includes": ["src/components/ui/**"],
+      "includes": ["src/components/ui/**", "src/components/react-bits/**"],
       "linter": {
         "rules": {
           "a11y": {
             "useSemanticElements": "off",
-            "useKeyWithClickEvents": "off"
+            "useKeyWithClickEvents": "off",
+            "noStaticElementInteractions": "off",
+            "noAriaHiddenOnFocusable": "off"
           },
           "suspicious": {
-            "noArrayIndexKey": "off"
+            "noArrayIndexKey": "off",
+            "useIterableCallbackReturn": "off",
+            "noDocumentCookie": "off"
           },
           "security": {
             "noDangerouslySetInnerHtml": "off"
+          },
+          "correctness": {
+            "useExhaustiveDependencies": "off",
+            "useHookAtTopLevel": "off"
+          },
+          "style": {
+            "useExponentiationOperator": "off"
           }
         }
       }

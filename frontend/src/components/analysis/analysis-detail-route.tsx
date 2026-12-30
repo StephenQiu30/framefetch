@@ -8,6 +8,7 @@ import { getAnalysisHistoryRecord, listAnalysisRuns } from '@/api/analyses';
 import AnalysisDeleteDialog from '@/components/analysis/analysis-delete-dialog';
 import AnalysisNativeReport from '@/components/analysis/analysis-native-report';
 import {
+  AnalysisStatusCode,
   stageLabels,
   statusLabels,
 } from '@/components/analysis/analysis-panel-model';
@@ -32,9 +33,14 @@ import {
   PagePagination,
 } from '@/components/layout/page-pagination';
 import { TableDateTime } from '@/components/layout/table-date-time';
+import StatusMark, {
+  type StatusMarkStatus,
+} from '@/components/react-bits/StatusMark';
 import { ScreenplayResultView } from '@/components/screenplay/screenplay-result-view';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,20 +48,30 @@ import { localizedErrorMessage } from '@/lib/error-messages';
 import { privateQueryKey } from '@/lib/query-keys';
 import { displayError } from '@/lib/request-error';
 
+function toStatusMark(status: API.AnalysisStatus): StatusMarkStatus {
+  if (status === AnalysisStatusCode.Succeeded) return 'done';
+  if (status === AnalysisStatusCode.Failed) return 'failed';
+  if (status === AnalysisStatusCode.Cancelled) return 'cancelled';
+  if (status === AnalysisStatusCode.Queued) return 'pending';
+  return 'running';
+}
+
 export default function AnalysisDetailRoute() {
   const id = useSearchParams().get('analysisId')?.trim();
   return (
     <div className="tool-detail">
       <PageNavigation fallbackHref="/history/activity" />
       {id ? (
-        <AnalysisDetail key={id} id={id} />
+        <AnalysisDetail id={id} key={id} />
       ) : (
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-6">
           <PageHeader title="AI 分析详情" />
-          <PageEmptyNotice
-            title="缺少分析记录"
-            description="请从我的处理记录选择一条分析记录。"
-          />
+          <Card className="p-6">
+            <PageEmptyNotice
+              description="请从我的处理记录选择一条分析记录。"
+              title="缺少分析记录"
+            />
+          </Card>
         </div>
       )}
     </div>
@@ -71,24 +87,24 @@ function AnalysisDetail({ id }: { id: string }) {
   if (record.isPending)
     return (
       <div
+        aria-label="正在读取分析记录"
         className="flex flex-col gap-6"
         role="status"
-        aria-label="正在读取分析记录"
       >
         <PageHeader title="AI 分析详情" />
         <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="aspect-video w-full" />
+        <Skeleton className="aspect-video w-full rounded-xl" />
       </div>
     );
   if (record.error && !record.data)
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <PageHeader title="AI 分析详情" />
         <PageErrorNotice
-          title="分析记录不可用"
-          titleAs="h2"
           message={displayError(record.error)}
           onRetry={() => void record.refetch()}
+          title="分析记录不可用"
+          titleAs="h2"
         />
       </div>
     );
@@ -133,6 +149,7 @@ function AnalysisDetailContent({
     Boolean(record.download_id) &&
     !record.document_id &&
     record.source_availability === 'available';
+
   function reviewTime(timeMs: number) {
     if (
       !sourceHref ||
@@ -145,135 +162,175 @@ function AnalysisDetailContent({
     markNavigationPush(target);
     router.push(target);
   }
+
   const allHref = record.document_id
     ? `/history/activity?document_id=${encodeURIComponent(record.document_id)}`
     : record.download_id
       ? `/history/activity?download_id=${encodeURIComponent(record.download_id)}`
       : '/history/activity';
+
   return (
-    <>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        title={<span className="[overflow-wrap:anywhere]">{record.title}</span>}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="ghost">
+            <Button asChild size="sm" variant="ghost">
               <Link href={allHref}>查看本素材全部记录</Link>
             </Button>
             {sourceHref && record.source_availability === 'available' ? (
-              <Button asChild variant="ghost">
+              <Button asChild size="sm" variant="secondary">
                 <Link href={sourceHref}>查看源文件 / 新建分析</Link>
               </Button>
             ) : null}
           </div>
         }
         description={`${historyRecordLabel(record)} · ${skillName} · ${record.output_language}`}
+        title={<span className="[overflow-wrap:anywhere]">{record.title}</span>}
       />
+
       {record.source_availability === 'unavailable' ? (
-        <ItemDescription className="line-clamp-none mt-4">
-          源文件不可用，无法重新执行；已有分析结果仍可查看。
-        </ItemDescription>
+        <Alert>
+          <AlertDescription>
+            源文件不可用，无法重新执行；已有分析结果仍可查看。
+          </AlertDescription>
+        </Alert>
       ) : null}
+
       {state.loading ? (
-        <ItemDescription className="line-clamp-none" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           正在读取分析结果…
-        </ItemDescription>
+        </p>
       ) : null}
+
       {state.error ? (
         <FeedbackNotice
-          className="mt-6"
-          presentation={state.errorKind === 'load' ? 'inline' : 'toast'}
-          onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
-          title="无法完成操作"
-          description={state.error}
-          tone="error"
           action={
-            <Button onClick={() => void state.retryPoll()} variant="ghost">
+            <Button
+              onClick={() => void state.retryPoll()}
+              size="sm"
+              variant="secondary"
+            >
               重新读取
             </Button>
           }
+          description={state.error}
+          onRetry={state.errorKind === 'sync' ? state.retryPoll : undefined}
+          presentation={state.errorKind === 'load' ? 'inline' : 'toast'}
+          title="无法完成操作"
+          tone="error"
         />
       ) : null}
+
       {!state.loading && !job && !state.error ? (
-        <PageEmptyNotice
-          title="分析记录已删除"
-          description="返回我的处理记录查看其他记录。"
-        />
+        <Card className="p-6">
+          <PageEmptyNotice
+            description="返回我的处理记录查看其他记录。"
+            title="分析记录已删除"
+          />
+        </Card>
       ) : null}
+
       {job ? (
         <>
-          <div
-            className="mt-4 flex flex-wrap items-center gap-3 py-3 text-sm"
-            aria-live="polite"
-          >
-            <Badge variant="secondary">
-              {record.cancel_requested_at && active
-                ? '正在取消'
-                : statusLabels[job.status]}
-            </Badge>
-            <span>
-              {job.run_trigger === 'manual_edit'
-                ? `第 ${job.run_no} 份报告 · 历史人工稿`
-                : `第 ${job.run_no} 次执行`}
-              {active
-                ? ` · ${job.progress}%${job.stage ? ` · ${stageLabels[job.stage]}` : ''}`
-                : ''}
-            </span>
-            {active ? (
-              <Button
-                disabled={
-                  Boolean(state.action) || Boolean(record.cancel_requested_at)
-                }
-                variant="ghost"
-                onClick={() => void state.cancel()}
+          <Card size="sm">
+            <CardContent className="flex flex-col gap-4">
+              <div
+                aria-live="polite"
+                className="flex flex-wrap items-center gap-2.5 text-sm"
               >
-                取消分析
-              </Button>
-            ) : (
-              <Button
-                disabled={
-                  Boolean(state.action) ||
-                  job.error_code === 'analysis_outcome_unknown' ||
-                  record.record_type === 'skill_analysis' ||
-                  record.record_type === 'content_creation' ||
-                  record.source_availability !== 'available'
-                }
-                variant="ghost"
-                onClick={() => setConfirmRetry(true)}
-              >
-                {job.status === 'succeeded' ? '重新运行' : '重试'}
-              </Button>
-            )}
-            <AnalysisDeleteDialog
-              busy={state.action === 'delete'}
-              disabled={Boolean(state.action)}
-              onDelete={state.remove}
-            />
-            {job.report?.status === 'available'
-              ? (['md', 'docx'] as const).map((format) => (
-                  <Button key={format} asChild variant="ghost">
-                    <AnalysisReportDownloadLink
-                      analysisId={job.id}
-                      format={format}
-                      download={`analysis-${job.id}.${format}`}
+                <StatusMark
+                  color="var(--brand)"
+                  doneColor="var(--success)"
+                  errorColor="var(--destructive)"
+                  label={null}
+                  progress={active ? job.progress / 100 : undefined}
+                  size={16}
+                  status={toStatusMark(job.status)}
+                />
+                <Badge
+                  variant={
+                    job.status === AnalysisStatusCode.Succeeded
+                      ? 'success'
+                      : job.status === AnalysisStatusCode.Failed
+                        ? 'destructive'
+                        : 'secondary'
+                  }
+                >
+                  {record.cancel_requested_at && active
+                    ? '正在取消'
+                    : statusLabels[job.status]}
+                </Badge>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  {job.run_trigger === 'manual_edit'
+                    ? `第 ${job.run_no} 份报告 · 历史人工稿`
+                    : `第 ${job.run_no} 次执行`}
+                  {active
+                    ? ` · ${job.progress}%${job.stage ? ` · ${stageLabels[job.stage]}` : ''}`
+                    : ''}
+                </span>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  {active ? (
+                    <Button
+                      disabled={
+                        Boolean(state.action) ||
+                        Boolean(record.cancel_requested_at)
+                      }
+                      onClick={() => void state.cancel()}
+                      size="sm"
+                      variant="outline"
                     >
-                      导出 {format === 'md' ? 'Markdown' : 'DOCX'}
-                    </AnalysisReportDownloadLink>
-                  </Button>
-                ))
-              : null}
-          </div>
-          {active ? (
-            <Progress
-              className="mt-4"
-              aria-label="分析进度"
-              value={job.progress}
-            />
-          ) : null}
+                      取消分析
+                    </Button>
+                  ) : (
+                    <Button
+                      disabled={
+                        Boolean(state.action) ||
+                        job.error_code === 'analysis_outcome_unknown' ||
+                        record.record_type === 'skill_analysis' ||
+                        record.record_type === 'content_creation' ||
+                        record.source_availability !== 'available'
+                      }
+                      onClick={() => setConfirmRetry(true)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {job.status === 'succeeded' ? '重新运行' : '重试'}
+                    </Button>
+                  )}
+                  <AnalysisDeleteDialog
+                    busy={state.action === 'delete'}
+                    disabled={Boolean(state.action)}
+                    onDelete={state.remove}
+                  />
+                  {job.report?.status === 'available'
+                    ? (['md', 'docx'] as const).map((format) => (
+                        <Button
+                          asChild
+                          key={format}
+                          size="sm"
+                          variant={format === 'docx' ? 'default' : 'outline'}
+                        >
+                          <AnalysisReportDownloadLink
+                            analysisId={job.id}
+                            download={`analysis-${job.id}.${format}`}
+                            format={format}
+                          >
+                            导出 {format === 'md' ? 'Markdown' : 'DOCX'}
+                          </AnalysisReportDownloadLink>
+                        </Button>
+                      ))
+                    : null}
+                </div>
+              </div>
+
+              {active ? (
+                <Progress aria-label="分析进度" value={job.progress} />
+              ) : null}
+            </CardContent>
+          </Card>
+
           {confirmRetry ? (
             <FeedbackNotice
-              className="mt-5"
-              title="按原配置重新运行"
-              description="将保留任务编号并增加执行次数，可能消耗模型额度。调整材料或目的请新建任务。"
               action={
                 <div className="flex gap-2">
                   <Button
@@ -285,22 +342,26 @@ function AnalysisDetailContent({
                       setConfirmRetry(false);
                       void state.retry();
                     }}
+                    size="sm"
                   >
                     确认执行
                   </Button>
                   <Button
-                    variant="ghost"
                     onClick={() => setConfirmRetry(false)}
+                    size="sm"
+                    variant="ghost"
                   >
                     取消
                   </Button>
                 </div>
               }
+              description="将保留任务编号并增加执行次数，可能消耗模型额度。调整材料或目的请新建任务。"
+              title="按原配置重新运行"
             />
           ) : null}
+
           {job.error_code ? (
             <FeedbackNotice
-              className="mt-4"
               description={
                 localizedErrorMessage(job.error_code) ??
                 `错误代码：${job.error_code}`
@@ -309,29 +370,34 @@ function AnalysisDetailContent({
               tone="error"
             />
           ) : null}
-          <div className="w-full min-w-0 pt-5">
+
+          <div className="w-full min-w-0">
             {job.result?.kind === 'skill_report' ? (
-              <AnalysisReportPreview
-                markdown={job.report_markdown ?? job.result.body}
-              />
+              <Card>
+                <CardContent>
+                  <AnalysisReportPreview
+                    markdown={job.report_markdown ?? job.result.body}
+                  />
+                </CardContent>
+              </Card>
             ) : isVideoAnalysisResult(job.result, job.input_kind) ? (
               <AnalysisVideoResult
                 onSelectTime={canReviewVideo ? reviewTime : undefined}
-                result={job.result}
                 reportMarkdown={job.report_markdown}
+                result={job.result}
               />
             ) : job.result?.kind === 'content_document' ? (
               <ContentResultView
-                result={job.result}
-                markdown={job.report_markdown}
                 analysisId={job.id}
-                reportId={job.current_report_id}
                 historicalEdit={job.run_trigger === 'manual_edit'}
+                markdown={job.report_markdown}
+                reportId={job.current_report_id}
+                result={job.result}
               />
             ) : job.result ? (
               <ScreenplayResultView
-                result={job.result}
                 reportMarkdown={job.report_markdown}
+                result={job.result}
               />
             ) : null}
             {job.report?.status === 'available' ? (
@@ -341,15 +407,16 @@ function AnalysisDetailContent({
               />
             ) : null}
           </div>
+
           <AnalysisRuns
-            key={`${job.id}:${job.run_no}`}
-            id={job.id}
-            runNo={job.run_no}
             active={Boolean(active)}
+            id={job.id}
+            key={`${job.id}:${job.run_no}`}
+            runNo={job.run_no}
           />
         </>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -381,30 +448,30 @@ export function AnalysisRuns({
       ),
     refetchInterval: (query) => (active && !query.state.error ? 3000 : false),
   });
+
   return (
-    <section className="mt-12" aria-label="运行记录">
-      <ItemTitle className="line-clamp-none">
-        <h2>运行记录</h2>
-      </ItemTitle>
+    <section aria-label="运行记录" className="mt-4 flex flex-col gap-4">
+      <h2 className="type-page-title text-foreground">运行记录</h2>
       {runs.error ? (
         <FeedbackNotice
-          className="mt-4"
-          title="运行记录读取失败"
+          action={
+            <Button onClick={() => void runs.refetch()} size="sm">
+              重试
+            </Button>
+          }
           description={displayError(runs.error)}
+          title="运行记录读取失败"
           tone="error"
-          action={<Button onClick={() => void runs.refetch()}>重试</Button>}
         />
       ) : null}
       {runs.isPending ? (
-        <ItemDescription className="line-clamp-none" role="status">
+        <p className="text-sm text-muted-foreground" role="status">
           正在读取运行记录…
-        </ItemDescription>
+        </p>
       ) : null}
       {runs.data?.items.length ? (
         <DataTable
-          data={runs.data.items}
           caption="分析运行记录"
-          getRowId={(run) => run.id}
           columns={[
             {
               id: 'run',
@@ -412,17 +479,20 @@ export function AnalysisRuns({
               className: 'w-full whitespace-normal [overflow-wrap:anywhere]',
               hideable: false,
               cell: (run) => (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-1.5">
                   <ItemTitle>
                     {run.trigger === 'manual_edit'
                       ? `第 ${run.run_no} 份报告 · 历史人工稿`
                       : `第 ${run.run_no} 次`}
                   </ItemTitle>
-                  <div className="flex flex-col gap-2 lg:hidden">
+                  <div className="flex flex-col gap-1.5 lg:hidden">
                     <Badge variant="secondary">
                       {statusLabels[run.status]}
                     </Badge>
-                    <time dateTime={run.created_at}>
+                    <time
+                      className="font-mono text-xs text-muted-foreground"
+                      dateTime={run.created_at}
+                    >
                       {new Date(run.created_at).toLocaleString('zh-CN', {
                         hour12: false,
                       })}
@@ -442,32 +512,38 @@ export function AnalysisRuns({
               header: '状态',
               className: 'hidden whitespace-nowrap lg:table-cell',
               cell: (run) => (
-                <Badge variant="secondary">{statusLabels[run.status]}</Badge>
+                <Badge
+                  variant={
+                    run.status === AnalysisStatusCode.Succeeded
+                      ? 'success'
+                      : run.status === AnalysisStatusCode.Failed
+                        ? 'destructive'
+                        : 'secondary'
+                  }
+                >
+                  {statusLabels[run.status]}
+                </Badge>
               ),
             },
             {
               id: 'created',
               header: '创建时间',
               className: 'hidden whitespace-nowrap lg:table-cell',
-              cell: (run) => <TableDateTime value={run.created_at} seconds />,
+              cell: (run) => <TableDateTime seconds value={run.created_at} />,
             },
           ]}
+          data={runs.data.items}
+          getRowId={(run) => run.id}
         />
       ) : null}
       {runs.data && !runs.data.items.length && !runs.error ? (
-        <ItemDescription>还没有运行记录。</ItemDescription>
+        <p className="text-sm text-muted-foreground">还没有运行记录。</p>
       ) : null}
       {runs.data && (runs.data.items.length > 0 || cursors.length > 1) ? (
         <PagePagination
-          pageSize={pageSize}
-          onPageSizeChange={(size) => {
-            setPageSize(size);
-            setCursors([undefined]);
-          }}
           ariaLabel="运行记录分页"
-          page={cursors.length}
-          hasNext={Boolean(runs.data.next_before_run_no)}
           busy={runs.isFetching}
+          hasNext={Boolean(runs.data.next_before_run_no)}
           onPageChange={(page) => {
             const nextBefore = runs.data?.next_before_run_no;
             if (page < cursors.length) {
@@ -476,6 +552,12 @@ export function AnalysisRuns({
               setCursors((value) => [...value, nextBefore]);
             }
           }}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCursors([undefined]);
+          }}
+          page={cursors.length}
+          pageSize={pageSize}
         />
       ) : null}
     </section>

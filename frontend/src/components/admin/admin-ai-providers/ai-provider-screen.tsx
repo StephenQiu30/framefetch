@@ -3,6 +3,8 @@ import { AdminPageNavigation } from '@/components/admin/admin-page-navigation';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageHeader } from '@/components/layout/page-header';
+import StatusMark from '@/components/react-bits/StatusMark';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,7 +17,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Item, ItemContent, ItemDescription } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 
@@ -69,7 +70,7 @@ export function AiProviderScreen({
     items.find((item) => item.engine === selectedEngine) ?? items[0];
 
   return (
-    <div aria-busy={loading} className="flex flex-col gap-6">
+    <div aria-busy={loading} className="tool-page flex flex-col gap-6">
       <div>
         <AdminPageNavigation current="/admin/ai-providers" fallbackHref="/" />
         <PageHeader
@@ -90,7 +91,7 @@ export function AiProviderScreen({
       {!loading && error && items.length > 0 ? (
         <FeedbackNotice
           action={
-            <Button onClick={onRetry} size="default" variant="secondary">
+            <Button onClick={onRetry} size="sm" variant="secondary">
               <ArrowClockwise aria-hidden data-icon="inline-start" />
               重新加载
             </Button>
@@ -112,33 +113,44 @@ export function AiProviderScreen({
       {loading ? (
         <div className="flex flex-col gap-4">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Skeleton className="h-24 w-full rounded-xl" />
-            <Skeleton className="h-24 w-full rounded-xl" />
-            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-28 w-full rounded-xl" />
+            <Skeleton className="h-28 w-full rounded-xl" />
+            <Skeleton className="h-28 w-full rounded-xl" />
           </div>
           <Skeleton className="h-72 w-full rounded-xl" />
         </div>
       ) : items.length > 0 ? (
         <>
-          <Item variant="muted">
-            <ItemContent>
-              <ItemDescription className="line-clamp-none flex flex-wrap items-center gap-2 text-foreground">
-                {agentAvailable ? (
-                  <Badge variant="default">Worker 在线</Badge>
-                ) : null}
-                {active ? (
-                  <span className="inline-flex items-center gap-1.5 text-sm">
-                    <CheckCircle aria-hidden className="size-4" weight="fill" />
-                    当前使用：{active.display_name}（{active.model}）
-                  </span>
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    尚未启用任何 AI 服务，请在下方填入 API Key 并保存启用。
-                  </span>
-                )}
-              </ItemDescription>
-            </ItemContent>
-          </Item>
+          <Alert>
+            <AlertDescription className="flex flex-wrap items-center gap-2.5 text-foreground">
+              {agentAvailable ? (
+                <div className="flex items-center gap-2">
+                  <StatusMark
+                    doneColor="var(--success)"
+                    label={null}
+                    size={15}
+                    status="done"
+                  />
+                  <Badge variant="success">Worker 在线</Badge>
+                </div>
+              ) : null}
+              {active ? (
+                <span className="inline-flex items-center gap-1.5 text-sm">
+                  <CheckCircle
+                    aria-hidden
+                    className="size-4 text-success"
+                    weight="fill"
+                  />
+                  当前使用：{active.display_name}（
+                  <span className="font-mono text-xs">{active.model}</span>）
+                </span>
+              ) : (
+                <span className="text-sm text-muted-foreground">
+                  尚未启用任何 AI 服务，请在下方填入 API Key 并保存启用。
+                </span>
+              )}
+            </AlertDescription>
+          </Alert>
 
           <AiServiceSelector
             busy={activating || clearing || Boolean(draft?.saving)}

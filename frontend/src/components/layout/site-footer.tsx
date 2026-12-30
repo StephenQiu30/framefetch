@@ -4,90 +4,192 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight';
 import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
-import { SurfaceLight } from '@/components/layout/surface-light';
+import { useTheme } from 'next-themes';
+import SpotlightCard from '@/components/react-bits/SpotlightCard';
+import { Separator } from '@/components/ui/separator';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { siteConfig } from '@/lib/site';
-import styles from './site-footer.module.css';
 
 const projects = ['CVory', 'Ripplesight', 'Glowloom'] as const;
-const column =
-  'flex flex-col items-start text-sm [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-1 [&_a]:text-muted-foreground [&_a:hover]:text-foreground md:[&_a]:min-h-9 lg:[&_a]:min-h-7 [&_h2]:mb-2 [&_h2]:font-medium';
+
+const footerLinkClass =
+  'inline-flex min-h-9 items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground lg:min-h-7';
 
 export default function SiteFooter({ className }: { className?: string }) {
   const t = useT();
-  const { maintainer, repositoryUrl, licenseUrl, documentationUrl } =
-    siteConfig;
+  const { resolvedTheme } = useTheme();
+  const spotlightTheme = resolvedTheme === 'light' ? 'light' : 'dark';
+  const {
+    maintainer,
+    repositoryUrl,
+    desktopRepositoryUrl,
+    mobileRepositoryUrl,
+    licenseUrl,
+    documentationUrl,
+  } = siteConfig;
+
   return (
     <footer
-      id="site-footer"
+      className={cn(
+        'mt-auto shrink-0 border-t border-border bg-surface/40',
+        className,
+      )}
       data-slot="footer"
-      className={cn('mt-auto shrink-0', className)}
+      id="site-footer"
     >
-      <div className="content-shell pt-6 sm:pt-10 lg:pt-4">
-        <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-[2fr_1fr_1fr_1fr]">
-          <div className="col-span-full md:col-span-1">
+      <div className="content-shell flex flex-col gap-10 py-12 lg:py-16">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-[2fr_1fr_1fr_1fr_1fr]">
+          <div className="col-span-full flex flex-col gap-3 md:col-span-1">
             <Link
+              className="focus-ring inline-flex w-fit items-center gap-2.5 rounded-md text-base font-medium tracking-[-0.025em] text-foreground"
               href="/"
-              className="focus-ring inline-flex items-center gap-2 text-lg font-semibold tracking-tight"
             >
-              <Image alt="" src="/logo.svg" width={32} height={32} />
+              <Image alt="" height={28} src="/logo.svg" width={28} />
               {t('chrome.footerBrand')}
             </Link>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
               {t('chrome.authorizedOnly')}
             </p>
           </div>
-          <nav aria-labelledby="footer-help" className={column}>
-            <h2 id="footer-help">{t('chrome.footerHelp')}</h2>
-            <Link href="/guide/">{t('chrome.guide')}</Link>
-            <Link href="/self-hosting/">{t('chrome.selfHosting')}</Link>
-            <Link href="/about/">{t('chrome.about')}</Link>
-            <a href={documentationUrl}>{t('chrome.docs')}</a>
+
+          <nav
+            aria-labelledby="footer-help"
+            className="flex flex-col items-start gap-1"
+          >
+            <h2
+              className="mb-2 text-xs font-medium text-foreground"
+              id="footer-help"
+            >
+              {t('chrome.footerHelp')}
+            </h2>
+            <Link className={footerLinkClass} href="/guide/">
+              {t('chrome.guide')}
+            </Link>
+            <Link className={footerLinkClass} href="/self-hosting/">
+              {t('chrome.selfHosting')}
+            </Link>
+            <Link className={footerLinkClass} href="/about/">
+              {t('chrome.about')}
+            </Link>
+            <a className={footerLinkClass} href={documentationUrl}>
+              {t('chrome.docs')}
+            </a>
           </nav>
-          <nav aria-labelledby="footer-community" className={column}>
-            <h2 id="footer-community">{t('chrome.community')}</h2>
-            <a href={repositoryUrl}>GitHub</a>
-            <a href={`${repositoryUrl}/issues`}>{t('chrome.issues')}</a>
-            <a href={licenseUrl}>{t('chrome.license')}</a>
+
+          <nav
+            aria-labelledby="footer-clients"
+            className="flex flex-col items-start gap-1"
+          >
+            <h2
+              className="mb-2 text-xs font-medium text-foreground"
+              id="footer-clients"
+            >
+              Clients
+            </h2>
+            <Link className={footerLinkClass} href="/">
+              Web Workspace
+            </Link>
+            <a
+              className={footerLinkClass}
+              href={desktopRepositoryUrl}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Electron Desktop
+              <ArrowUpRightIcon aria-hidden className="size-3 opacity-60" />
+            </a>
+            <a
+              className={footerLinkClass}
+              href={mobileRepositoryUrl}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Flutter Mobile
+              <ArrowUpRightIcon aria-hidden className="size-3 opacity-60" />
+            </a>
           </nav>
+
+          <nav
+            aria-labelledby="footer-community"
+            className="flex flex-col items-start gap-1"
+          >
+            <h2
+              className="mb-2 text-xs font-medium text-foreground"
+              id="footer-community"
+            >
+              {t('chrome.community')}
+            </h2>
+            <a className={footerLinkClass} href={repositoryUrl}>
+              GitHub
+            </a>
+            <a className={footerLinkClass} href={`${repositoryUrl}/issues`}>
+              {t('chrome.issues')}
+            </a>
+            <a className={footerLinkClass} href={licenseUrl}>
+              {t('chrome.license')}
+            </a>
+          </nav>
+
           <nav
             aria-labelledby="footer-projects"
-            className={cn(column, 'col-span-full md:col-span-1')}
+            className="col-span-full flex flex-col items-start gap-1 md:col-span-1"
           >
-            <h2 id="footer-projects">{t('chrome.projectLinks')}</h2>
-            <div className="flex w-full flex-wrap justify-between gap-x-3 md:flex-col">
+            <h2
+              className="mb-2 text-xs font-medium text-foreground"
+              id="footer-projects"
+            >
+              {t('chrome.projectLinks')}
+            </h2>
+            <div className="flex w-full flex-wrap gap-x-5 md:flex-col md:gap-x-0">
               {projects.map((name) => (
                 <a
-                  key={name}
+                  className={cn(footerLinkClass, 'group w-fit')}
                   href={`${maintainer.url}/${name.toLowerCase()}`}
-                  className="group w-fit"
+                  key={name}
                 >
                   {name}
                   <ArrowUpRightIcon
                     aria-hidden
-                    className="size-3.5 opacity-50 group-hover:opacity-100"
+                    className="size-3 opacity-50 transition-opacity group-hover:opacity-100"
                   />
                 </a>
               ))}
             </div>
           </nav>
         </div>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 py-4 lg:mt-1 lg:py-0 text-xs text-muted-foreground">
+
+        <Separator />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
           <span>
             © {new Date().getFullYear()} {t('chrome.footerBrand')}
           </span>
           <a
-            className="inline-flex min-h-11 flex-wrap items-center gap-x-2 hover:text-foreground"
+            className="inline-flex min-h-9 items-center gap-1.5 transition-colors hover:text-foreground"
             href={maintainer.url}
           >
             <span className="font-medium text-foreground">Stephen Qiu</span> @
             {maintainer.name}
           </a>
         </div>
-        <div aria-hidden="true" className={cn(styles.wordmark, 'print:hidden')}>
-          <div className={styles.light}>
-            <SurfaceLight wordmark />
-          </div>
+
+        <div aria-hidden="true" className="overflow-hidden print:hidden">
+          <SpotlightCard
+            borderGlow={0.45}
+            className="flex items-center justify-center overflow-hidden rounded-2xl p-6 sm:p-10"
+            intensity={0.14}
+            spotlightColor={spotlightTheme === 'dark' ? '#7170ff' : '#5e6ad2'}
+            spotlightSize={320}
+            style={{
+              backgroundColor: 'var(--card)',
+              boxShadow: 'none',
+            }}
+            theme={spotlightTheme}
+          >
+            <span className="max-w-full select-none truncate font-sans text-[clamp(1.75rem,8vw,6.25rem)] leading-none font-medium tracking-[-0.055em] text-foreground/[0.08]">
+              FRAMEFETCH
+            </span>
+          </SpotlightCard>
         </div>
       </div>
     </footer>

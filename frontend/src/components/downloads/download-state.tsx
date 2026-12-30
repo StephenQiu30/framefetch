@@ -10,7 +10,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
-import { PageHeader } from '@/components/layout/page-header';
+import StatusMark, {
+  type StatusMarkStatus,
+} from '@/components/react-bits/StatusMark';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -26,13 +28,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from '@/components/ui/item';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useT } from '@/lib/i18n/i18n-provider';
@@ -58,6 +53,14 @@ type Props = {
   onRetry: () => void;
 };
 
+function toStatusMark(status: API.DownloadStatus): StatusMarkStatus {
+  if (status === DownloadStatusCode.Succeeded) return 'done';
+  if (status === DownloadStatusCode.Failed) return 'failed';
+  if (status === DownloadStatusCode.Cancelled) return 'cancelled';
+  if (status === DownloadStatusCode.Queued) return 'pending';
+  return 'running';
+}
+
 export default function DownloadState({
   job,
   recoveryAction,
@@ -79,23 +82,37 @@ export default function DownloadState({
   return (
     <section
       aria-label={t('download.execution')}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <ItemTitle>
-          <h2 id="download-status-title">
+        <div className="flex items-center gap-2.5">
+          <StatusMark
+            color="var(--brand)"
+            doneColor="var(--success)"
+            errorColor="var(--destructive)"
+            label={null}
+            progress={active ? job.progress / 100 : undefined}
+            size={18}
+            status={toStatusMark(job.status)}
+          />
+          <h2
+            className="text-base font-medium tracking-[-0.015em] text-foreground"
+            id="download-status-title"
+          >
             {active
               ? t('download.progress')
               : complete && job.file_available && job.media_kind === 'video'
                 ? t(simulated ? 'download.demoReady' : 'download.ready')
                 : statusHeading(job)}
           </h2>
-        </ItemTitle>
+        </div>
         <Badge
           variant={
             job.status === DownloadStatusCode.Failed
-              ? 'secondary'
-              : statusVariant(job.status)
+              ? 'destructive'
+              : complete
+                ? 'success'
+                : statusVariant(job.status)
           }
         >
           {simulated
@@ -103,31 +120,32 @@ export default function DownloadState({
             : statusLabels[job.status]}
         </Badge>
       </div>
+
       {active ? (
-        <>
-          <PageHeader title={`${job.progress}%`} titleAs="p" size="lg" />
+        <div className="flex flex-col gap-3">
+          <p className="font-mono text-2xl font-medium tracking-tight text-foreground tabular-nums">
+            {job.progress}%
+          </p>
           <Progress
             aria-label={`${t('download.progress')} ${job.progress}%`}
             value={job.progress}
           />
           <DownloadExecutionSummary job={job} />
-        </>
+        </div>
       ) : null}
+
       {complete && job.file_available ? (
-        <Item>
-          <ItemMedia variant="icon">
-            <ShieldCheck aria-hidden />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>
-              {t(simulated ? 'download.demoVerified' : 'download.verified')}
-            </ItemTitle>
-            <ItemDescription>
-              {t(simulated ? 'download.demoNext' : 'download.save')}
-            </ItemDescription>
-          </ItemContent>
-        </Item>
+        <Alert>
+          <ShieldCheck aria-hidden className="text-success" />
+          <AlertTitle>
+            {t(simulated ? 'download.demoVerified' : 'download.verified')}
+          </AlertTitle>
+          <AlertDescription>
+            {t(simulated ? 'download.demoNext' : 'download.save')}
+          </AlertDescription>
+        </Alert>
       ) : null}
+
       {job.status === DownloadStatusCode.Failed ? (
         <FeedbackNotice
           action={recoveryAction}
@@ -140,12 +158,13 @@ export default function DownloadState({
           tone="error"
         />
       ) : (
-        <ItemDescription className="line-clamp-none">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           {simulated
             ? t(complete ? 'download.demoLocal' : 'download.demoActive')
             : statusDescription(job)}
-        </ItemDescription>
+        </p>
       )}
+
       {complete && !job.file_available ? (
         <Alert>
           <AlertTitle>文件已经不在存储中</AlertTitle>
@@ -169,7 +188,7 @@ export function DownloadTaskActions({
   const complete = job.status === DownloadStatusCode.Succeeded;
   const recovery = downloadRecovery(job);
   return (
-    <div className="grid w-full gap-3">
+    <div className="grid w-full gap-2.5">
       {!complete || job.file_available ? (
         <Button
           className="w-full"
@@ -221,7 +240,7 @@ export function DownloadCancelAction({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button disabled={action !== null} variant="ghost">
+        <Button disabled={action !== null} variant="outline">
           {action === 'cancel' ? (
             <Spinner aria-hidden data-icon="inline-start" />
           ) : (
@@ -246,8 +265,8 @@ export function DownloadCancelAction({
           <AlertDialogCancel>继续下载</AlertDialogCancel>
           <AlertDialogAction
             disabled={action !== null}
-            variant="destructive"
             onClick={onCancel}
+            variant="destructive"
           >
             确认取消下载
           </AlertDialogAction>

@@ -3,14 +3,14 @@ import { PageNavigation } from '@/components/layout/page-navigation';
 import { SectionNavigation } from '@/components/layout/section-navigation';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { breadcrumbList, JsonLd } from '@/components/seo/json-ld';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from '@/components/ui/item';
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { publicMetadata } from '@/lib/public-metadata';
 import { absoluteUrl, siteConfig, sourceRepositories } from '@/lib/site';
 
@@ -75,128 +75,136 @@ export default function AboutPage() {
   };
 
   return (
-    <article className="inner-page flex flex-col gap-8">
+    <article className="inner-page flex flex-col gap-10">
       <div>
         <JsonLd data={structuredData} />
         <PageNavigation fallbackHref="/" />
         <PageHeader
-          title="关于帧取"
           description="一个可以自己部署的开源视频工作台。整理有权使用的视频与剧本，在同一个地方查看素材、分镜和分析报告。"
+          size="lg"
+          title="关于帧取"
         />
       </div>
+
       <SectionNavigation
-        label="关于帧取目录"
         items={[
           { id: 'audience', title: '适用人群' },
           { id: 'principles', title: '设计原则' },
           { id: 'boundaries', title: '使用边界' },
           { id: 'repositories', title: '源代码' },
         ]}
+        label="关于帧取目录"
       />
+
       <SplitLayout>
         <section
-          id="audience"
-          tabIndex={-1}
           aria-labelledby="audience-title"
           className="flex flex-col gap-4"
-        >
-          <ItemTitle>
-            <h2 id="audience-title">帧取为谁而做？</h2>
-          </ItemTitle>
-          <ItemGroup>
-            {audiences.map(({ name, text }) => (
-              <Item variant="outline" key={name} role="listitem">
-                <ItemContent>
-                  <ItemTitle>{name}</ItemTitle>
-                  <ItemDescription className="line-clamp-none">
-                    {text}
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
-            ))}
-          </ItemGroup>
-        </section>
-        <section
-          id="principles"
+          id="audience"
           tabIndex={-1}
+        >
+          <h2 className="type-page-title text-foreground" id="audience-title">
+            帧取为谁而做？
+          </h2>
+          <ul className="flex flex-col gap-3">
+            {audiences.map(({ name, text }) => (
+              <li key={name}>
+                <Card size="sm">
+                  <CardHeader>
+                    <CardTitle>{name}</CardTitle>
+                    <CardDescription>{text}</CardDescription>
+                  </CardHeader>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section
           aria-labelledby="principles-title"
           className="flex flex-col gap-4"
+          id="principles"
+          tabIndex={-1}
         >
-          <ItemTitle>
-            <h2 id="principles-title">为什么采用异步工作流架构？</h2>
-          </ItemTitle>
-          <ItemGroup>
+          <h2 className="type-page-title text-foreground" id="principles-title">
+            为什么采用异步工作流架构？
+          </h2>
+          <ul className="flex flex-col gap-3">
             {principles.map(({ name, text }) => (
-              <Item variant="outline" key={name} role="listitem">
-                <ItemContent>
-                  <ItemTitle>{name}</ItemTitle>
-                  <ItemDescription className="line-clamp-none">
-                    {text}
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
+              <li key={name}>
+                <Card size="sm">
+                  <CardHeader>
+                    <CardTitle>{name}</CardTitle>
+                    <CardDescription>{text}</CardDescription>
+                  </CardHeader>
+                </Card>
+              </li>
             ))}
-          </ItemGroup>
+          </ul>
         </section>
       </SplitLayout>
-      <Item asChild variant="outline">
-        <section
-          id="boundaries"
-          tabIndex={-1}
-          aria-labelledby="boundaries-title"
-        >
-          <ItemContent className="gap-4">
-            <ItemTitle>
-              <h2 id="boundaries-title">下载与使用边界</h2>
-            </ItemTitle>
-            <ItemDescription className="line-clamp-none">
+
+      <section aria-labelledby="boundaries-title" id="boundaries" tabIndex={-1}>
+        <Alert>
+          <AlertTitle id="boundaries-title">下载与使用边界</AlertTitle>
+          <AlertDescription className="mt-2 flex flex-col gap-2">
+            <p>
               默认只处理用户有权使用、公开、免费且非 DRM 的 HTTP(S)
               内容。账号身份不扩张下载范围，受保护的内容可通过有权处理的本地文件导入。私网
               URL、任意 yt-dlp 参数和 shell 输入始终禁止。
-            </ItemDescription>
-            <ItemDescription className="line-clamp-none">
+            </p>
+            <p>
               MIT
               许可证授予软件的使用、修改和分发权，不代表授予第三方媒体的下载、复制或分析权。项目不提供官方
               SaaS、公共演示站或服务可用性 SLA。
-            </ItemDescription>
-          </ItemContent>
-        </section>
-      </Item>
+            </p>
+          </AlertDescription>
+        </Alert>
+      </section>
+
       <section
-        id="repositories"
-        tabIndex={-1}
         aria-labelledby="repositories-title"
         className="flex flex-col gap-4"
+        id="repositories"
+        tabIndex={-1}
       >
-        <ItemTitle>
-          <h2 id="repositories-title">源码在哪里？</h2>
-        </ItemTitle>
-        <ItemGroup>
+        <h2 className="type-page-title text-foreground" id="repositories-title">
+          源码在哪里？
+        </h2>
+        <ul className="grid gap-4 md:grid-cols-3">
           {sourceRepositories.map(({ name, href, text }) => (
-            <Item key={name} role="listitem">
-              <ItemContent>
-                <ItemTitle>
-                  <Button asChild variant="link">
-                    <a href={href}>{name}</a>
-                  </Button>
-                </ItemTitle>
-                <ItemDescription className="line-clamp-none">
-                  {text}
-                </ItemDescription>
-              </ItemContent>
-            </Item>
+            <li key={name}>
+              <Card className="h-full" size="sm">
+                <CardHeader>
+                  <CardTitle>
+                    <Button asChild className="h-auto p-0" variant="link">
+                      <a href={href}>{name}</a>
+                    </Button>
+                  </CardTitle>
+                  <CardDescription>{text}</CardDescription>
+                </CardHeader>
+              </Card>
+            </li>
           ))}
-        </ItemGroup>
-        <ItemDescription className="line-clamp-none">
+        </ul>
+        <p className="text-sm leading-relaxed text-muted-foreground">
           项目由{' '}
-          <a href={siteConfig.maintainer.url}>{siteConfig.maintainer.name}</a>{' '}
+          <a
+            className="text-foreground underline-offset-4 hover:underline"
+            href={siteConfig.maintainer.url}
+          >
+            {siteConfig.maintainer.name}
+          </a>{' '}
           维护，欢迎通过 Issue 或 Pull Request 参与 Provider
           适配、前端与移动端体验、AI 报告、测试和文档建设。安全问题请按{' '}
-          <a href={`${siteConfig.repositoryUrl}/blob/main/SECURITY.md`}>
+          <a
+            className="text-foreground underline-offset-4 hover:underline"
+            href={`${siteConfig.repositoryUrl}/blob/main/SECURITY.md`}
+          >
             安全策略
           </a>{' '}
           私下报告。
-        </ItemDescription>
+        </p>
       </section>
     </article>
   );

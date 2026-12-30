@@ -1,3 +1,4 @@
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight';
 import Link from 'next/link';
 import { GuideReference } from '@/components/intake/guide-reference';
 import { ProductPreview } from '@/components/intake/product-preview';
@@ -6,14 +7,9 @@ import { PageNavigation } from '@/components/layout/page-navigation';
 import { SectionNavigation } from '@/components/layout/section-navigation';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { breadcrumbList, JsonLd } from '@/components/seo/json-ld';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from '@/components/ui/item';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -91,54 +87,63 @@ export default function GuidePage() {
       { name: '使用指南', path: '/guide/' },
     ]),
   };
+
   return (
-    <article className="inner-page flex flex-col gap-8">
+    <article className="inner-page flex flex-col gap-10">
       <div>
         <JsonLd data={breadcrumbs} />
         <PageNavigation
-          fallbackHref="/"
           breadcrumbs={[{ label: '帧取', href: '/' }, { label: '使用指南' }]}
+          fallbackHref="/"
         />
-        <PageHeader title="从素材到分析报告" description={description} />
+        <PageHeader
+          description={description}
+          size="lg"
+          title="从素材到分析报告"
+        />
       </div>
-      <Item variant="outline">
-        <ItemContent>
-          <ItemDescription className="line-clamp-none">
-            本指南介绍当前产品流程。配置与实现以链接的仓库文档为准，实例可用性以实际检查结果为准。
-          </ItemDescription>
-        </ItemContent>
-      </Item>
+
+      <Alert>
+        <AlertDescription>
+          本指南介绍当前产品流程。配置与实现以链接的仓库文档为准，实例可用性以实际检查结果为准。
+        </AlertDescription>
+      </Alert>
+
       <SplitLayout columns="sidebar-start">
         <SectionNavigation
+          items={sections.map(({ id, title: sectionTitle }) => ({
+            id,
+            title: sectionTitle,
+          }))}
           label="指南目录"
           vertical
-          items={sections.map(({ id, title }) => ({ id, title }))}
         />
-        <ItemGroup className="gap-8" role="presentation">
+        <div className="flex flex-col gap-4">
           {sections.map(
             ({ id, title: sectionTitle, paragraphs, source, sourceLabel }) => (
-              <Item asChild variant="default" key={id}>
-                <section
-                  id={id}
-                  aria-labelledby={`${id}-title`}
-                  className="scroll-mt-4"
-                  tabIndex={-1}
-                >
-                  <ItemContent className="gap-4">
-                    <ItemTitle className="line-clamp-none">
-                      <h2 id={`${id}-title`}>{sectionTitle}</h2>
-                    </ItemTitle>
+              <section
+                aria-labelledby={`${id}-title`}
+                className="scroll-mt-24"
+                id={id}
+                key={id}
+                tabIndex={-1}
+              >
+                <Card>
+                  <CardHeader>
+                    <CardTitle>
+                      <h2 className="text-base font-medium" id={`${id}-title`}>
+                        {sectionTitle}
+                      </h2>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-3 text-sm leading-relaxed text-muted-foreground">
                     {paragraphs.map((paragraph) => (
-                      <ItemDescription
-                        className="line-clamp-none"
-                        key={paragraph}
-                      >
-                        {paragraph}
-                      </ItemDescription>
+                      <p key={paragraph}>{paragraph}</p>
                     ))}
                     <Button
                       asChild
-                      className="self-start whitespace-normal"
+                      className="mt-1 self-start"
+                      size="sm"
                       variant="ghost"
                     >
                       <a
@@ -149,17 +154,20 @@ export default function GuidePage() {
                         }
                       >
                         {sourceLabel}
+                        <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
                       </a>
                     </Button>
-                  </ItemContent>
-                </section>
-              </Item>
+                  </CardContent>
+                </Card>
+              </section>
             ),
           )}
-        </ItemGroup>
+        </div>
       </SplitLayout>
+
       <ProductPreview />
       <GuideReference />
+
       <NavigationMenu
         aria-label="延伸阅读"
         className="max-w-none justify-start"

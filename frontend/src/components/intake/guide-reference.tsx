@@ -13,16 +13,15 @@ import { PublicHomeFaq } from '@/components/intake/public-home-faq';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { Button } from '@/components/ui/button';
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from '@/components/ui/item';
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import { useLocale, useT } from '@/lib/i18n/i18n-provider';
 import { siteConfig, sourceRepositories } from '@/lib/site';
-
-import styles from './public-home.module.css';
 
 export function GuideReference() {
   const locale = useLocale();
@@ -50,82 +49,83 @@ export function GuideReference() {
   ] as const;
 
   return (
-    <div className="flex flex-col gap-10">
-      <section aria-labelledby="workflow-title" className={styles.chapter}>
-        <div>
-          <h2 className={styles.heading} id="workflow-title">
+    <div className="flex flex-col gap-12">
+      <Separator />
+      <section aria-labelledby="workflow-title" className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h2 className="type-section text-foreground" id="workflow-title">
             {t('home.workflowTitle')}
           </h2>
-          <p className="mt-4 max-w-prose text-base text-muted-foreground">
+          <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
             {t('home.description')}
           </p>
         </div>
         <PublicHomeWorkflow items={workflow} label={t('home.workflowList')} />
       </section>
+
       <section
         aria-labelledby="capabilities-title"
-        className={styles.chapter}
+        className="flex scroll-mt-24 flex-col gap-6"
         id="capabilities"
         tabIndex={-1}
       >
-        <h2
-          className="text-xl font-semibold tracking-tight sm:text-2xl"
-          id="capabilities-title"
-        >
+        <h2 className="type-page-title text-foreground" id="capabilities-title">
           {t('home.capabilitiesTitle')}
         </h2>
         <PublicHomeCapabilities items={capabilities} />
       </section>
+
       <SplitLayout
+        className="scroll-mt-24"
         columns="primary"
-        className="scroll-mt-4"
         id="architecture"
         tabIndex={-1}
       >
         <section
           aria-labelledby="architecture-title"
-          className="flex scroll-mt-4 flex-col gap-4"
+          className="flex flex-col gap-4"
         >
           <h2
-            className="text-xl font-semibold tracking-tight sm:text-2xl"
+            className="type-page-title text-foreground"
             id="architecture-title"
           >
             {t('home.architectureTitle')}
           </h2>
-          <Item variant="muted">
-            <ItemContent>
-              <ItemTitle>{t('home.architectureItemTitle')}</ItemTitle>
-              <ItemDescription className="line-clamp-none">
-                {t('home.architectureBody')}
-              </ItemDescription>
-            </ItemContent>
-          </Item>
-          <Button asChild className="self-start" variant="secondary">
-            <a
-              href={`${siteConfig.repositoryUrl}/blob/main/README.md#快速开始`}
-            >
-              {t('home.readDeploy')}
-              <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
-            </a>
-          </Button>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t('home.architectureItemTitle')}</CardTitle>
+              <CardDescription>{t('home.architectureBody')}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button asChild size="sm" variant="secondary">
+                <a
+                  href={`${siteConfig.repositoryUrl}/blob/main/README.md#快速开始`}
+                >
+                  {t('home.readDeploy')}
+                  <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
+                </a>
+              </Button>
+            </CardContent>
+          </Card>
         </section>
         <section aria-label={t('home.safeguardsLabel')}>
           <PublicHomeSafeguards items={safeguards} />
         </section>
       </SplitLayout>
+
       <section
         aria-labelledby="repositories-title"
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
         id="repositories"
       >
-        <h2
-          className="text-xl font-semibold tracking-tight sm:text-2xl"
-          id="repositories-title"
-        >
-          {t('home.repositoriesTitle')}
-        </h2>
-        <div>
-          <Button asChild variant="ghost">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            className="type-page-title text-foreground"
+            id="repositories-title"
+          >
+            {t('home.repositoriesTitle')}
+          </h2>
+          <Button asChild size="sm" variant="outline">
             <a href={siteConfig.repositoryUrl} rel="noreferrer" target="_blank">
               <GithubLogoIcon aria-hidden data-icon="inline-start" />
               {t('home.viewSource')}
@@ -133,23 +133,26 @@ export function GuideReference() {
             </a>
           </Button>
         </div>
-        <ItemGroup className="grid gap-4 md:grid-cols-3">
+        <ul className="grid gap-4 md:grid-cols-3">
           {sourceRepositories.map(({ name, href, text, english }) => (
-            <Item variant="muted" key={name} role="listitem">
-              <ItemContent>
-                <ItemTitle>
-                  <Button asChild variant="link">
-                    <a href={href}>{name}</a>
-                  </Button>
-                </ItemTitle>
-                <ItemDescription className="line-clamp-none">
-                  {locale === 'en-US' ? english : text}
-                </ItemDescription>
-              </ItemContent>
-            </Item>
+            <li key={name}>
+              <Card className="h-full" size="sm">
+                <CardHeader>
+                  <CardTitle>
+                    <Button asChild className="h-auto p-0" variant="link">
+                      <a href={href}>{name}</a>
+                    </Button>
+                  </CardTitle>
+                  <CardDescription>
+                    {locale === 'en-US' ? english : text}
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            </li>
           ))}
-        </ItemGroup>
+        </ul>
       </section>
+
       <PublicHomeFaq />
     </div>
   );

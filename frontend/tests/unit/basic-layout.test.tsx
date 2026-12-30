@@ -67,7 +67,7 @@ describe('BasicLayout', () => {
       layout?.querySelector(':scope > a[href="/self-hosting"]'),
     ).toBeNull();
   });
-  it('exposes the active resource from the desktop keyboard menu', async () => {
+  it('exposes the active resource inside the admin sidebar workspace', () => {
     runtime.user = {
       created_at: '',
       updated_at: '',
@@ -78,14 +78,9 @@ describe('BasicLayout', () => {
     };
     runtime.pathname = '/guide/';
     render(<BasicLayout>页面内容</BasicLayout>);
-    const trigger = screen.getByRole('button', { name: '资源' });
-    expect(trigger).toHaveAttribute('aria-current', 'location');
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    const guide = await screen.findByRole('menuitem', { name: '使用指南' });
+    const guide = screen.getByRole('link', { name: '使用指南' });
     expect(guide).toHaveAttribute('aria-current', 'page');
-    fireEvent.keyDown(guide, { key: 'Escape' });
-    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(guide).toHaveAttribute('href', '/guide');
   });
 
   it('offers public sections in the top sheet without private workspace links', () => {
@@ -387,7 +382,7 @@ describe('BasicLayout', () => {
     },
   );
 
-  it('keeps the full site footer after sign-in', () => {
+  it('switches to the Linear sidebar workspace shell after sign-in', () => {
     runtime.user = {
       created_at: '2026-08-09T10:00:00Z',
       email: 'viewer@example.com',
@@ -396,27 +391,32 @@ describe('BasicLayout', () => {
       updated_at: '2026-08-09T10:00:00Z',
       username: 'viewer',
     };
-    render(
+    const { container } = render(
       <BasicLayout>
         <div>页面内容</div>
       </BasicLayout>,
     );
 
-    const banner = within(screen.getByRole('banner'));
     expect(
-      banner.getByRole('navigation', { name: '主要导航' }),
-    ).toContainElement(banner.getByRole('link', { name: '下载记录' }));
-    expect(document.querySelector('aside')).toBeNull();
-    const footer = within(screen.getByRole('contentinfo'));
-    expect(
-      footer.getByRole('navigation', { name: '友情链接' }),
+      container.querySelector('[data-shell="workspace"]'),
     ).toBeInTheDocument();
     expect(
-      footer.getByRole('link', { name: 'Stephen Qiu @StephenQiu30' }),
+      container.querySelector('[data-slot="sidebar"]'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '下载记录' })).toHaveAttribute(
+      'href',
+      '/history',
+    );
+    expect(screen.getByRole('link', { name: '剧本文档' })).toHaveAttribute(
+      'href',
+      '/documents',
+    );
+    expect(
+      screen.getByRole('button', { name: '打开账户菜单' }),
     ).toBeInTheDocument();
   });
 
-  it('focuses the mobile navigation title instead of the sign-out action', async () => {
+  it('opens the workspace account menu from the sidebar footer without exposing admin routes to regular users', async () => {
     runtime.user = {
       created_at: '2026-08-09T10:00:00Z',
       email: 'viewer@example.com',
@@ -431,11 +431,19 @@ describe('BasicLayout', () => {
       </BasicLayout>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
-
-    const title = await screen.findByRole('heading', { name: '导航' });
-    await waitFor(() => expect(title).toHaveFocus());
-    expect(screen.getByRole('button', { name: '退出登录' })).not.toHaveFocus();
+    expect(
+      screen.queryByRole('link', { name: '使用统计' }),
+    ).not.toBeInTheDocument();
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开账户菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: '个人资料' }),
+    ).toHaveAttribute('href', '/account');
+    expect(
+      screen.getByRole('menuitem', { name: '退出登录' }),
+    ).toBeInTheDocument();
   });
 
   it('keeps explicit desktop and mobile routes from history back to parsing', async () => {
@@ -505,7 +513,7 @@ describe('BasicLayout', () => {
     ).not.toHaveAttribute('aria-current');
   });
 
-  it('exposes download analytics to administrators on desktop and mobile', async () => {
+  it('exposes download analytics and admin destinations to administrators in the sidebar', () => {
     runtime.pathname = '/admin/analytics';
     runtime.user = {
       created_at: '2026-08-09T10:00:00Z',
@@ -521,47 +529,24 @@ describe('BasicLayout', () => {
       </BasicLayout>,
     );
 
-    fireEvent.pointerDown(
-      screen.getByRole('button', { name: '打开账户菜单' }),
-      { button: 0, ctrlKey: false },
+    const analyticsLink = screen.getByRole('link', { name: '使用统计' });
+    expect(analyticsLink).toHaveAttribute('href', '/admin/analytics');
+    expect(analyticsLink).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: '系统操作日志' })).toHaveAttribute(
+      'href',
+      '/admin/operation-logs',
     );
-    const desktopLink = await screen.findByRole('menuitem', {
-      name: '使用统计',
-    });
-    expect(desktopLink).toHaveAttribute('href', '/admin/analytics');
-    expect(
-      screen.getByRole('menuitem', { name: '系统操作日志' }),
-    ).toHaveAttribute('href', '/admin/operation-logs');
-    expect(desktopLink).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('menuitem', { name: '平台目录' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '平台目录' })).toHaveAttribute(
       'href',
       '/admin/providers',
     );
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('menuitem', { name: '使用统计' }),
-      ).not.toBeInTheDocument(),
+    expect(screen.getByRole('link', { name: '平台状态' })).toHaveAttribute(
+      'href',
+      '/providers',
     );
-
-    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
-    const mobileNavigation = await screen.findByRole('navigation', {
-      name: '移动导航',
-    });
-    const mobileLink = within(mobileNavigation).getByRole('link', {
-      name: '使用统计',
-    });
-    expect(
-      within(mobileNavigation).getByText('平台状态').closest('a'),
-    ).toHaveAttribute('href', '/providers');
-    expect(mobileLink).toHaveAttribute('href', '/admin/analytics');
-    expect(mobileLink).toHaveAttribute('aria-current', 'page');
-    expect(
-      within(mobileNavigation).getByRole('link', { name: '平台目录' }),
-    ).toHaveAttribute('href', '/admin/providers');
   });
 
-  it('opens the avatar menu on mouse hover and keeps it open while entering the menu', async () => {
+  it('opens the sidebar account menu and closes it cleanly on Escape', async () => {
     runtime.user = {
       created_at: '2026-08-09T10:00:00Z',
       email: 'owner@example.com',
@@ -577,18 +562,11 @@ describe('BasicLayout', () => {
     );
 
     const trigger = screen.getByRole('button', { name: '打开账户菜单' });
-    expect(trigger.querySelector('svg')).toBeNull();
-    fireEvent.pointerOver(trigger, { pointerType: 'mouse' });
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     const item = await screen.findByRole('menuitem', { name: '个人资料' });
-    const menu = item.closest('[role="menu"]');
-    expect(menu).not.toBeNull();
-    fireEvent.pointerLeave(trigger, { pointerType: 'mouse' });
-    fireEvent.pointerEnter(menu as HTMLElement, { pointerType: 'mouse' });
-    await new Promise((resolve) => setTimeout(resolve, 220));
-    expect(menu).toBeInTheDocument();
+    expect(item).toHaveAttribute('href', '/account');
 
-    fireEvent.pointerLeave(menu as HTMLElement, { pointerType: 'mouse' });
+    fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(item).not.toBeInTheDocument());
   });
 
@@ -646,7 +624,6 @@ describe('BasicLayout', () => {
       '[data-slot="auth-intro-panel"]',
     );
     expect(intro).toHaveClass('hidden', 'lg:flex');
-    expect(intro?.querySelector('[inert], [aria-hidden="true"]')).toBeNull();
     const capabilities = within(intro as HTMLElement).getByRole('list');
     expect(within(capabilities).getAllByRole('listitem')).toHaveLength(3);
     expect(capabilities).toHaveTextContent(
@@ -669,7 +646,7 @@ describe('BasicLayout', () => {
     expect(
       container.querySelector('[data-slot="auth-frame"]'),
     ).toBeInTheDocument();
-    expect(container.querySelector('[data-slot="card"]')).toBeNull();
+    expect(container.querySelector('[data-slot="card"]')).toBeInTheDocument();
   });
   it('asks for the email, then the code, and only then the account password', async () => {
     mockHttpResponses(

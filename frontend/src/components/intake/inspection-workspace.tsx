@@ -8,13 +8,15 @@ import { MediaResult } from '@/components/media/media-result';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FieldDescription } from '@/components/ui/field';
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from '@/components/ui/item';
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { FieldDescription } from '@/components/ui/field';
 import { formatDuration } from '@/lib/format';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { audioCodecLabel } from '@/lib/media-format';
@@ -52,31 +54,31 @@ export default function InspectionWorkspace({
       : inspection.extractor_key;
   const best = downloadable
     ? inspection.formats.reduce<API.SemanticPlanResponse | null>(
-        (best, item) =>
-          item.plan && (!best || item.plan.height > best.height)
+        (currentBest, item) =>
+          item.plan && (!currentBest || item.plan.height > currentBest.height)
             ? item.plan
-            : best,
+            : currentBest,
         null,
       )
     : null;
 
   return (
-    <div data-slot="inspection-result" className="@container/inspection">
+    <div className="@container/inspection" data-slot="inspection-result">
       <MediaResult
+        className="grid grid-cols-1 items-start gap-8 @3xl/inspection:grid-cols-[minmax(0,1.35fr)_minmax(20rem,1fr)] @3xl/inspection:gap-6"
         data-slot="inspection-layout"
-        className="grid grid-cols-1 items-start gap-8 @3xl/inspection:grid-cols-[minmax(0,1.35fr)_minmax(19rem,1fr)] @3xl/inspection:gap-6"
       >
         <section
-          data-slot="inspection-media"
           aria-label={t('inspection.mediaInfo')}
-          className="flex min-w-0 flex-col gap-4"
+          className="flex min-w-0 flex-col gap-5"
+          data-slot="inspection-media"
         >
           <PageHeader
-            titleAs={embedded ? 'h2' : 'h1'}
             title={inspection.title}
+            titleAs={embedded ? 'h2' : 'h1'}
           />
           <div
-            className="w-full overflow-hidden rounded-lg"
+            className="w-full overflow-hidden rounded-xl border border-border bg-surface shadow-xs"
             data-slot="media-result-frame"
           >
             <MediaCover
@@ -93,14 +95,14 @@ export default function InspectionWorkspace({
               src={inspection.thumbnail_url}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge variant="secondary">{platform}</Badge>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge variant="brand">{platform}</Badge>
             <FieldDescription>{scopeLabel(inspection, t)}</FieldDescription>
           </div>
 
           <dl
             aria-label={t('inspection.specs')}
-            className="grid grid-cols-2 gap-4 sm:grid-cols-4"
+            className="grid grid-cols-2 gap-3 sm:grid-cols-4"
           >
             {inspection.duration_seconds > 0 ? (
               <Metadata
@@ -136,23 +138,22 @@ export default function InspectionWorkspace({
               />
             ) : null}
           </dl>
+
           {downloadable && inspection.user_action ? (
-            <Alert className="mt-4">
+            <Alert>
               <AlertDescription>{inspection.user_action}</AlertDescription>
             </Alert>
           ) : null}
         </section>
+
         <section
-          data-slot="inspection-settings"
           aria-label={t('inspection.settings')}
-          className="flex min-w-0 flex-col gap-4 rounded-xl bg-muted p-4 sm:p-5"
+          className="min-w-0"
+          data-slot="inspection-settings"
         >
-          <Item
-            variant="muted"
-            className="min-h-0 flex-1 flex-nowrap items-stretch rounded-none bg-transparent p-0"
-          >
-            <ItemContent className="relative min-h-0 gap-4">
-              <ItemTitle>
+          <Card>
+            <CardHeader className="border-b border-border/80 pb-4">
+              <CardTitle>
                 <Heading>
                   {downloadable
                     ? gallery || collection
@@ -160,7 +161,15 @@ export default function InspectionWorkspace({
                       : t('inspection.quality')
                     : decisionTitle(inspection)}
                 </Heading>
-              </ItemTitle>
+              </CardTitle>
+              {!downloadable ? (
+                <CardDescription aria-live="polite">
+                  {inspection.user_action ?? '当前来源不能创建下载任务。'}
+                </CardDescription>
+              ) : null}
+            </CardHeader>
+
+            <CardContent className="flex flex-col gap-5">
               {downloadable ? (
                 <FormatPicker
                   formats={inspection.formats}
@@ -169,87 +178,85 @@ export default function InspectionWorkspace({
                   selectedId={selectedId}
                   singleColumn
                 />
-              ) : (
-                <ItemDescription aria-live="polite" className="line-clamp-none">
-                  {inspection.user_action ?? '当前来源不能创建下载任务。'}
-                </ItemDescription>
-              )}
-            </ItemContent>
-          </Item>
-          <div
-            className="mt-auto flex flex-col gap-3"
-            data-slot="inspection-actions"
-          >
-            {selected?.plan ? (
-              <>
-                <dl
-                  aria-label={t('inspection.preset')}
-                  aria-live="polite"
-                  className="grid grid-cols-2 gap-3"
-                >
+              ) : null}
+
+              {selected?.plan ? (
+                <div className="flex flex-col gap-3">
+                  <dl
+                    aria-label={t('inspection.preset')}
+                    aria-live="polite"
+                    className="grid grid-cols-2 gap-2.5"
+                  >
+                    <Metadata
+                      label={t('inspection.container')}
+                      value={selected.plan.container_preference.toUpperCase()}
+                    />
+                    <Metadata
+                      label={t('inspection.compatibility')}
+                      value={compatibilityLabel(
+                        selected.plan.compatibility_profile,
+                        t,
+                      )}
+                    />
+                    <Metadata
+                      label={t('inspection.videoCodec')}
+                      value={selected.plan.video_codec_family.toUpperCase()}
+                    />
+                    <Metadata
+                      label={t('inspection.audioCodec')}
+                      value={audioCodecLabel(selected.plan.audio_codec_family)}
+                    />
+                  </dl>
+                  <FieldDescription>
+                    {t('inspection.explanation')}
+                  </FieldDescription>
+                </div>
+              ) : (gallery || collection) && selected ? (
+                <dl className="grid grid-cols-2 gap-2.5">
                   <Metadata
-                    label={t('inspection.container')}
-                    value={selected.plan.container_preference.toUpperCase()}
+                    label="媒体类型"
+                    value={collection ? '视频合集' : '官方图文'}
                   />
                   <Metadata
-                    label={t('inspection.compatibility')}
-                    value={compatibilityLabel(
-                      selected.plan.compatibility_profile,
-                      t,
-                    )}
+                    label="内容数量"
+                    value={`${inspection.asset_count} ${
+                      collection ? '个视频' : '张原图'
+                    }`}
                   />
+                  <Metadata label="导出格式" value="ZIP" />
                   <Metadata
-                    label={t('inspection.videoCodec')}
-                    value={selected.plan.video_codec_family.toUpperCase()}
-                  />
-                  <Metadata
-                    label={t('inspection.audioCodec')}
-                    value={audioCodecLabel(selected.plan.audio_codec_family)}
+                    label="下载方式"
+                    value={collection ? '视频打包' : '原图打包'}
                   />
                 </dl>
-                <FieldDescription>
-                  {t('inspection.explanation')}
-                </FieldDescription>
-              </>
-            ) : (gallery || collection) && selected ? (
-              <dl className="grid grid-cols-2 gap-4">
-                <Metadata
-                  label="媒体类型"
-                  value={collection ? '视频合集' : '官方图文'}
-                />
-                <Metadata
-                  label="内容数量"
-                  value={`${inspection.asset_count} ${
-                    collection ? '个视频' : '张原图'
-                  }`}
-                />
-                <Metadata label="导出格式" value="ZIP" />
-                <Metadata
-                  label="下载方式"
-                  value={collection ? '视频打包' : '原图打包'}
-                />
-              </dl>
-            ) : null}
-            {inspection.access_decision === 'export_required' ? (
-              <Button
-                className="w-full sm:w-fit sm:self-end"
-                onClick={onUseUpload}
+              ) : null}
+            </CardContent>
+
+            {inspection.access_decision === 'export_required' ||
+            downloadable ? (
+              <CardFooter
+                className="justify-end"
+                data-slot="inspection-actions"
               >
-                <UploadSimple data-icon="inline-start" />
-                上传自有 MP4
-              </Button>
-            ) : downloadable ? (
-              <Button
-                className="w-full sm:w-fit sm:self-end"
-                size="lg"
-                disabled={!selectedId || busy}
-                onClick={onCreate}
-              >
-                <DownloadSimple data-icon="inline-start" />
-                {busy ? t('inspection.creating') : t('inspection.start')}
-              </Button>
+                {inspection.access_decision === 'export_required' ? (
+                  <Button className="w-full sm:w-fit" onClick={onUseUpload}>
+                    <UploadSimple data-icon="inline-start" />
+                    上传自有 MP4
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full sm:w-fit"
+                    disabled={!selectedId || busy}
+                    onClick={onCreate}
+                    size="lg"
+                  >
+                    <DownloadSimple data-icon="inline-start" />
+                    {busy ? t('inspection.creating') : t('inspection.start')}
+                  </Button>
+                )}
+              </CardFooter>
             ) : null}
-          </div>
+          </Card>
         </section>
       </MediaResult>
     </div>
@@ -275,14 +282,10 @@ function decisionTitle(inspection: API.InspectionResponse) {
 
 function Metadata({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <dt>
-        <FieldDescription>{label}</FieldDescription>
-      </dt>
-      <dd>
-        <ItemTitle className="line-clamp-none [overflow-wrap:anywhere]">
-          {value}
-        </ItemTitle>
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-border/80 bg-surface/60 px-3 py-2">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-mono text-xs font-medium text-foreground [overflow-wrap:anywhere]">
+        {value}
       </dd>
     </div>
   );
