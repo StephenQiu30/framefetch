@@ -95,7 +95,14 @@ async def task_socket(websocket: WebSocket) -> None:
         for task in tasks:
             task.cancel()
         hub.unregister(connection)
-        await asyncio.gather(*tasks, return_exceptions=True)
+        # A concurrent server shutdown must not cancel a child's cleanup again
+        # or replace the caller's cancellation with the child's cancellation.
+        draining = asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await asyncio.shield(draining)
+        except asyncio.CancelledError:
+            await asyncio.shield(draining)
+            raise
 
 
 async def _subscribe(

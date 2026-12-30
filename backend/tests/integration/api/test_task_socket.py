@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -166,6 +167,52 @@ async def test_writer_failure_ends_an_idle_connection_and_releases_the_owner(
     hub.unregister(hub.register("a" * 64))
 
 
+async def test_shutdown_during_disconnect_does_not_cancel_reader_cleanup(monkeypatch):
+    app = create_app(Settings(app_env="test"))
+    hub = RealtimeHub(max_per_owner=1)
+    app.state.services.web_session_service = FakeAuth()
+    app.state.services.realtime_hub = hub
+    app.state.services.task_event_store = FakeStore()
+    reader_started = asyncio.Event()
+    releasing = asyncio.Event()
+    finish_release = asyncio.Event()
+    released = asyncio.Event()
+
+    async def receive():
+        reader_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            releasing.set()
+            await finish_release.wait()
+            released.set()
+
+    async def stop_writer(*_):
+        await reader_started.wait()
+
+    socket = SimpleNamespace(
+        app=app,
+        cookies={"video_web_session": "valid"},
+        accept=AsyncMock(),
+        send_json=AsyncMock(),
+        receive_json=receive,
+    )
+    monkeypatch.setattr(
+        "app.api.routes.task_socket.same_browser_origin", lambda *_: True
+    )
+    monkeypatch.setattr("app.api.routes.task_socket._write_events", stop_writer)
+    async with asyncio.timeout(2):
+        handler = asyncio.create_task(task_socket(socket))
+        await releasing.wait()
+        handler.cancel("server shutdown")
+        await asyncio.sleep(0)
+        finish_release.set()
+        with pytest.raises(asyncio.CancelledError, match="server shutdown"):
+            await handler
+        assert released.is_set()
+        hub.unregister(hub.register("a" * 64))
+
+
 class FakeAuth:
     async def current_user(self, token: str, *, touch: bool):
         assert touch is False
@@ -310,19 +357,17 @@ def test_socket_enforces_owner_connection_limit(tmp_path) -> None:
     app.state.services.web_session_service = FakeAuth()
     app.state.services.realtime_hub = RealtimeHub(max_connections=2, max_per_owner=1)
     app.state.services.task_event_store = FakeStore()
-    client = TestClient(app)
-    client.cookies.set("video_web_session", "valid")
-
-    with client.websocket_connect(
-        "/api/ws/tasks", headers={"origin": "http://testserver"}
-    ) as first:
-        first.receive_json()
-        with pytest.raises(WebSocketDisconnect) as caught:
-            with client.websocket_connect(
-                "/api/ws/tasks", headers={"origin": "http://testserver"}
-            ):
-                pass
-        assert caught.value.code == 4429
+    headers = {"origin": "http://testserver"}
+    with TestClient(app) as client:
+        client.cookies.set("video_web_session", "valid")
+        with client.websocket_connect("/api/ws/tasks", headers=headers) as first:
+            assert first.receive_json()["type"] == "hello"
+            with pytest.raises(WebSocketDisconnect) as caught:
+                with client.websocket_connect("/api/ws/tasks", headers=headers):
+                    pass
+            assert caught.value.code == 4429
+        with client.websocket_connect("/api/ws/tasks", headers=headers) as replacement:
+            assert replacement.receive_json()["type"] == "hello"
 
 
 def test_socket_closes_when_owner_session_is_invalidated(tmp_path) -> None:
