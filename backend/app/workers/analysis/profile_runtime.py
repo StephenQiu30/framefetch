@@ -6,7 +6,6 @@ import hashlib
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 
 from app.core.config import Settings
@@ -126,7 +125,7 @@ def _api_runtime(
         terminate_grace_seconds=settings.analysis_terminate_grace_seconds,
     )
     model = build_model(config, secret, engine=profile.engine)
-    label = f"official-{profile.engine.value}/httpx-{version('httpx')}"
+    label = f"official-{profile.engine.value}/pi-native"
     analyzer = ApiAnalyzer(config, model=model)
     return AnalyzerRuntime(
         analyzer=analyzer,

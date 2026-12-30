@@ -1,4 +1,4 @@
-"""Unified official OpenAI-compatible HTTP transport and structured output."""
+"""Private agent client and task-side validation of structured results."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ from typing import Any
 import httpx
 
 from app.integrations.ai_api.errors import AnalysisCliError
-from app.integrations.ai_api.http import request_json
+from app.integrations.ai_api.http import profile_reference, request_json
 from app.services.ai_provider_models import AiProviderEngine
 from app.services.ai_provider_presets import (
     StructuredOutputMode,
-    normalize_official_base_url,
     structured_output_mode_for_engine,
 )
 
@@ -184,24 +183,8 @@ def _parse_json_object(raw: str | None) -> tuple[dict[str, Any] | None, str | No
     return parsed, None
 
 
-def _inject_json_object_guidance(
-    messages: Sequence[dict[str, Any]],
-    schema: dict[str, Any],
-) -> list[dict[str, Any]]:
-    schema_json = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
-    copied = [dict(message) for message in messages]
-    serialized = json.dumps(copied, ensure_ascii=False).casefold()
-    guidance = (
-        "请严格按照下方 JSON Schema 仅输出合法 json 对象，禁止附加说明文本：\n"
-        f"{schema_json}"
-    )
-    if "json" in serialized and schema_json in json.dumps(copied, ensure_ascii=False):
-        return copied
-    return [{"role": "system", "content": guidance}, *copied]
-
-
-class OfficialChatTransport:
-    """Direct HTTP Chat Completions client for Volcengine, DeepSeek, and OpenAI."""
+class AgentModel:
+    """The task host supplies frozen evidence and validates the agent reply."""
 
     def __init__(
         self,
@@ -215,7 +198,7 @@ class OfficialChatTransport:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._engine = engine
-        self._base_url = normalize_official_base_url(engine, base_url)
+        self._profile = profile_reference(engine, base_url, model)
         self._model = model.strip()
         self._api_key = api_key.strip()
         self._timeout = timeout_seconds
@@ -247,38 +230,16 @@ class OfficialChatTransport:
         timeout_seconds: float | None = None,
         cancel_event: asyncio.Event | None = None,
     ) -> ChatTurnResponse:
-        outbound_messages = (
-            _inject_json_object_guidance(messages, response_schema)
-            if response_schema is not None and self._structured_mode == "json_object"
-            else [dict(msg) for msg in messages]
-        )
-        body: dict[str, Any] = {
-            "model": self._model,
-            "stream": False,
-            "messages": outbound_messages,
-        }
+        body: dict[str, Any] = {**self._profile, "messages": list(messages)}
         if tools:
             body["tools"] = list(tools)
             if tool_choice is not None:
                 body["tool_choice"] = tool_choice
         if response_schema is not None:
-            if self._structured_mode == "json_schema":
-                body["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "framefetch_analysis",
-                        "strict": True,
-                        "schema": response_schema,
-                    },
-                }
-            else:
-                body["response_format"] = {"type": "json_object"}
-
+            body["schema"] = response_schema
         payload = await request_json(
-            "POST",
-            f"{self._base_url}/chat/completions",
-            engine=self._engine,
-            headers={"Authorization": f"Bearer {self._api_key}"},
+            "turn",
+            api_key=self._api_key,
             body=body,
             timeout_seconds=timeout_seconds or self._timeout,
             maximum_bytes=self._maximum,

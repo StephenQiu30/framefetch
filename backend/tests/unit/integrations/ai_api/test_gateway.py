@@ -5,34 +5,39 @@ import asyncio
 import httpx
 import pytest
 from app.integrations.ai_api.errors import AnalysisCliError
-from app.integrations.ai_api.http import GatewayTransport, request_json, status_error
-from app.services.ai_provider_models import AiProviderEngine
+from app.integrations.ai_api.http import request_json, status_error
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("method", "suffix"), [("GET", "/models"), ("POST", "/chat/completions")]
-)
-async def test_requests_are_routed_to_private_gateway(
-    monkeypatch: pytest.MonkeyPatch, method: str, suffix: str
-) -> None:
-    base = "https://ark.cn-beijing.volces.com/api/v3"
-
-    async def capture(
-        self: httpx.AsyncHTTPTransport, request: httpx.Request
-    ) -> httpx.Response:
-        assert str(request.url) == "http://gateway/internal/model"
+@pytest.mark.parametrize("operation", ["probe", "turn"])
+async def test_requests_use_only_agent_operations(monkeypatch, operation):
+    async def capture(self, request):
+        assert str(request.url) == "http://gateway/internal/" + operation
         assert request.headers["host"] == "gateway"
-        assert request.headers["x-engine"] == "volcengine"
-        assert request.headers["x-official-base"] == base
-        assert request.method == method
+        assert "x-official-base" not in request.headers
+        assert "x-engine" not in request.headers
+        assert request.method == "POST"
         return httpx.Response(200, json={})
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", capture)
-    async with httpx.AsyncClient(
-        transport=GatewayTransport(AiProviderEngine.VOLCENGINE)
-    ) as client:
-        await client.request(method, base + suffix)
+    await request_json(
+        operation, body={}, api_key="test", maximum_bytes=100, timeout_seconds=1
+    )
+
+
+async def test_unknown_operation_has_no_network_effect(monkeypatch):
+    async def capture(self, request):
+        pytest.fail("unexpected dispatch")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", capture)
+    with pytest.raises(AnalysisCliError):
+        await request_json(
+            "https://example.com/",
+            body={},
+            api_key="test",
+            maximum_bytes=100,
+            timeout_seconds=1,
+        )
 
 
 def test_gateway_failure_does_not_prove_non_execution() -> None:
@@ -55,9 +60,9 @@ async def test_cancellation_joins_inflight_transport(cancel_parent: bool) -> Non
 
     pending = asyncio.create_task(
         request_json(
-            "POST",
-            "https://api.openai.com/v1/chat/completions",
-            engine=AiProviderEngine.OPENAI,
+            "turn",
+            body={},
+            api_key="test",
             maximum_bytes=100,
             timeout_seconds=5,
             cancel_event=cancelled,
@@ -78,15 +83,8 @@ async def test_cancellation_joins_inflight_transport(cancel_parent: bool) -> Non
         await asyncio.gather(pending, return_exceptions=True)
 
 
-@pytest.mark.parametrize(
-    "engine,base",
-    [
-        (AiProviderEngine.OPENAI, "https://api.openai.com/v1"),
-        (AiProviderEngine.DEEPSEEK, "https://api.deepseek.com"),
-        (AiProviderEngine.VOLCENGINE, "https://ark.cn-beijing.volces.com/api/v3"),
-    ],
-)
-async def test_unreachable_socket_has_no_direct_fallback(monkeypatch, engine, base):
+@pytest.mark.parametrize("engine", ["openai", "deepseek", "volcengine"])
+async def test_unreachable_socket_has_no_direct_fallback(monkeypatch, engine):
     targets = []
 
     async def unavailable(self, request):
@@ -96,11 +94,23 @@ async def test_unreachable_socket_has_no_direct_fallback(monkeypatch, engine, ba
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", unavailable)
     with pytest.raises(AnalysisCliError) as error:
         await request_json(
-            "POST",
-            base + "/chat/completions",
-            engine=engine,
+            "turn",
+            body={"engine": engine},
+            api_key="test",
             maximum_bytes=100,
             timeout_seconds=1,
         )
     assert error.value.no_model_execution
-    assert targets == ["http://gateway/internal/model"]
+    assert targets == ["http://gateway/internal/turn"]
+
+
+@pytest.mark.parametrize("key", ["", " ", "broken\nheader", "非 ASCII"])
+async def test_invalid_credential_never_opens_socket(monkeypatch, key):
+    async def capture(self, request):
+        pytest.fail("unexpected dispatch")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", capture)
+    with pytest.raises(AnalysisCliError, match="analysis_cli_not_authenticated"):
+        await request_json(
+            "turn", body={}, api_key=key, maximum_bytes=100, timeout_seconds=1
+        )

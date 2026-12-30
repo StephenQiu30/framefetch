@@ -1,4 +1,4 @@
-import { All, Controller, HttpException, Req, Res } from '@nestjs/common';
+import { Controller, HttpException, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Gateway } from './gateway.js';
 
@@ -6,25 +6,28 @@ import { Gateway } from './gateway.js';
 export class GatewayController {
   constructor(private readonly gateway: Gateway) {}
 
-  @All('model')
-  async dispatch(@Req() request: FastifyRequest, @Res() reply: FastifyReply) {
+  @Post('probe')
+  probe(@Req() request: FastifyRequest, @Res() reply: FastifyReply) {
+    return this.dispatch(request, reply, 'probe');
+  }
+
+  @Post('turn')
+  turn(@Req() request: FastifyRequest, @Res() reply: FastifyReply) {
+    return this.dispatch(request, reply, 'turn');
+  }
+
+  private async dispatch(request: FastifyRequest, reply: FastifyReply, operation: 'probe' | 'turn') {
     const auth = request.headers.authorization;
-    const engine = request.headers['x-engine'];
-    const base = request.headers['x-official-base'];
-    if (!auth?.startsWith('Bearer ') || typeof engine !== 'string' || typeof base !== 'string')
+    if (!auth?.startsWith('Bearer ') || auth.length > 4103 || !auth.slice(7).trim() ||
+        request.headers['x-official-base'] || request.headers['x-engine'])
       return reply.code(400).send({});
-    const key = auth.slice(7);
     const cancel = new AbortController();
     const close = () => cancel.abort();
     reply.raw.once('close', close);
-    const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(900_000)]);
+    const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(operation === 'probe' ? 10_000 : 900_000)]);
     try {
-      if (request.method === 'GET')
-        return reply.send(await this.gateway.models(engine, base, key, signal));
-      if (request.method === 'POST')
-        return reply.send(await this.gateway.chat(engine, base, key,
-          request.body as Record<string, unknown>, signal));
-      return reply.code(405).send({});
+      const value = await this.gateway[operation](request.body, auth.slice(7), signal);
+      return reply.code(200).send(value);
     } catch (error) {
       return reply.code(error instanceof HttpException ? error.getStatus() : 502).send({});
     } finally {

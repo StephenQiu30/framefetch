@@ -1,15 +1,13 @@
-"""Stateless official provider connectivity & capability probe."""
+"""Translate the Pi agent's bounded probe receipt to the administration view."""
 
 from __future__ import annotations
 
-import asyncio
-import json
 import time
-from typing import Any
 
 import httpx
 
-from app.integrations.ai_api.http import GatewayTransport
+from app.integrations.ai_api.errors import AnalysisCliError
+from app.integrations.ai_api.http import profile_reference, request_json
 from app.services.ai_provider_models import (
     AiProviderConnectionTestResult,
     AiProviderEngine,
@@ -25,7 +23,6 @@ from app.services.ai_provider_presets import (
 _PROBE_TIMEOUT_SECONDS = 10.0
 _MAX_PROBE_BYTES = 2 * 1024 * 1024
 _MAX_DISCOVERED_MODELS = 200
-_OPENAI_REASONING_PREFIXES = ("o1", "o3", "o4", "gpt-5")
 
 
 def _vision_notice(supports_vision: bool) -> str:
@@ -58,55 +55,8 @@ def _capability_notice(
     return "未能确认推理端点可用状态，请核对端点、Key 与模型标识。"
 
 
-async def _bounded_json_request(
-    client: httpx.AsyncClient,
-    method: str,
-    url: str,
-    *,
-    headers: dict[str, str],
-    body: dict[str, Any] | None = None,
-) -> tuple[int, dict[str, Any] | None]:
-    async with client.stream(method, url, headers=headers, json=body) as response:
-        raw = bytearray()
-        async for chunk in response.aiter_bytes():
-            raw.extend(chunk)
-            if len(raw) > _MAX_PROBE_BYTES:
-                break
-        parsed: dict[str, Any] | None = None
-        if raw:
-            try:
-                loaded = json.loads(raw)
-                if isinstance(loaded, dict):
-                    parsed = loaded
-            except (ValueError, UnicodeError):
-                parsed = None
-        return response.status_code, parsed
-
-
-def _extract_model_ids(payload: dict[str, Any] | None) -> tuple[str, ...]:
-    if not isinstance(payload, dict):
-        return ()
-    data = payload.get("data")
-    if not isinstance(data, list):
-        return ()
-    ids: list[str] = []
-    seen: set[str] = set()
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        model_id = item.get("id")
-        if isinstance(model_id, str) and model_id.strip():
-            cleaned = model_id.strip()
-            if cleaned not in seen:
-                seen.add(cleaned)
-                ids.append(cleaned)
-                if len(ids) >= _MAX_DISCOVERED_MODELS:
-                    break
-    return tuple(ids)
-
-
-class OfficialAiProviderProbe:
-    """Probes official Volcengine Ark, DeepSeek, and OpenAI endpoints safely."""
+class AgentProviderProbe:
+    """Request a single connectivity check from the private agent."""
 
     def __init__(
         self,
@@ -129,10 +79,6 @@ class OfficialAiProviderProbe:
         preset = preset_for_profile(engine, canonical_url)
         supports_vision = model_supports_vision(engine, model, base_url=canonical_url)
         structured_mode = structured_output_mode_for_engine(engine)
-        headers = {
-            "Authorization": f"Bearer {api_key.strip()}",
-            "Content-Type": "application/json",
-        }
         models_supported = bool(preset.supports_models_endpoint) if preset else False
         discovered_models: tuple[str, ...] = ()
         started = time.monotonic()
@@ -168,68 +114,42 @@ class OfficialAiProviderProbe:
             )
 
         try:
-            async with asyncio.timeout(self._timeout_seconds):
-                async with httpx.AsyncClient(
-                    timeout=self._timeout_seconds,
-                    follow_redirects=False,
-                    transport=self._transport or GatewayTransport(engine),
-                    trust_env=False,
-                ) as client:
-                    if models_supported:
-                        code, payload = await _bounded_json_request(
-                            client,
-                            "GET",
-                            f"{canonical_url}/models",
-                            headers=headers,
-                        )
-                        if code in {401, 403}:
-                            return build(
-                                ok=False,
-                                status="auth_failed",
-                                http_status=code,
-                                chat_reachable=False,
-                                models_ok=False,
-                                message=(
-                                    "鉴权失败（401/403）：请检查 API Key 或确认未混用"
-                                    "按量与 Coding/Agent Plan 密钥。"
-                                ),
-                            )
-                        if code in {404, 405}:
-                            models_supported = False
-                        elif code == 200:
-                            discovered_models = _extract_model_ids(payload)
-
-                    chat_body: dict[str, Any] = {
-                        "model": model.strip(),
-                        "messages": [{"role": "user", "content": "Reply with OK."}],
-                    }
-                    if (
-                        engine is AiProviderEngine.OPENAI
-                        and model.strip()
-                        .casefold()
-                        .startswith(_OPENAI_REASONING_PREFIXES)
-                    ):
-                        chat_body["max_completion_tokens"] = 16
-                    else:
-                        chat_body["max_tokens"] = 16
-
-                    chat_code, _ = await _bounded_json_request(
-                        client,
-                        "POST",
-                        f"{canonical_url}/chat/completions",
-                        headers=headers,
-                        body=chat_body,
-                    )
-        except (httpx.TimeoutException, TimeoutError):
-            return build(
-                ok=False,
-                status="timeout",
-                http_status=None,
-                chat_reachable=False,
-                models_ok=models_supported,
-                message="连接官方端点超时，请检查出网网络或稍后重试。",
+            receipt = await request_json(
+                "probe",
+                api_key=api_key,
+                body=profile_reference(engine, canonical_url, model),
+                timeout_seconds=self._timeout_seconds,
+                maximum_bytes=_MAX_PROBE_BYTES,
+                transport=self._transport,
             )
-        except httpx.HTTPError:
+            code = receipt.get("code")
+            catalog = receipt.get("catalog")
+            models = receipt.get("models")
+            if (
+                type(code) is not int
+                or not 100 <= code <= 599
+                or not isinstance(catalog, bool)
+                or not isinstance(models, list)
+                or len(models) > _MAX_DISCOVERED_MODELS
+                or not all(
+                    isinstance(m, str) and 0 < len(m) <= 128 and api_key not in m
+                    for m in models
+                )
+            ):
+                raise AnalysisCliError("invalid_model_output")
+            chat_code = code
+            models_supported = catalog
+            discovered_models = tuple(models)
+        except AnalysisCliError as error:
+            if error.code == "analysis_cli_timeout":
+                return build(
+                    ok=False,
+                    status="timeout",
+                    http_status=None,
+                    chat_reachable=False,
+                    models_ok=models_supported,
+                    message="连接官方端点超时，请检查出网网络或稍后重试。",
+                )
             return build(
                 ok=False,
                 status="network_error",

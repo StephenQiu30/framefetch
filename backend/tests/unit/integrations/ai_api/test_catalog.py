@@ -4,7 +4,7 @@ import json
 
 import httpx
 import pytest
-from app.integrations.ai_api.catalog import OfficialAiProviderProbe
+from app.integrations.ai_api.catalog import AgentProviderProbe
 from app.services.ai_provider_models import AiProviderEngine
 
 
@@ -17,22 +17,17 @@ async def test_probe_volcengine_payg_queries_v3_models_and_inference_without_v1(
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((request.method, str(request.url)))
         assert request.headers["authorization"] == "Bearer ark-test-key"
-        if request.url.path.endswith("/models"):
-            return httpx.Response(
-                200,
-                json={
-                    "data": [
-                        {"id": "doubao-seed-2-0-lite"},
-                        {"id": "deepseek-v3-250324"},
-                    ]
-                },
-            )
+        assert json.loads(request.content)["preset_id"] == "volcengine-ark-v3"
         return httpx.Response(
             200,
-            json={"choices": [{"message": {"content": "OK"}}]},
+            json={
+                "catalog": True,
+                "code": 200,
+                "models": ["doubao-seed-2-0-lite", "deepseek-v3-250324"],
+            },
         )
 
-    probe = OfficialAiProviderProbe(transport=httpx.MockTransport(handler))
+    probe = AgentProviderProbe(transport=httpx.MockTransport(handler))
     result = await probe.probe(
         engine=AiProviderEngine.VOLCENGINE,
         base_url="https://ark.cn-beijing.volces.com/api/v3",
@@ -40,10 +35,7 @@ async def test_probe_volcengine_payg_queries_v3_models_and_inference_without_v1(
         api_key="ark-test-key",
     )
 
-    assert seen == [
-        ("GET", "https://ark.cn-beijing.volces.com/api/v3/models"),
-        ("POST", "https://ark.cn-beijing.volces.com/api/v3/chat/completions"),
-    ]
+    assert seen == [("POST", "http://gateway/internal/probe")]
     assert result.ok is True
     assert result.status == "ok"
     assert result.models_endpoint_supported is True
@@ -59,9 +51,9 @@ async def test_probe_volcengine_coding_plan_skips_models_and_reaches_chat() -> N
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content.decode("utf-8")) if request.content else {}
         seen.append((request.method, str(request.url), body))
-        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+        return httpx.Response(200, json={"code": 200, "catalog": False, "models": []})
 
-    probe = OfficialAiProviderProbe(transport=httpx.MockTransport(handler))
+    probe = AgentProviderProbe(transport=httpx.MockTransport(handler))
     result = await probe.probe(
         engine=AiProviderEngine.VOLCENGINE,
         base_url="https://ark.cn-beijing.volces.com/api/coding/v3",
@@ -71,9 +63,8 @@ async def test_probe_volcengine_coding_plan_skips_models_and_reaches_chat() -> N
 
     assert len(seen) == 1
     assert seen[0][0] == "POST"
-    assert (
-        seen[0][1] == "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions"
-    )
+    assert seen[0][1] == "http://gateway/internal/probe"
+    assert seen[0][2]["preset_id"] == "volcengine-coding-v3"
     assert seen[0][2]["model"] == "ark-code-latest"
     assert result.ok is True
     assert result.status == "models_unsupported_chat_ok"
@@ -88,11 +79,9 @@ async def test_probe_short_circuits_on_401_and_handles_timeout() -> None:
 
     def auth_fail_handler(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
-        return httpx.Response(401, json={"error": {"message": "Unauthorized"}})
+        return httpx.Response(200, json={"catalog": False, "code": 401, "models": []})
 
-    auth_probe = OfficialAiProviderProbe(
-        transport=httpx.MockTransport(auth_fail_handler)
-    )
+    auth_probe = AgentProviderProbe(transport=httpx.MockTransport(auth_fail_handler))
     auth_result = await auth_probe.probe(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
@@ -109,9 +98,7 @@ async def test_probe_short_circuits_on_401_and_handles_timeout() -> None:
     def timeout_handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out", request=request)
 
-    timeout_probe = OfficialAiProviderProbe(
-        transport=httpx.MockTransport(timeout_handler)
-    )
+    timeout_probe = AgentProviderProbe(transport=httpx.MockTransport(timeout_handler))
     timeout_result = await timeout_probe.probe(
         engine=AiProviderEngine.DEEPSEEK,
         base_url="https://api.deepseek.com",

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
+import { profiles } from '../../agent/src/profiles.ts';
 import { inspect, parseReference } from '../../agent/src/preflight.ts';
 import { read, repo } from './documents.mjs';
 
@@ -92,4 +93,25 @@ test('protocol dependency versions match the reviewed engineering baseline', () 
       name + ' review the SDK change and update PROJECT.md',
     );
   }
+});
+
+test('every public profile maps to one exact private agent route', () => {
+  const published = execFileSync(
+    python,
+    [
+      '-c',
+      `
+import json
+from app.services.ai_provider_presets import OFFICIAL_PROVIDER_PRESETS
+print(json.dumps([dict(id=p.id, engine=p.engine.value, base=p.base_url,
+                       catalog=p.supports_models_endpoint) for p in OFFICIAL_PROVIDER_PRESETS]))
+`,
+    ],
+    { cwd: backend, encoding: 'utf8' },
+  );
+  assert.deepEqual(JSON.parse(published), profiles);
+  assert.equal(
+    new Set(profiles.map((profile) => profile.id)).size,
+    profiles.length,
+  );
 });

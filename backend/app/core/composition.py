@@ -18,7 +18,7 @@ from app.core.runtime import (
 )
 from app.core.security.ai_provider_cipher import provider_cipher
 from app.core.security.url_cipher import URLCipher
-from app.integrations.ai_api.catalog import OfficialAiProviderProbe
+from app.integrations.ai_api.catalog import AgentProviderProbe
 from app.integrations.analysis_skill_catalog import BuiltinAnalysisSkillCatalog
 from app.integrations.article_discovery.adapter import WeChatArticleDiscoveryAdapter
 from app.integrations.jwt_tokens import JwtTokenService
@@ -241,7 +241,7 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
         provider_cipher(settings.ai_provider_encryption_key),
         now=clock,
         availability=analysis_availability if settings.analysis_configured else None,
-        probe=OfficialAiProviderProbe(),
+        probe=AgentProviderProbe(),
     )
     storage_file_service = StorageFileService(
         SqlAlchemyStorageFileRepository(sessions, bucket=settings.minio_bucket),

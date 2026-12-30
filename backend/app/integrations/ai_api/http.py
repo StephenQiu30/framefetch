@@ -1,36 +1,30 @@
-"""Bounded JSON transport shared by official AI API integrations."""
+"""Bounded RPC client for the private Pi agent. No external HTTP targets."""
 
 from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
 from app.integrations.ai_api.errors import AnalysisCliError
 from app.services.ai_provider_models import AiProviderEngine
-from app.services.ai_provider_presets import normalize_official_base_url
+from app.services.ai_provider_presets import (
+    normalize_official_base_url,
+    preset_for_profile,
+)
 
 
-class GatewayTransport(httpx.AsyncHTTPTransport):
-    """Route the two official API operations over a private Unix socket."""
-
-    def __init__(self, engine: AiProviderEngine) -> None:
-        super().__init__(uds="/run/framefetch/gateway.sock", trust_env=False)
-        self._engine = engine
-
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        suffix = {"GET": "/models", "POST": "/chat/completions"}.get(request.method)
-        url = str(request.url)
-        if not suffix or not url.endswith(suffix):
-            raise httpx.UnsupportedProtocol("unknown gateway operation")
-        base = normalize_official_base_url(self._engine, url.removesuffix(suffix))
-        request.url = httpx.URL("http://gateway/internal/model")
-        request.headers["host"] = "gateway"
-        request.headers["x-engine"] = self._engine.value
-        request.headers["x-official-base"] = base
-        return await super().handle_async_request(request)
+def profile_reference(
+    engine: AiProviderEngine, base_url: str, model: str
+) -> dict[str, str]:
+    canonical = normalize_official_base_url(engine, base_url)
+    preset = preset_for_profile(engine, canonical)
+    if not preset or canonical != preset.base_url:
+        # Do not silently route a historical regional endpoint to another host.
+        raise AnalysisCliError("analysis_cli_unsupported", no_model_execution=True)
+    return {"engine": engine.value, "preset_id": preset.id, "model": model.strip()}
 
 
 async def _await_with_cancel(coro: Any, cancel_event: asyncio.Event | None) -> Any:
@@ -54,17 +48,21 @@ async def _await_with_cancel(coro: Any, cancel_event: asyncio.Event | None) -> A
 
 
 async def request_json(
-    method: str,
-    url: str,
+    operation: Literal["turn", "probe"],
     *,
-    engine: AiProviderEngine,
+    api_key: str,
     timeout_seconds: float,
     maximum_bytes: int,
-    headers: dict[str, str] | None = None,
-    body: dict[str, Any] | None = None,
+    body: dict[str, Any],
     transport: httpx.AsyncBaseTransport | None = None,
     cancel_event: asyncio.Event | None = None,
 ) -> dict[str, Any]:
+    if operation not in {"turn", "probe"}:
+        raise AnalysisCliError("analysis_cli_unsupported", no_model_execution=True)
+    if not api_key.strip() or not api_key.isascii() or not api_key.isprintable():
+        raise AnalysisCliError(
+            "analysis_cli_not_authenticated", no_model_execution=True
+        )
     if cancel_event is not None and cancel_event.is_set():
         raise asyncio.CancelledError
 
@@ -73,11 +71,17 @@ async def request_json(
             async with httpx.AsyncClient(
                 timeout=timeout_seconds,
                 follow_redirects=False,
-                transport=transport or GatewayTransport(engine),
+                transport=transport
+                or httpx.AsyncHTTPTransport(
+                    uds="/run/framefetch/gateway.sock", trust_env=False
+                ),
                 trust_env=False,
             ) as client:
                 async with client.stream(
-                    method, url, headers=headers, json=body
+                    "POST",
+                    "http://gateway/internal/" + operation,
+                    headers={"Authorization": "Bearer " + api_key.strip()},
+                    json=body,
                 ) as response:
                     if response.status_code != 200:
                         raise status_error(response.status_code)

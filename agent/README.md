@@ -23,6 +23,8 @@ npm run test:db 从根目录 .env 取得已有本机 PostgreSQL 配置，使用�
 
 Compose 中的 `model-gateway` 只启动 [网关入口](src/gateway.main.ts)。管理 API 的目录与测试请求，以及分析 Worker 的推理共用 `/run/framefetch/gateway.sock`。只允许网关写入套接字目录。它只在请求内使用调用凭据，不接收数据库配置、加密主密钥或宿主授权。失败后不直连或重试。观察器的端口和消费组与这个进程无关。
 
+私有接口只允许按预设探测渠道（`POST /internal/probe`）和执行单轮推理（`POST /internal/turn`）。[渠道表](src/profiles.ts)固定三种方舟套餐、DeepSeek 和 OpenAI 官方端点。Agent 构造协议请求并负责截断、超限、取消、单轮调用次数和错误净化。业务 API 及分析端都不能传入目标 URL 或任意上游参数。
+
 ## 分析执行
 
 [Analysis.runLeased](src/analysis.ts) 是供持有有效租约的执行者调用的进程内入口。调用方必须从已冻结的服务端配置取得模型、绑定摘要、Skill 和授权材料，传入取消信号。不能从消息或网页直接接受模型配置。当前通过 Pi Gateway 适配方舟、DeepSeek 和 OpenAI 的文本模型，禁用工具和自动重试。Pi 每步创建独立 Agent，模型调用在事务外发生。

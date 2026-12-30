@@ -1,4 +1,4 @@
-"""High-level helpers for building and invoking OfficialChatTransport."""
+"""High-level helpers for building and invoking AgentModel."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from app.integrations.ai_api.chat import ChatTurnResponse, OfficialChatTransport
+from app.integrations.ai_api.chat import AgentModel, ChatTurnResponse
 from app.integrations.ai_api.config import ApiAdapterConfig
 from app.services.ai_provider_models import AiProviderEngine
 
@@ -42,8 +42,8 @@ def build_model(
     *,
     engine: AiProviderEngine,
     transport: httpx.AsyncBaseTransport | None = None,
-) -> OfficialChatTransport:
-    return OfficialChatTransport(
+) -> AgentModel:
+    return AgentModel(
         engine=engine,
         base_url=config.base_url,
         model=config.model,

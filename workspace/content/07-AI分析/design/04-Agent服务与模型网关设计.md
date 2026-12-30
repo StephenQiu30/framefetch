@@ -46,7 +46,9 @@ sequenceDiagram
 
 ## 3. 模型传输
 
-DEC-AGT-03 对应 FR-AGT-03。[调用适配器](../../../../backend/app/integrations/ai_api/http.py)只映射目录查询和对话生成。[控制器](../../../../agent/src/gateway.controller.ts)接收受限请求，合并调用方断开与超时信号。[模型路由](../../../../agent/src/gateway.ts)检查引擎与官方地址的配对、模型标识、请求字段、响应大小及结束原因。上游不允许重定向，单次分发关闭 SDK 重试。错误只传递受控状态。模型提供的工具提议须继续经过业务端的权限和预算校验。
+DEC-AGT-03 对应 FR-AGT-03。[调用适配器](../../../../backend/app/integrations/ai_api/http.py)仅向私有套接字发送 `POST /internal/probe` 和 `POST /internal/turn`。前者只接收渠道、预设和模型，后者附带任务冻结的消息、已授权工具与结果 Schema。客户端不能指定 HTTP 目标、生成参数或传输头。管理页的预设和 [Agent 路由表](../../../../agent/src/profiles.ts)通过[跨语言测试](../../../tests/agent-contract.test.mjs)逐项核对。历史地址无法精确匹配预设时停止，防止凭据被发送到其他端点。
+
+[控制器](../../../../agent/src/gateway.controller.ts)合并断开与超时信号。[模型路由](../../../../agent/src/gateway.ts)负责目录查询、连通性探测和推理。方舟套餐跳过目录查询，目录鉴权失败后停止。只有 Agent 构造供应商请求，[单轮执行器](../../../../agent/src/step.ts)为每次分发新建 Pi 上下文。禁用重定向与隐式重试。断线或响应未知时不能自动切换渠道。工具提议须通过授权、批次完整性和参数校验，再由任务持有者按预算读取本次素材。
 
 **谁能接触凭据**
 

@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
-from app.integrations.ai_api.chat import OfficialChatTransport
+from app.integrations.ai_api.chat import AgentModel
 from app.integrations.ai_api.client import invoke_structured
 from app.integrations.ai_api.errors import AnalysisCliError
 from app.integrations.ai_api.tool_loop import BoundedToolLoop
@@ -33,25 +33,25 @@ def completion(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("base_url", "expected_url"),
+    ("base_url", "expected_preset"),
     (
         (
             "https://ark.cn-beijing.volces.com/api/v3",
-            "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+            "volcengine-ark-v3",
         ),
         (
             "https://ark.cn-beijing.volces.com/api/coding/v3",
-            "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions",
+            "volcengine-coding-v3",
         ),
         (
             "https://ark.cn-beijing.volces.com/api/plan/v3",
-            "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+            "volcengine-agent-v3",
         ),
     ),
 )
 async def test_volcengine_three_endpoints_preserve_v3_without_v1_suffix(
     base_url: str,
-    expected_url: str,
+    expected_preset: str,
 ) -> None:
     seen: list[httpx.Request] = []
 
@@ -60,17 +60,12 @@ async def test_volcengine_three_endpoints_preserve_v3_without_v1_suffix(
         payload = json.loads(request.content)
         assert request.headers["authorization"] == "Bearer ark-secret"
         assert "provider" not in payload
-        assert payload["response_format"] == {
-            "type": "json_schema",
-            "json_schema": {
-                "name": "framefetch_analysis",
-                "strict": True,
-                "schema": SCHEMA,
-            },
-        }
+        assert payload["schema"] == SCHEMA
+        assert payload["preset_id"] == expected_preset
+        assert "response_format" not in payload
         return httpx.Response(200, json=completion())
 
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.VOLCENGINE,
         base_url=base_url,
         model="doubao-seed-2-0-lite",
@@ -91,7 +86,7 @@ async def test_volcengine_three_endpoints_preserve_v3_without_v1_suffix(
 
     assert result == {"ok": True, "summary": "done"}
     assert len(seen) == 1
-    assert str(seen[0].url) == expected_url
+    assert str(seen[0].url) == "http://gateway/internal/turn"
 
 
 @pytest.mark.asyncio
@@ -104,7 +99,7 @@ async def test_openai_uses_json_schema_strict_and_supports_tool_call_roundtrip()
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal call_count
         call_count += 1
-        assert str(request.url) == "https://api.openai.com/v1/chat/completions"
+        assert str(request.url) == "http://gateway/internal/turn"
         payload = json.loads(request.content)
         seen_payloads.append(payload)
         if call_count == 1:
@@ -134,7 +129,7 @@ async def test_openai_uses_json_schema_strict_and_supports_tool_call_roundtrip()
             )
         return httpx.Response(200, json=completion())
 
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",
@@ -192,14 +187,9 @@ async def test_openai_uses_json_schema_strict_and_supports_tool_call_roundtrip()
         response_schema=SCHEMA,
     )
     assert json.loads(turn2.content or "") == {"ok": True, "summary": "done"}
-    assert seen_payloads[0]["response_format"] == {
-        "type": "json_schema",
-        "json_schema": {
-            "name": "framefetch_analysis",
-            "strict": True,
-            "schema": SCHEMA,
-        },
-    }
+    assert seen_payloads[0]["schema"] == SCHEMA
+    assert seen_payloads[0]["preset_id"] == "openai-official"
+    assert "response_format" not in seen_payloads[0]
     assert seen_payloads[0]["tools"] == tools
 
 
@@ -210,10 +200,12 @@ async def test_deepseek_uses_json_object_prompt_guidance_and_single_repair_turn(
     calls: list[dict[str, object]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == "https://api.deepseek.com/chat/completions"
+        assert str(request.url) == "http://gateway/internal/turn"
         payload = json.loads(request.content)
         calls.append(payload)
-        assert payload["response_format"] == {"type": "json_object"}
+        assert payload["schema"] == SCHEMA
+        assert payload["preset_id"] == "deepseek-official"
+        assert "response_format" not in payload
         if len(calls) == 1:
             # Missing required "summary" -> triggers 1 repair retry.
             return httpx.Response(200, json=completion('{"ok": true}'))
@@ -221,7 +213,7 @@ async def test_deepseek_uses_json_object_prompt_guidance_and_single_repair_turn(
             200, json=completion('{"ok": true, "summary": "repaired"}')
         )
 
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.DEEPSEEK,
         base_url="https://api.deepseek.com",
         model="deepseek-chat",
@@ -250,7 +242,7 @@ async def test_deepseek_uses_json_object_prompt_guidance_and_single_repair_turn(
     assert len(second_messages) == len(first_messages) + 2
 
     # If the repaired output is still schema-invalid, fail without a 3rd call.
-    always_invalid = OfficialChatTransport(
+    always_invalid = AgentModel(
         engine=AiProviderEngine.DEEPSEEK,
         base_url="https://api.deepseek.com",
         model="deepseek-chat",
@@ -295,7 +287,7 @@ async def test_http_errors_preserve_no_model_execution_and_sanitize_secrets(
         requests.append(request)
         return httpx.Response(status, json={"error": {"message": "ds-secret leaked"}})
 
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",
@@ -324,7 +316,7 @@ async def test_connect_vs_read_timeout_and_disconnect_flags() -> None:
     def connect_fail(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
-    connect_transport = OfficialChatTransport(
+    connect_transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",
@@ -348,7 +340,7 @@ async def test_connect_vs_read_timeout_and_disconnect_flags() -> None:
         await asyncio.sleep(1)
         return httpx.Response(200, json=completion())
 
-    timeout_transport = OfficialChatTransport(
+    timeout_transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",
@@ -384,7 +376,7 @@ async def test_connect_vs_read_timeout_and_disconnect_flags() -> None:
 async def test_bounded_or_invalid_upstream_output_marks_outcome_known(
     body: bytes,
 ) -> None:
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",
@@ -436,11 +428,11 @@ async def test_incomplete_or_ambiguous_tool_batches_never_reach_dispatch(
         "finish_reason": reason,
         "message": {"role": "assistant", "tool_calls": calls},
     }
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",
-        api_key="",
+        api_key="test",
         timeout_seconds=2,
         maximum_bytes=4096,
         transport=httpx.MockTransport(
@@ -468,7 +460,7 @@ async def test_incomplete_or_ambiguous_tool_batches_never_reach_dispatch(
 async def test_cancellation_and_redirect_safety() -> None:
     cancel_event = asyncio.Event()
     cancel_event.set()
-    transport = OfficialChatTransport(
+    transport = AgentModel(
         engine=AiProviderEngine.OPENAI,
         base_url="https://api.openai.com/v1",
         model="gpt-4o",

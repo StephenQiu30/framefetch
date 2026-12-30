@@ -414,15 +414,16 @@ async def test_api_key_update_preserves_blank_and_rotates_and_clears_cleanly() -
 @pytest.mark.asyncio
 async def test_connection_probe_decrypts_saved_secret() -> None:
     import httpx
-    from app.integrations.ai_api.catalog import OfficialAiProviderProbe
+    from app.integrations.ai_api.catalog import AgentProviderProbe
 
     seen_auth: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen_auth.append(request.headers["authorization"])
-        if request.url.path.endswith("/models"):
-            return httpx.Response(200, json={"data": [{"id": "gpt-4o"}]})
-        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+        assert str(request.url) == "http://gateway/internal/probe"
+        return httpx.Response(
+            200, json={"code": 200, "catalog": True, "models": ["gpt-4o"]}
+        )
 
     repository = Repository()
     providers = AiProviderService(
@@ -430,7 +431,7 @@ async def test_connection_probe_decrypts_saved_secret() -> None:
         Cipher(),
         now=lambda: NOW,
         availability=Availability(),
-        probe=OfficialAiProviderProbe(transport=httpx.MockTransport(handler)),
+        probe=AgentProviderProbe(transport=httpx.MockTransport(handler)),
     )
     await providers.configure_service(
         ADMIN,
@@ -441,7 +442,7 @@ async def test_connection_probe_decrypts_saved_secret() -> None:
 
     result = await providers.test_connection(ADMIN, engine=AiProviderEngine.OPENAI)
     assert result.ok is True
-    assert seen_auth == ["Bearer stored-secret-token", "Bearer stored-secret-token"]
+    assert seen_auth == ["Bearer stored-secret-token"]
 
     await providers.configure_service(
         ADMIN,
