@@ -45,7 +45,7 @@ export function CompletionRateChart({ daily }: { daily: DailyPoint[] }) {
       title="完成率走势"
       detailsLabel="查看每日成功率明细"
       details={
-        <Table className="table-borderless">
+        <Table>
           <TableCaption className="sr-only">
             每日下载成功率精确数据
           </TableCaption>

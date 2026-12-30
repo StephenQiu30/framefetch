@@ -35,7 +35,7 @@ export default function AnalysisResultView({
 }) {
   return (
     <Tabs className="mt-6 gap-5" defaultValue={defaultView}>
-      <div className="grid grid-cols-2 gap-4 rounded-xl bg-muted/50 p-4 sm:grid-cols-4 sm:gap-5 sm:p-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-5 sm:p-6">
         <Metric label="分镜数量" value={`${result.shot_count}`} />
         <Metric label="场景数量" value={`${result.scenes.length}`} />
         <Metric
@@ -72,7 +72,7 @@ export default function AnalysisResultView({
             <Item
               asChild
               className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]"
-              variant="muted"
+              variant="outline"
               key={shot.id}
             >
               <li>

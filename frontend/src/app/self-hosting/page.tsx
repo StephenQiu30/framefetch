@@ -118,7 +118,7 @@ export default function SelfHostingPage() {
           description="从准备环境到创建首个管理员，用 Docker Compose 在自己的设备上运行帧取。"
         />
       </div>
-      <Item variant="muted">
+      <Item variant="outline">
         <ItemContent>
           <ItemDescription className="line-clamp-none">
             本页摘录当前部署流程。命令与配置以仓库 README
@@ -147,7 +147,7 @@ export default function SelfHostingPage() {
           </ItemTitle>
           <ol className="flex min-w-0 flex-col gap-4">
             {steps.map(({ id, title: stepTitle, text, code }, index) => (
-              <Item asChild key={id} variant="muted">
+              <Item asChild key={id} variant="default">
                 <li id={id} className="scroll-mt-4">
                   <ItemContent className="min-w-0 gap-4">
                     <ItemTitle className="line-clamp-none">
@@ -170,7 +170,7 @@ export default function SelfHostingPage() {
           </ol>
         </section>
         <ItemGroup className="gap-6 self-start" role="presentation">
-          <Item asChild variant="muted">
+          <Item asChild variant="default">
             <section
               id="requirements"
               tabIndex={-1}
@@ -188,7 +188,7 @@ export default function SelfHostingPage() {
               </ItemContent>
             </section>
           </Item>
-          <Item asChild variant="muted">
+          <Item asChild variant="default">
             <section id="ai-analysis" tabIndex={-1} aria-labelledby="ai-title">
               <ItemContent className="gap-4">
                 <ItemTitle className="line-clamp-none">
@@ -206,7 +206,7 @@ export default function SelfHostingPage() {
               </ItemContent>
             </section>
           </Item>
-          <Item asChild variant="muted">
+          <Item asChild variant="default">
             <section
               id="production"
               tabIndex={-1}

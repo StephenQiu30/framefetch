@@ -42,7 +42,7 @@ export function UserFilters({
 
   return (
     <Form onSubmit={submit}>
-      <FieldGroup className="grid grid-cols-2 items-end gap-3 rounded-xl bg-muted/50 p-4 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))_auto]">
+      <FieldGroup className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))_auto]">
         <Field className="max-lg:col-span-full">
           <FieldLabel htmlFor="user-search">搜索用户名或邮箱</FieldLabel>
           <InputGroup>

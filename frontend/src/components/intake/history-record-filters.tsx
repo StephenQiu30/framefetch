@@ -1,5 +1,6 @@
 'use client';
 
+import { SlidersHorizontal } from '@phosphor-icons/react';
 import { useSearchParams } from 'next/navigation';
 import { useId } from 'react';
 import { HistorySearchForm } from '@/components/intake/history-search-form';
@@ -9,6 +10,11 @@ import {
 } from '@/components/layout/page-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
   Select,
@@ -133,6 +139,16 @@ export function HistoryRecordFilters({
   skills: API.AnalysisSkillResponse[];
 }) {
   const { search, update, category } = state;
+  const filterCount = [
+    'q',
+    'from',
+    'to',
+    'status',
+    'subkind',
+    'skill',
+    'document_id',
+    'download_id',
+  ].filter((key) => search.get(key)).length;
   const categories = [
     ['all', '全部'],
     ['parse', '链接解析'],
@@ -140,95 +156,114 @@ export function HistoryRecordFilters({
     ['screenplay', '剧本解析'],
   ];
   return (
-    <div className="mt-6 flex flex-col gap-4 rounded-xl bg-muted/40 p-4 sm:p-5">
-      <ToggleGroup
-        type="single"
-        value={category}
-        aria-label="解析类型"
-        className="flex-wrap"
-        onValueChange={(value) => {
-          if (value)
-            update({
-              category: value,
-              subkind: '',
-              skill: '',
-              document_id: '',
-              download_id: '',
-            });
-        }}
-      >
-        {categories.map(([value, label]) => (
-          <ToggleGroupItem key={value} value={value}>
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-      <HistorySearchForm
-        key={JSON.stringify([
-          search.get('q'),
-          search.get('from'),
-          search.get('to'),
-        ])}
-        query={search.get('q') ?? ''}
-        from={search.get('from') ?? ''}
-        to={search.get('to') ?? ''}
-        hasFilters={state.hasFilters}
-        onApply={update}
-        onReset={state.reset}
-      />
-      <div className="flex flex-wrap items-end gap-3">
-        <FilterSelect
-          label="任务状态"
-          value={search.get('status') ?? 'all'}
-          onChange={(value) => update({ status: value })}
-          options={[
-            ['all', '全部状态'],
-            ['processing', '处理中'],
-            ['completed', '已完成'],
-            ['failed', '失败'],
-            ['cancelled', '已取消'],
-            ['expired', '已过期'],
-          ]}
-        />
-        {category === 'screenplay' ? (
-          <FilterSelect
-            label="剧本处理类型"
-            value={state.subkind}
-            onChange={(value) => update({ subkind: value, skill: '' })}
-            options={[
-              ['all', '全部剧本处理'],
-              ['basic', '基础解析'],
-              ['analysis', 'AI 分析'],
-              ['rewrite', 'AI 改写'],
-            ]}
-          />
-        ) : null}
-        {category !== 'parse' &&
-        !(category === 'screenplay' && state.subkind === 'basic') ? (
-          <FilterSelect
-            label="分析 Skill"
-            value={search.get('skill') ?? 'all'}
-            onChange={(value) => update({ skill: value })}
-            options={[
-              ['all', '全部 Skill'],
-              ...skills.map((skill) => [skill.id, skill.display_name]),
-            ]}
-          />
-        ) : null}
-        {search.get('document_id') || search.get('download_id') ? (
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary">仅查看此素材的记录</Badge>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => update({ document_id: '', download_id: '' })}
-            >
-              查看全部素材
-            </Button>
-          </div>
-        ) : null}
+    <Collapsible
+      className="mt-6 flex flex-col gap-4"
+      defaultOpen={filterCount > 0}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ToggleGroup
+          type="single"
+          value={category}
+          aria-label="解析类型"
+          className="flex-wrap"
+          onValueChange={(value) => {
+            if (value)
+              update({
+                category: value,
+                subkind: '',
+                skill: '',
+                document_id: '',
+                download_id: '',
+              });
+          }}
+        >
+          {categories.map(([value, label]) => (
+            <ToggleGroupItem key={value} value={value}>
+              {label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <CollapsibleTrigger asChild>
+          <Button variant="outline" size="sm" aria-label="筛选条件">
+            <SlidersHorizontal data-icon="inline-start" aria-hidden />
+            <span className="hidden sm:inline">筛选条件</span>
+            {filterCount > 0 ? (
+              <Badge variant="secondary">{filterCount}</Badge>
+            ) : null}
+          </Button>
+        </CollapsibleTrigger>
       </div>
-    </div>
+      <CollapsibleContent
+        forceMount
+        className="flex flex-col gap-4 data-[state=closed]:hidden"
+      >
+        <HistorySearchForm
+          key={JSON.stringify([
+            search.get('q'),
+            search.get('from'),
+            search.get('to'),
+          ])}
+          query={search.get('q') ?? ''}
+          from={search.get('from') ?? ''}
+          to={search.get('to') ?? ''}
+          hasFilters={state.hasFilters}
+          onApply={update}
+          onReset={state.reset}
+        />
+        <div className="flex flex-wrap items-end gap-3">
+          <FilterSelect
+            label="任务状态"
+            value={search.get('status') ?? 'all'}
+            onChange={(value) => update({ status: value })}
+            options={[
+              ['all', '全部状态'],
+              ['processing', '处理中'],
+              ['completed', '已完成'],
+              ['failed', '失败'],
+              ['cancelled', '已取消'],
+              ['expired', '已过期'],
+            ]}
+          />
+          {category === 'screenplay' ? (
+            <FilterSelect
+              label="剧本处理类型"
+              value={state.subkind}
+              onChange={(value) => update({ subkind: value, skill: '' })}
+              options={[
+                ['all', '全部剧本处理'],
+                ['basic', '基础解析'],
+                ['analysis', 'AI 分析'],
+                ['rewrite', 'AI 改写'],
+              ]}
+            />
+          ) : null}
+          {category !== 'parse' &&
+          !(category === 'screenplay' && state.subkind === 'basic') ? (
+            <FilterSelect
+              label="分析 Skill"
+              value={search.get('skill') ?? 'all'}
+              onChange={(value) => update({ skill: value })}
+              options={[
+                ['all', '全部 Skill'],
+                ...skills.map((skill) => [skill.id, skill.display_name]),
+              ]}
+            />
+          ) : null}
+          {search.get('document_id') || search.get('download_id') ? (
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">仅查看此素材的记录</Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => update({ document_id: '', download_id: '' })}
+              >
+                查看全部素材
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

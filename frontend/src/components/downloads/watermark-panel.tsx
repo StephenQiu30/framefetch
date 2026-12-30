@@ -74,7 +74,7 @@ export default function WatermarkPanel({ jobId }: { jobId: string }) {
     }
   }
   return (
-    <Item variant="muted">
+    <Item variant="outline">
       <ItemContent>
         <ItemTitle>自动去水印</ItemTitle>
         <p className="text-sm text-muted-foreground" role="status">

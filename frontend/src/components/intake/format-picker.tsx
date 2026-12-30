@@ -7,6 +7,7 @@ import {
   FieldContent,
   FieldDescription,
   FieldLabel,
+  FieldTitle,
 } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useLocale } from '@/lib/i18n/i18n-provider';
@@ -51,37 +52,35 @@ export default function FormatPicker({
   return (
     <RadioGroup
       aria-label={en ? 'Choose download quality' : '选择下载版本'}
-      className="scrollbar-thin min-h-0 lg:flex-1 lg:content-start lg:overflow-y-auto"
+      className="scrollbar-thin min-h-0 p-1 lg:flex-1 lg:content-start lg:overflow-y-auto"
       onValueChange={onChange}
       value={selectedId}
     >
       {formats.map((format) => {
         const plan = format.plan;
         return (
-          <Field orientation="horizontal" key={format.id}>
-            {/* FieldContent aligns direct controls to the first text line.
-                  Stretch a layout wrapper to center the radio against both lines. */}
-            <div className="flex self-stretch items-center">
+          <FieldLabel key={format.id} htmlFor={format.id}>
+            <Field orientation="horizontal">
               <RadioGroupItem
                 aria-labelledby={`${format.id}-label`}
                 aria-describedby={`${format.id}-description`}
                 id={format.id}
                 value={format.id}
               />
-            </div>
-            <FieldContent>
-              <FieldLabel htmlFor={format.id} id={`${format.id}-label`}>
-                {format.display_name}
-              </FieldLabel>
-              <FieldDescription id={`${format.id}-description`}>
-                {plan
-                  ? `${plan.width}×${plan.height} · ${plan.video_codec_family.toUpperCase()} · ${audioCodecLabel(plan.audio_codec_family)} · ${fpsLabels[plan.fps_bucket]}`
-                  : mediaKind === 'video_collection'
-                    ? '视频合集 · 视频 ZIP'
-                    : '官方图文 · 原图 ZIP'}
-              </FieldDescription>
-            </FieldContent>
-          </Field>
+              <FieldContent>
+                <FieldTitle id={`${format.id}-label`}>
+                  {format.display_name}
+                </FieldTitle>
+                <FieldDescription id={`${format.id}-description`}>
+                  {plan
+                    ? `${plan.width}×${plan.height} · ${plan.video_codec_family.toUpperCase()} · ${audioCodecLabel(plan.audio_codec_family)} · ${fpsLabels[plan.fps_bucket]}`
+                    : mediaKind === 'video_collection'
+                      ? '视频合集 · 视频 ZIP'
+                      : '官方图文 · 原图 ZIP'}
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
         );
       })}
     </RadioGroup>

@@ -77,7 +77,7 @@ export function ProviderCatalogScreen({
         />
       </div>
 
-      <Item variant="muted">
+      <Item variant="outline">
         <ItemContent>
           <ItemDescription className="line-clamp-none">
             “仅目录”条目不会获得真实下载能力。

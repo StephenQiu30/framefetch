@@ -23,7 +23,7 @@ export function AnalysisTrendChart({ daily }: { daily: DailyPoint[] }) {
       title="每日分析趋势"
       detailsLabel="查看每日明细"
       details={
-        <Table className="table-borderless">
+        <Table>
           <TableCaption className="sr-only">
             每日 AI 分析执行精确数据
           </TableCaption>

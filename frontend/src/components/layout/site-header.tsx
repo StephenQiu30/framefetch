@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -12,6 +13,7 @@ import { HeaderAccount } from '@/components/layout/header-account';
 import { LocaleToggle } from '@/components/layout/locale-toggle';
 import { MobileNavigation } from '@/components/layout/mobile-navigation';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
+import GradualBlur from '@/components/react-bits/GradualBlur';
 import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { displayError } from '@/lib/request-error';
@@ -71,9 +73,14 @@ function SiteHeader() {
   return (
     <header
       data-slot="navbar"
-      className="sticky top-0 z-40 shrink-0 bg-background"
+      className="sticky top-0 z-40 shrink-0 border-b bg-background"
     >
-      <div className="content-shell flex h-14 items-center gap-2 lg:h-16 xl:gap-4">
+      <div
+        className={cn(
+          'content-shell flex h-14 items-center gap-2 xl:gap-4',
+          user ? 'lg:h-15' : 'lg:h-18',
+        )}
+      >
         <BrandLink />
         {!headerAuthPending && !authView && (
           <DesktopNavigation pathname={pathname} publicView={publicView} />
@@ -136,6 +143,18 @@ function SiteHeader() {
           )}
         </div>
       </div>
+      <GradualBlur
+        autoHide
+        className="hidden lg:motion-safe:block forced-colors:hidden print:hidden"
+        duration={0.14}
+        height="0.875rem"
+        layers={3}
+        position="top"
+        strength={0.42}
+        style={{ position: 'absolute', top: '100%' }}
+        target="page"
+        zIndex={0}
+      />
     </header>
   );
 }

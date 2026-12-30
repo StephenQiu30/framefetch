@@ -2,6 +2,8 @@
 
 import { ArrowRight, FilmStrip } from '@phosphor-icons/react';
 
+import { PageHeader } from '@/components/layout/page-header';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -51,30 +53,28 @@ export function SourceDiscoveryWorkspace({
   onSelect: (item: API.SourceDiscoveryItemResponse) => void;
 }) {
   return (
-    <div className="pt-10">
-      <div className={headerClassName}>
-        <div>
-          <h2
-            className="text-xl font-medium tracking-tight"
-            id="source-discovery-title"
-          >
-            {discovery.title}
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            {discovery.items.length > 0
-              ? `发现 ${discovery.items.length} 个视频嵌入，请明确选择要处理的项目。`
-              : '这篇公开文章中没有发现可识别的视频嵌入。'}
-          </p>
-        </div>
-        <p className="text-xs text-muted-foreground">不会自动选择第一项</p>
-      </div>
-
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        titleId="source-discovery-title"
+        title={discovery.title}
+        description={
+          discovery.items.length > 0
+            ? `发现 ${discovery.items.length} 个视频嵌入，请明确选择要处理的项目。`
+            : '这篇公开文章中没有发现可识别的视频嵌入。'
+        }
+        action={<Badge variant="secondary">不会自动选择第一项</Badge>}
+      />
       {discovery.items.length > 0 ? (
-        <ul aria-label="文章视频候选项" className="flex flex-col gap-1">
+        <ul aria-label="文章视频候选项" className="flex flex-col gap-3">
           {discovery.items.map((item, index) => {
             const busy = busyItemRef === item.item_ref;
             return (
-              <Item asChild className="-mx-3 gap-4" key={item.item_ref}>
+              <Item
+                asChild
+                variant="outline"
+                className="gap-4"
+                key={item.item_ref}
+              >
                 <li>
                   <ItemMedia className="self-start">
                     <FilmStrip
@@ -126,7 +126,7 @@ export function SourceDiscoveryWorkspace({
 
 export function SourceDiscoverySkeleton() {
   return (
-    <div aria-label="正在读取文章视频候选项" className="pt-10" role="status">
+    <div aria-label="正在读取文章视频候选项" role="status">
       <div aria-hidden className={headerClassName}>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <Skeleton className="h-7 w-3/4" />
@@ -134,9 +134,9 @@ export function SourceDiscoverySkeleton() {
         </div>
         <Skeleton className="h-4 w-28" />
       </div>
-      <div aria-hidden className="flex flex-col gap-1">
+      <div aria-hidden className="flex flex-col gap-3">
         {['first', 'second', 'third'].map((key) => (
-          <Item className="-mx-3 gap-4" key={key}>
+          <Item variant="outline" className="gap-4" key={key}>
             <ItemMedia className="self-start">
               <Skeleton className="size-6" />
             </ItemMedia>

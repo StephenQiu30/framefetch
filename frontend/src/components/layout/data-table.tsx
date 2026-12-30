@@ -118,7 +118,7 @@ export function DataTable<T extends RowData>({
         {toolbar ?? bulkSelection?.toolbar}
       </div>
       <div className="min-w-0">
-        <Table className={cn('table-borderless', className)}>
+        <Table className={className}>
           <TableCaption className="sr-only">{caption}</TableCaption>
           <TableHeader>
             {table.getHeaderGroups().map((group) => (

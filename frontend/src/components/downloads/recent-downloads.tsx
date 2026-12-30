@@ -32,12 +32,15 @@ export function RecentDownloads() {
     <section
       aria-busy={history.loading && !history.data}
       aria-labelledby="recent-downloads-title"
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-5"
     >
       <div className="flex items-center justify-between gap-4">
-        <ItemTitle>
-          <h2 id="recent-downloads-title">最近下载</h2>
-        </ItemTitle>
+        <h2
+          id="recent-downloads-title"
+          className="text-lg font-medium tracking-tight"
+        >
+          最近下载
+        </h2>
         <Button asChild variant="ghost">
           <Link href="/history">
             全部记录

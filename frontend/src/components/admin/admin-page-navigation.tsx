@@ -13,6 +13,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  NavigationMenu,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+} from '@/components/ui/navigation-menu';
 import { useT } from '@/lib/i18n/i18n-provider';
 
 export function AdminPageNavigation({
@@ -28,27 +34,27 @@ export function AdminPageNavigation({
       fallbackHref={fallbackHref}
       action={
         <>
-          <ul
+          <NavigationMenu
+            viewport={false}
             aria-label={t('chrome.admin')}
-            className="hidden items-center gap-1 lg:flex"
+            className="hidden max-w-none lg:flex"
           >
-            {adminDestinations.map(({ href, labelKey, icon: Icon }) => (
-              <li key={href}>
-                <Button
-                  asChild
-                  variant={current === href ? 'secondary' : 'ghost'}
-                >
-                  <Link
-                    href={href}
-                    aria-current={current === href ? 'page' : undefined}
-                  >
-                    <Icon aria-hidden data-icon="inline-start" />
-                    {t(labelKey)}
-                  </Link>
-                </Button>
-              </li>
-            ))}
-          </ul>
+            <NavigationMenuList>
+              {adminDestinations.map(({ href, labelKey, icon: Icon }) => (
+                <NavigationMenuItem key={href}>
+                  <NavigationMenuLink asChild active={current === href}>
+                    <Link
+                      href={href}
+                      aria-current={current === href ? 'page' : undefined}
+                    >
+                      <Icon aria-hidden />
+                      {t(labelKey)}
+                    </Link>
+                  </NavigationMenuLink>
+                </NavigationMenuItem>
+              ))}
+            </NavigationMenuList>
+          </NavigationMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="lg:hidden">

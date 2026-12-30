@@ -17,7 +17,7 @@ export default function AnalysisSceneList({
         <Item
           asChild
           className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]"
-          variant="muted"
+          variant="outline"
           key={scene.id}
         >
           <li>

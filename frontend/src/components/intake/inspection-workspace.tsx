@@ -4,31 +4,19 @@ import { DownloadSimple, UploadSimple } from '@phosphor-icons/react';
 import FormatPicker from '@/components/intake/format-picker';
 import { PageHeader } from '@/components/layout/page-header';
 import { SplitLayout } from '@/components/layout/split-layout';
+import { SurfaceLight } from '@/components/layout/surface-light';
 import MediaCover from '@/components/media/media-cover';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { FieldDescription } from '@/components/ui/field';
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
 } from '@/components/ui/item';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { formatDuration } from '@/lib/format';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { audioCodecLabel } from '@/lib/media-format';
@@ -81,7 +69,10 @@ export default function InspectionWorkspace({
           aria-label={t('inspection.mediaInfo')}
           className="flex min-w-0 flex-col gap-4 sm:gap-6"
         >
-          <div data-slot="media-result-frame">
+          <div
+            className="overflow-hidden rounded-xl"
+            data-slot="media-result-frame"
+          >
             <MediaCover
               alt={t('inspection.cover', { title: inspection.title })}
               fallback={{
@@ -104,6 +95,7 @@ export default function InspectionWorkspace({
             titleAs={embedded ? 'h2' : 'h1'}
             title={inspection.title}
           />
+          <Separator />
           <dl
             aria-label={t('inspection.specs')}
             className="grid grid-cols-2 gap-4 sm:grid-cols-4"
@@ -150,13 +142,14 @@ export default function InspectionWorkspace({
         </section>
         <section
           aria-label={t('inspection.settings')}
-          className="flex min-h-0 flex-col gap-6 lg:contain-size"
+          className="flex min-h-0 flex-col gap-4 lg:contain-size"
         >
           <Item
-            variant="muted"
-            className="min-h-0 flex-1 flex-nowrap items-stretch"
+            variant="outline"
+            className="relative isolate min-h-0 flex-1 flex-nowrap items-stretch"
           >
-            <ItemContent className="min-h-0 gap-4">
+            <SurfaceLight />
+            <ItemContent className="relative min-h-0 gap-4">
               <ItemTitle>
                 <Heading>
                   {downloadable
@@ -181,46 +174,20 @@ export default function InspectionWorkspace({
             </ItemContent>
           </Item>
           <div
-            className="mt-auto flex flex-col gap-4"
+            className="mt-auto flex flex-col gap-3"
             data-slot="inspection-actions"
           >
             {selected?.plan ? (
               <>
-                <FieldGroup className="grid sm:grid-cols-2">
-                  <Field>
-                    <FieldLabel htmlFor="inspection-container">
-                      {t('inspection.container')}
-                    </FieldLabel>
-                    <Select disabled value={selected.plan.container_preference}>
-                      <SelectTrigger
-                        id="inspection-container"
-                        className="w-full"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem
-                            value={selected.plan.container_preference}
-                          >
-                            {selected.plan.container_preference.toUpperCase()}
-                          </SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="inspection-format">
-                      {t('inspection.preset')}
-                    </FieldLabel>
-                    <Input
-                      id="inspection-format"
-                      readOnly
-                      value={selected.display_name}
-                    />
-                  </Field>
-                </FieldGroup>
-                <dl className="grid grid-cols-2 gap-4">
+                <dl
+                  aria-label={t('inspection.preset')}
+                  aria-live="polite"
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4"
+                >
+                  <Metadata
+                    label={t('inspection.container')}
+                    value={selected.plan.container_preference.toUpperCase()}
+                  />
                   <Metadata
                     label={t('inspection.compatibility')}
                     value={compatibilityLabel(
@@ -268,6 +235,7 @@ export default function InspectionWorkspace({
             ) : downloadable ? (
               <Button
                 className="w-full"
+                size="lg"
                 disabled={!selectedId || busy}
                 onClick={onCreate}
               >

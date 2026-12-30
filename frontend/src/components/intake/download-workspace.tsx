@@ -311,7 +311,7 @@ export default function DownloadWorkspace() {
   }, [quickParse, clearQuickParse, busy, intent.pending, intent.canResubmit]);
 
   return (
-    <div className="pb-6" data-slot="download-workspace">
+    <div className="flex min-w-0 flex-col gap-4" data-slot="download-workspace">
       <ContentIntakeHero
         disabled={
           busy !== null ||
@@ -423,7 +423,6 @@ export default function DownloadWorkspace() {
               </>
             ) : undefined
           }
-          className="mt-6"
           description={intentStatusDescription}
           id="parse-intent-status"
           role={intentStatusError ? 'alert' : 'status'}
@@ -442,7 +441,6 @@ export default function DownloadWorkspace() {
           presentation={
             mode === 'video' && !mediaImport.fileInvalid ? 'toast' : 'inline'
           }
-          className="mt-8"
           description={mode === 'link' ? error : mediaImport.error}
           descriptionId="download-workspace-error"
           title="操作未完成"

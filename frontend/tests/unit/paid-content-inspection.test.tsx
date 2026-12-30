@@ -25,8 +25,15 @@ describe('paid content inspection', () => {
     );
     expect(screen.getByLabelText('媒体规格').tagName).toBe('DL');
     expect(screen.getByText('最高画质')).toBeVisible();
-    expect(screen.getByLabelText('下载规格')).toHaveAttribute('readonly');
-    expect(screen.getByRole('combobox', { name: '保存格式' })).toBeDisabled();
+    const summary = screen.getByLabelText('下载规格');
+    expect(summary.tagName).toBe('DL');
+    expect(summary).toHaveTextContent('保存格式');
+    expect(summary).toHaveTextContent(
+      inspection.formats[0].plan?.container_preference.toUpperCase() ?? 'MP4',
+    );
+    expect(
+      summary.querySelector('input,button,select,[contenteditable]'),
+    ).toBeNull();
     expect(screen.queryByRole('tab', { name: '仅音频' })).toBeNull();
     expect(screen.queryByText('推荐')).toBeNull();
   });

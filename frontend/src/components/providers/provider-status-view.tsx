@@ -195,7 +195,7 @@ export function ProviderStatusView() {
             </div>
             {visibleProviders.length > 0 ? (
               <div className="flex min-w-0 flex-col gap-4">
-                <Table className="table-borderless">
+                <Table>
                   <TableCaption className="sr-only">平台能力状态</TableCaption>
                   <TableHeader>
                     <TableRow>

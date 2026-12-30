@@ -180,7 +180,10 @@ export default function DownloadJobView({
               aria-label="媒体信息"
               className="flex min-w-0 flex-col gap-4 sm:gap-6"
             >
-              <div className="relative" data-slot="media-result-frame">
+              <div
+                className="relative overflow-hidden rounded-xl"
+                data-slot="media-result-frame"
+              >
                 {state.job.status === DownloadStatusCode.Succeeded &&
                 state.job.file_available &&
                 !gallery &&
@@ -293,7 +296,7 @@ export default function DownloadJobView({
               className="flex min-h-0 flex-col"
             >
               <Item
-                variant="muted"
+                variant="outline"
                 className="min-h-0 flex-1 flex-nowrap items-stretch"
               >
                 <ItemContent

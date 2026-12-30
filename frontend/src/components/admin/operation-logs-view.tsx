@@ -166,7 +166,7 @@ export function OperationLogsView() {
         }}
       >
         <Collapsible asChild>
-          <FieldGroup className="grid items-end gap-3 rounded-xl bg-muted/50 p-4 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+          <FieldGroup className="grid items-end gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
             <Field>
               <FieldLabel htmlFor="log-search">操作人或操作名称</FieldLabel>
               <div className="flex min-w-0 gap-2">
@@ -269,7 +269,7 @@ export function OperationLogsView() {
           </FieldGroup>
         </Collapsible>
       </Form>
-      <Item variant="muted">
+      <Item variant="outline">
         <ItemContent>
           <ItemDescription className="line-clamp-none">
             展示日志启用后的操作。请求结果与系统任务状态分别记录；“结果未确认”表示请求尚未结束或执行曾中断。

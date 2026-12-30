@@ -16,7 +16,7 @@ type Source = API.DownloadAnalyticsResponse['sources'][number];
 export function SourcePerformanceDetails({ sources }: { sources: Source[] }) {
   return (
     <div>
-      <Table className="table-borderless">
+      <Table>
         <TableCaption className="sr-only">各视频源下载表现</TableCaption>
         <TableHeader>
           <TableRow>

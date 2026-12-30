@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ScreenplayUploadForm } from '@/components/screenplay/screenplay-upload-form';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { useLocale, useT } from '@/lib/i18n/i18n-provider';
 import { ContentIntakeHero, type IntakeMode } from './content-intake-hero';
+import { GuestPreview } from './guest-preview';
 import { LinkDownloadForm } from './link-download-form';
 import { MediaUploadForm } from './media-upload-form';
-import { WorkspaceFrame } from './workspace-frame';
 
 export function GuestWorkspace() {
   const t = useT();
@@ -39,7 +41,7 @@ export function GuestWorkspace() {
   };
   return (
     <section id="preview" tabIndex={-1} aria-label={t('chrome.preview')}>
-      <WorkspaceFrame guest>
+      <GuestPreview>
         <ContentIntakeHero
           guest
           mode={mode}
@@ -75,16 +77,20 @@ export function GuestWorkspace() {
           }
         />
         {prompt && (
-          <div role="status" className="text-sm text-muted-foreground">
-            {en
-              ? 'Sign in first, then enter your source again.'
-              : '请先登录，再重新输入链接或选择文件。'}{' '}
-            <Link className="underline underline-offset-4" href="/user/login">
-              {t('home.signIn')}
-            </Link>
-          </div>
+          <Alert role="status">
+            <AlertDescription>
+              <p>
+                {en
+                  ? 'Sign in first, then enter your source again.'
+                  : '请先登录，再重新输入链接或选择文件。'}{' '}
+                <Button asChild variant="link" size="sm">
+                  <Link href="/user/login">{t('home.signIn')}</Link>
+                </Button>
+              </p>
+            </AlertDescription>
+          </Alert>
         )}
-      </WorkspaceFrame>
+      </GuestPreview>
     </section>
   );
 }

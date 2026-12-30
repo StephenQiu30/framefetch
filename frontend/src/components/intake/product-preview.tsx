@@ -101,7 +101,7 @@ export function ProductPreview() {
       aria-label={en ? 'Workspace preview' : '工作台预览'}
       id="preview"
       tabIndex={-1}
-      className="scroll-mt-4 overflow-hidden rounded-xl bg-card shadow-xl shadow-foreground/5 ring-1 ring-foreground/10"
+      className="scroll-mt-4 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
     >
       <Tabs
         ref={panel}
@@ -232,7 +232,7 @@ export function ProductPreview() {
                 </span>
               </div>
             </div>
-            <div className="flex flex-col gap-5 rounded-xl bg-muted/50 p-4 sm:p-6">
+            <div className="flex flex-col gap-5">
               <DownloadState job={job} simulated />
               {complete && (
                 <AnalysisLanguageField

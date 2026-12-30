@@ -90,7 +90,7 @@ describe('administrator AI service screen', () => {
     expect(screen.getByLabelText('API Key')).toBeInTheDocument();
     expect(screen.getByText('官方通道连通正常 · 84 ms')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Coding Plan V3' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Coding Plan V3' }));
     expect(onChange).toHaveBeenCalledWith({
       presetId: 'volcengine-coding-v3',
       model: 'ark-code-latest',

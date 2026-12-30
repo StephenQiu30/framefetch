@@ -22,6 +22,23 @@ describe('ContentIntakeHero', () => {
     expect(screen.getByRole('tabpanel', { name: '本地视频' })).toBeVisible();
   });
 
+  it('separates the public preview from the signed-in workspace', () => {
+    const { rerender } = render(hero('link', true));
+    expect(screen.getByRole('tablist')).toHaveAttribute(
+      'data-variant',
+      'default',
+    );
+    expect(screen.queryByRole('link', { name: '我的处理记录' })).toBeNull();
+    rerender(hero('link'));
+    expect(screen.getByRole('link', { name: '我的处理记录' })).toHaveAttribute(
+      'href',
+      '/history/activity',
+    );
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '下载公开视频',
+    );
+  });
+
   it('keeps the source picker above the intake form at every viewport', () => {
     const { container } = render(hero('link'));
 
@@ -36,14 +53,15 @@ describe('ContentIntakeHero', () => {
     );
     expect(container.querySelector('[data-slot="tabs-list"]')).toHaveAttribute(
       'data-variant',
-      'default',
+      'line',
     );
   });
 });
 
-function hero(mode: IntakeMode) {
+function hero(mode: IntakeMode, guest = false) {
   return (
     <ContentIntakeHero
+      guest={guest}
       disabled={false}
       linkForm={<div>链接表单</div>}
       mode={mode}

@@ -40,6 +40,7 @@ describe('WorkspaceHome', () => {
       </TooltipProvider>,
     );
 
+    expect(screen.queryByRole('navigation', { name: '工作区' })).toBeNull();
     expect(screen.getByLabelText('公开视频地址')).toBeInTheDocument();
     expect(
       screen.getByRole('tablist', { name: '选择内容来源' }),

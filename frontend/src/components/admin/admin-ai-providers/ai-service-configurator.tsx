@@ -1,11 +1,11 @@
 import { Key, PlugsConnected, Trash } from '@phosphor-icons/react';
-import { cn } from 'cn';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 import {
   type AiServiceDraft,
@@ -70,7 +70,7 @@ export function AiServiceConfigurator({
   return (
     <section
       aria-label={`配置 ${service.display_name}`}
-      className="flex flex-col gap-5 rounded-xl bg-muted/45 p-5"
+      className="flex flex-col gap-6 py-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
@@ -149,27 +149,23 @@ export function AiServiceConfigurator({
           <span className="font-medium text-xs text-muted-foreground">
             接入套餐（可选，默认按量付费 V3）
           </span>
-          <div className="flex flex-wrap gap-2">
-            {service.presets.map((preset) => {
-              const selected = preset.id === activePreset.id;
-              return (
-                <button
-                  aria-pressed={selected}
-                  className={cn(
-                    'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                    selected
-                      ? 'bg-foreground text-background'
-                      : 'bg-background/70 text-foreground hover:bg-background',
-                  )}
-                  key={preset.id}
-                  onClick={() => selectPreset(preset)}
-                  type="button"
-                >
-                  {preset.display_name}
-                </button>
-              );
-            })}
-          </div>
+          <ToggleGroup
+            type="single"
+            aria-label="接入套餐"
+            value={activePreset.id}
+            variant="outline"
+            className="flex-wrap max-w-full"
+            onValueChange={(id) => {
+              const preset = service.presets.find((item) => item.id === id);
+              if (preset) selectPreset(preset);
+            }}
+          >
+            {service.presets.map((preset) => (
+              <ToggleGroupItem value={preset.id} key={preset.id}>
+                {preset.display_name}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
           <p className="text-xs text-muted-foreground">
             {activePreset.key_isolation_notice}
           </p>
@@ -207,13 +203,12 @@ export function AiServiceConfigurator({
         {candidateModels.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {candidateModels.map((candidate) => (
-              <button
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-xs transition-colors',
-                  draft.model.trim() === candidate.id
-                    ? 'bg-foreground text-background'
-                    : 'bg-background/70 text-muted-foreground hover:bg-background hover:text-foreground',
-                )}
+              <Button
+                size="sm"
+                variant={
+                  draft.model.trim() === candidate.id ? 'secondary' : 'outline'
+                }
+                aria-pressed={draft.model.trim() === candidate.id}
                 key={candidate.id}
                 onClick={() =>
                   onChange({
@@ -226,7 +221,7 @@ export function AiServiceConfigurator({
                 type="button"
               >
                 {candidate.label}
-              </button>
+              </Button>
             ))}
           </div>
         ) : null}

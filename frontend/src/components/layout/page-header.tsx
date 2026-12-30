@@ -26,7 +26,7 @@ export function PageHeader({
     <header
       data-slot="page-header"
       className={cn(
-        'flex flex-col gap-4 md:flex-row md:items-start md:justify-between md:gap-6',
+        'flex flex-col gap-4 md:flex-row md:items-end md:justify-between md:gap-6',
         className,
       )}
     >
@@ -35,7 +35,9 @@ export function PageHeader({
           data-slot="page-title"
           className={cn(
             'text-balance font-medium tracking-tight',
-            size === 'lg' ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl',
+            size === 'lg'
+              ? 'text-3xl sm:text-[2.125rem]'
+              : 'text-2xl sm:text-3xl',
             titleClassName,
           )}
           id={titleId}
@@ -45,7 +47,7 @@ export function PageHeader({
         {description ? (
           <p
             className={cn(
-              'mt-2 max-w-prose text-pretty leading-relaxed text-muted-foreground',
+              'mt-3 max-w-prose text-pretty leading-relaxed text-muted-foreground',
               size === 'lg' ? 'text-base' : 'text-sm',
             )}
           >

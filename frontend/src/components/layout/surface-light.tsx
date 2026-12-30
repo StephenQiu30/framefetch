@@ -23,12 +23,13 @@ export function SurfaceLight({ wordmark = false }: { wordmark?: boolean }) {
     <SpotlightCard
       className="pointer-events-none absolute! inset-0 rounded-[inherit]! bg-transparent! p-0! shadow-none!"
       style={{ '--spotlight-card-border': 'transparent' } as CSSProperties}
-      spotlightColor={wordmark ? 'var(--foreground)' : 'var(--background)'}
-      intensity={wordmark ? 0.48 : 0.32}
-      spotlightSize={wordmark ? 215 : 150}
+      spotlightColor="var(--foreground)"
+      shape={wordmark ? 'circle' : 'beam'}
+      intensity={wordmark ? 0.48 : 0.065}
+      spotlightSize={wordmark ? 215 : 340}
       smoothing={0.38}
       softness={0.92}
-      borderGlow={0}
+      borderGlow={wordmark ? 0 : 0.18}
       proximity={48}
       flare={false}
     />

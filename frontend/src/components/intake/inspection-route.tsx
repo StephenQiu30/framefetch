@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import {
@@ -24,6 +25,7 @@ import { PageErrorNotice } from '@/components/layout/page-error-notice';
 import { PageNavigation } from '@/components/layout/page-navigation';
 import { SplitLayout } from '@/components/layout/split-layout';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
+import { Button } from '@/components/ui/button';
 import { Item, ItemContent } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
 import { privateQueryKey } from '@/lib/query-keys';
@@ -190,6 +192,11 @@ export default function InspectionRoute() {
     }
   }
 
+  const returnToInput = (
+    <Button asChild>
+      <Link href="/">返回工作区</Link>
+    </Button>
+  );
   const result = inspection.data;
   const selectedId =
     result &&
@@ -202,7 +209,14 @@ export default function InspectionRoute() {
 
   return (
     <div className="inner-page" data-slot="inspection-route">
-      <PageNavigation fallbackHref="/" />
+      <PageNavigation
+        fallbackHref="/"
+        action={
+          <Button asChild variant="ghost">
+            <Link href="/history/activity">我的处理记录</Link>
+          </Button>
+        }
+      />
       {error ? (
         <FeedbackNotice
           presentation="toast"
@@ -214,6 +228,8 @@ export default function InspectionRoute() {
       ) : null}
       {!validInspectionId && !validDiscoveryId ? (
         <PageErrorNotice
+          titleAs="h1"
+          secondaryAction={returnToInput}
           title="无法打开解析结果"
           message="结果地址无效，请返回首页重新解析。"
         />
@@ -225,6 +241,8 @@ export default function InspectionRoute() {
         )
       ) : query.error && !query.data ? (
         <PageErrorNotice
+          titleAs="h1"
+          secondaryAction={returnToInput}
           title={
             query.error instanceof ApiError &&
             query.error.code === 'resource_expired'
@@ -256,6 +274,8 @@ export default function InspectionRoute() {
       ) : result ? (
         expired ? (
           <PageErrorNotice
+            titleAs="h1"
+            secondaryAction={returnToInput}
             title="解析结果已过期"
             message={
               validIntentId
@@ -303,8 +323,8 @@ export function InspectionSkeleton() {
         <Skeleton className="aspect-[12/1] w-3/4" />
         <Skeleton className="aspect-[16/1] w-full" />
       </div>
-      <div aria-hidden className="flex flex-col gap-6 lg:contain-size">
-        <Item variant="muted" className="min-h-0 flex-1">
+      <div aria-hidden className="flex flex-col gap-4 lg:contain-size">
+        <Item variant="outline" className="min-h-0 flex-1">
           <ItemContent className="gap-4">
             {['first', 'second', 'third'].map((key) => (
               <Skeleton className="aspect-[8/1] w-full" key={key} />

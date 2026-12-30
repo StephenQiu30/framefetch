@@ -101,7 +101,7 @@ export default function GuidePage() {
         />
         <PageHeader title="从素材到分析报告" description={description} />
       </div>
-      <Item variant="muted">
+      <Item variant="outline">
         <ItemContent>
           <ItemDescription className="line-clamp-none">
             本指南介绍当前产品流程。配置与实现以链接的仓库文档为准，实例可用性以实际检查结果为准。
@@ -114,10 +114,10 @@ export default function GuidePage() {
           vertical
           items={sections.map(({ id, title }) => ({ id, title }))}
         />
-        <ItemGroup className="gap-6" role="presentation">
+        <ItemGroup className="gap-8" role="presentation">
           {sections.map(
             ({ id, title: sectionTitle, paragraphs, source, sourceLabel }) => (
-              <Item asChild variant="muted" key={id}>
+              <Item asChild variant="default" key={id}>
                 <section
                   id={id}
                   aria-labelledby={`${id}-title`}

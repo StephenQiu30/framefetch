@@ -51,7 +51,7 @@ export function ScreenplayDocumentMetadata({
     : [];
 
   return (
-    <div className="mt-6 rounded-xl bg-muted/50 p-4 sm:p-6">
+    <div className="mt-6">
       <div className="flex items-baseline justify-between gap-4">
         <ItemTitle className="line-clamp-none">
           <h2 id="document-metadata-title">文档信息</h2>

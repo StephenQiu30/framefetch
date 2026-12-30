@@ -4,26 +4,63 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight';
 import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useAuth } from '@/components/auth/auth-provider';
 import { SurfaceLight } from '@/components/layout/surface-light';
+import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { siteConfig } from '@/lib/site';
 import styles from './site-footer.module.css';
 
 const projects = ['CVory', 'Ripplesight', 'Glowloom'] as const;
 const column =
-  'flex flex-col items-start text-sm [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-1 [&_a]:text-muted-foreground [&_a]:transition-colors [&_a:hover]:text-foreground md:[&_a]:min-h-9 [&_h2]:mb-2 [&_h2]:font-medium';
+  'flex flex-col items-start text-sm [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:gap-1 [&_a]:text-muted-foreground [&_a:hover]:text-foreground md:[&_a]:min-h-9 [&_h2]:mb-2 [&_h2]:font-medium';
 
 export default function SiteFooter({ className }: { className?: string }) {
   const t = useT();
+  const { user } = useAuth();
+  if (user)
+    return (
+      <footer
+        id="site-footer"
+        data-slot="footer"
+        className={cn('mt-6 shrink-0 border-t', className)}
+      >
+        <div className="content-shell flex flex-wrap items-center justify-between gap-3 py-5">
+          <Button asChild variant="ghost">
+            <Link href="/">
+              <Image alt="" src="/logo.svg" width={20} height={20} />
+              {t('chrome.footerBrand')}
+            </Link>
+          </Button>
+          <nav
+            aria-label={t('chrome.footerHelp')}
+            className="flex flex-wrap items-center gap-1"
+          >
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/guide/">{t('chrome.guide')}</Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <a href={siteConfig.documentationUrl}>{t('chrome.docs')}</a>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <a href={siteConfig.repositoryUrl}>
+                GitHub
+                <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
+              </a>
+            </Button>
+          </nav>
+        </div>
+      </footer>
+    );
   const { maintainer, repositoryUrl, licenseUrl, documentationUrl } =
     siteConfig;
   return (
     <footer
       id="site-footer"
       data-slot="footer"
-      className={cn('mt-8 shrink-0 border-t bg-muted/30', className)}
+      className={cn('mt-12 shrink-0 border-t', className)}
     >
-      <div className="content-shell pt-10 sm:pt-14">
+      <div className="content-shell pt-12 sm:pt-20">
         <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-[2fr_1fr_1fr_1fr]">
           <div className="col-span-full md:col-span-1">
             <Link

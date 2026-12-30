@@ -201,7 +201,7 @@ function AnalysisDetailContent({
       {job ? (
         <>
           <div
-            className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-muted/50 p-4"
+            className="mt-6 flex flex-wrap items-center gap-3"
             aria-live="polite"
           >
             <Badge variant="secondary">

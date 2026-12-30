@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import { SurfaceLight } from '@/components/layout/surface-light';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/lib/i18n/i18n-provider';
 
@@ -37,32 +38,43 @@ export function IntakeSurface({
 }) {
   const t = useT();
   const [title, description] = headings[mode];
+  if (guest || sampleDescription !== undefined) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          titleAs="h2"
+          title={t(title)}
+          description={sampleDescription}
+        />
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col gap-6">
+    <section
+      className="flex min-w-0 flex-col gap-6 lg:gap-8"
+      aria-labelledby="intake-title"
+    >
       <PageHeader
-        size={sampleDescription ? 'default' : 'lg'}
-        titleAs={guest || sampleDescription ? 'h2' : 'h1'}
+        titleId="intake-title"
         title={t(title)}
-        description={guest ? undefined : (sampleDescription ?? t(description))}
+        description={t(description)}
         action={
-          guest || sampleDescription ? undefined : (
-            <Button asChild variant="outline">
-              <Link href="/history/activity">
-                <ClockCounterClockwise aria-hidden data-icon="inline-start" />
-                {t('chrome.activity')}
-              </Link>
-            </Button>
-          )
+          <Button asChild variant="outline">
+            <Link href="/history/activity">
+              <ClockCounterClockwise aria-hidden data-icon="inline-start" />
+              {t('chrome.activity')}
+            </Link>
+          </Button>
         }
       />
-      <div
-        data-slot="intake-surface"
-        className="relative isolate rounded-xl p-3 sm:p-5"
-      >
+      <Card className="relative isolate">
         <SurfaceLight />
-        <div className="relative">{children}</div>
-      </div>
-    </div>
+        <CardContent className="relative min-w-0 sm:py-3 lg:px-8">
+          {children}
+        </CardContent>
+      </Card>
+    </section>
   );
 }
 
@@ -89,14 +101,14 @@ export function ContentIntakeHero({
   return (
     <IntakeSurface mode={mode} guest={guest}>
       <Tabs
-        className="w-full gap-4"
+        className="w-full min-w-0 gap-5"
         onValueChange={(value) => onModeChange(value as IntakeMode)}
         value={mode}
       >
         <TabsList
           aria-label={t('intake.sourceLabel')}
           className="grid w-full max-w-full grid-cols-2 gap-1 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
-          variant="default"
+          variant={guest ? 'default' : 'line'}
         >
           <TabsTrigger className="min-w-0" disabled={disabled} value="link">
             <LinkSimple aria-hidden />

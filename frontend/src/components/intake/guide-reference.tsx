@@ -92,7 +92,7 @@ export function GuideReference() {
           >
             {t('home.architectureTitle')}
           </h2>
-          <Item variant="muted">
+          <Item variant="outline">
             <ItemContent>
               <ItemTitle>{t('home.architectureItemTitle')}</ItemTitle>
               <ItemDescription className="line-clamp-none">
@@ -135,7 +135,7 @@ export function GuideReference() {
         </div>
         <ItemGroup className="grid gap-4 md:grid-cols-3">
           {sourceRepositories.map(({ name, href, text, english }) => (
-            <Item variant="muted" key={name} role="listitem">
+            <Item variant="outline" key={name} role="listitem">
               <ItemContent>
                 <ItemTitle>
                   <Button asChild variant="link">
