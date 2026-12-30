@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock
 import pytest
 from app.core.config import Settings
 from app.integrations.messaging.envelope import EventEnvelope
-from app.integrations.messaging.kafka import KafkaDelivery
 from app.services.analysis_execution.content_models import ContentModelRequest
 from app.services.analysis_execution.errors import (
     AnalysisArtifactError,
@@ -21,7 +20,7 @@ from app.services.analysis_execution.models import AnalysisStepBegin, AnalysisSt
 from app.services.analysis_execution.monitor import AnalysisLeaseMonitor
 from app.workers.analysis import skill_activities
 from app.workers.analysis.command import SkillCommand
-from app.workers.analysis.main import process_delivery
+from app.workers.analysis.main import execute_command
 from app.workers.analysis.skill_activities import SkillActivities
 from tests.unit.workers.analysis.fakes import NOW, running_job
 
@@ -44,18 +43,16 @@ async def test_analysis_delivery_separates_bad_commands_from_transient_failures(
             "version": -1 if invalid else 0,
         },
     )
-    message = KafkaDelivery(event.to_bytes())
     activities = AsyncMock()
     activities.run.side_effect = RuntimeError("unavailable")
     if invalid:
-        await process_delivery(message, skills=activities, timeout=60)
+        with pytest.raises(ValueError):
+            await execute_command(event.to_bytes(), skills=activities, timeout=60)
         activities.run.assert_not_awaited()
-        assert message.result == "dead"
     else:
         with pytest.raises(RuntimeError):
-            await process_delivery(message, skills=activities, timeout=60)
+            await execute_command(event.to_bytes(), skills=activities, timeout=60)
         activities.run.assert_awaited_once()
-        assert message.result is None
 
 
 @pytest.mark.parametrize("renewed", [True, False])

@@ -37,16 +37,4 @@ export class PiStep {
     }
     throw new Error(signal.aborted ? 'step_aborted' : 'step_unconfirmed');
   }
-
-  async execute(model: Model<Api>, streamFn: StreamFn, instructions: string,
-                input: string, cancellation: AbortSignal): Promise<string> {
-    const signal = AbortSignal.any([cancellation, AbortSignal.timeout(90_000)]);
-    const message = await this.turn(model, streamFn, instructions, input, signal);
-    if (message.stopReason === 'stop' && !message.content.some(p => p.type === 'toolCall')) {
-      const text = message.content.filter(p => p.type === 'text')
-        .map(p => p.text).join('').trim();
-      if (text && text.length <= 64000) return text;
-    }
-    throw new Error(signal.aborted ? 'step_aborted' : 'step_unconfirmed');
-  }
 }

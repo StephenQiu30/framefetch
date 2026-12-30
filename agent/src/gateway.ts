@@ -88,14 +88,14 @@ export class Gateway {
   }
 
   // One dispatch per reserved step. Neither SDK retries nor redirects are allowed.
-  bind(model: ChatModel, key: string, body?: Record<string, unknown>) {
+  private bind(model: ChatModel, key: string, body: Record<string, unknown>) {
     verify(model.provider, model.baseUrl);
     if (!key.trim()) return reject(401);
     let status = 502;
     let dispatched = false;
     const run: StreamFn = (_, context, options) => stream(model, context, {
       ...options, apiKey: key, maxRetries: 0, cacheRetention: 'none',
-      onPayload: body ? () => ({ ...body, model: model.id, stream: true }) : undefined,
+      onPayload: () => ({ ...body, model: model.id, stream: true }),
       fetch: async (url, init) => {
         if (dispatched || String(url) !== model.baseUrl + '/chat/completions') return reject(400);
         dispatched = true;

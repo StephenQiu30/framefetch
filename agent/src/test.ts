@@ -13,7 +13,7 @@ const runtime = new PiStep();
 
 test('Pi emits only the text of a completed response', async () => {
   let calls = 0;
-  const result = await runtime.execute(model, (selected, context, options) => {
+  const result = await runtime.turn(model, (selected, context, options) => {
     calls++;
     assert.equal(options?.maxRetries, 0);
     const stream = createAssistantMessageEventStream();
@@ -25,20 +25,20 @@ test('Pi emits only the text of a completed response', async () => {
     } });
     return stream;
   }, '分析', '测试文本', new AbortController().signal);
-  assert.equal(result, '完成');
+  assert.deepEqual(result.content, [{ type: 'text', text: '完成' }]);
   assert.equal(calls, 1);
 });
 
 test('cancellation before dispatch prevents any invocation', async () => {
   let calls = 0;
-  await assert.rejects(runtime.execute(model, () => { calls++; throw Error(); },
+  await assert.rejects(runtime.turn(model, () => { calls++; throw Error(); },
     '分析', '文本', AbortSignal.abort()));
   assert.equal(calls, 0);
 });
 
 test('provider failure is sanitized and never retried', async () => {
   let calls = 0;
-  await assert.rejects(runtime.execute(model, () => { calls++; throw Error('private'); },
+  await assert.rejects(runtime.turn(model, () => { calls++; throw Error('private'); },
     '分析', '文本', new AbortController().signal), /^Error: step_unconfirmed$/);
   assert.equal(calls, 1);
 });
@@ -52,11 +52,13 @@ test('only accept exact run references', () => {
   for (const extra of [{ run_no: 0 }, { prompt: 'x' }, { job_id: 'bad' }])
     assert.equal(parseReference(Buffer.from(JSON.stringify({ ...ref, payload: { ...ref.payload, ...extra } }))), null);
   assert.equal(parseReference(Buffer.alloc(513)), null);
+  for (const invalid of ['"run_no":2,"run_no":1','"run_no":1.0','"run_no":1e0']) {
+    assert.equal(parseReference(Buffer.from(JSON.stringify(ref).replace('"run_no":1', invalid))), null);
+  }
 });
 
-test('Fastify distinguishes liveness and observer readiness', async () => {
-  delete process.env.AGENT_DATABASE_URL;
-  delete process.env.AGENT_KAFKA_BROKERS;
+test('Fastify distinguishes liveness and analysis readiness', async () => {
+  delete process.env.ANALYSIS_ENABLED;
   const app = await createApp();
   try {
     await app.init();
@@ -64,20 +66,45 @@ test('Fastify distinguishes liveness and observer readiness', async () => {
     assert.equal((await app.inject({ url: '/health/ready' })).statusCode, 503);
   } finally { await app.close(); }
 });
-import { Analysis } from './analysis.js';
-import { Gateway } from './gateway.js';
 
-test('replay, unknown and failed steps never resolve credentials', async () => {
-  const analysis = new Analysis(runtime, new Gateway());
-  const step = { key: 'test', engine: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1', binding: 'test',
-    instructions: '分析', input: '文本', signal: new AbortController().signal };
-  let calls = 0;
-  const credential = async () => { calls++; throw Error(); };
-  const complete = async () => { throw Error('unexpected write'); };
-  assert.equal(await analysis.run({ begin: async () => ({ status: 'replay', value: '完成' }),
-    complete }, step, credential), '完成');
-  for (const status of ['unknown', 'failed'] as const)
-    await assert.rejects(analysis.run({ begin: async () => ({ status }), complete },
-      step, credential), new Error('step_' + status));
-  assert.equal(calls, 0);
+test('analysis checks durable completion before committing the next position', async () => {
+  const { deliver } = await import('./analysis.js');
+  const id = '11111111-1111-4111-8111-111111111111';
+  const value = Buffer.from(JSON.stringify({ schema_version: 1, event_id: id, aggregate_id: id,
+    occurred_at: new Date().toISOString(), event_type: 'analysis.requested',
+    payload: { job_id: id, run_id: id, run_no: 1, version: 0 } }));
+  const events: string[] = [];
+  let state: import('./preflight.js').Receipt = 'queued';
+  const inspect = async () => state;
+  const actions = {
+    inspect,
+    execute: async () => { events.push('execute'); },
+    quarantine: async () => { events.push('dead'); },
+    commit: async (next: string) => { events.push(next); },
+  };
+  const record = { value, offset: '99999999999999999' };
+  const signal = new AbortController().signal;
+  await assert.rejects(deliver(record, actions, signal), /unresolved/);
+  assert.deepEqual(events, ['execute']);
+  events.length = 0;
+  actions.execute = async () => { events.push('execute'); state = 'published'; };
+  await deliver(record, actions, signal);
+  await deliver(record, actions, signal);
+  assert.deepEqual(events, ['execute', '100000000000000000', '100000000000000000']);
+  events.length = 0;
+  for (const settled of ['terminal', 'stale'] as const) {
+    state = settled;
+    await deliver(record, actions, signal);
+  }
+  assert.deepEqual(events.splice(0), ['100000000000000000','100000000000000000']);
+  state = 'pending';
+  await assert.rejects(deliver(record, actions, signal), /pending/);
+  assert.deepEqual(events, []);
+  await deliver({ ...record, value: Buffer.from('invalid') }, actions, signal);
+  assert.deepEqual(events, ['dead', '100000000000000000']);
+  events.length = 0;
+  actions.quarantine = async () => { throw Error('broker unavailable'); };
+  await assert.rejects(deliver({ ...record, value: null }, actions, signal), /unavailable/);
+  await assert.rejects(deliver(record, actions, AbortSignal.abort()));
+  assert.deepEqual(events, []);
 });

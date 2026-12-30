@@ -41,11 +41,17 @@ stdout.buffer.write(event.to_bytes())
   );
 }
 
-test('the Python producer and Node observer agree on a complete analysis event', async () => {
+test('the Python producer and Agent consumer agree on a complete analysis event', async () => {
   const bytes = published();
   const event = JSON.parse(bytes.toString());
   const { job_id, run_id, run_no } = event.payload;
-  const ref = { jobId: job_id, id: run_id, runNo: run_no };
+  const ref = {
+    jobId: job_id,
+    id: run_id,
+    runNo: run_no,
+    version: 1,
+    eventId: event.event_id,
+  };
   assert.deepEqual(parseReference(bytes), ref);
   for (const invalid of [
     event.payload,
@@ -53,27 +59,27 @@ test('the Python producer and Node observer agree on a complete analysis event',
     { ...event, event_type: 'download.requested' },
     { ...event, aggregate_id: run_id },
     { ...event, schema_version: 2 },
+    { ...event, occurred_at: '2025-02-30T00:00:00Z' },
+    { ...event, occurred_at: 1234 },
     { ...event, payload: { ...event.payload, run_no: 0 } },
     { ...event, payload: { ...event.payload, extra: true } },
   ]) {
     const raw = Buffer.from(JSON.stringify(invalid));
     assert.equal(parseReference(raw), null);
-    assert.equal(await inspect({}, raw), 'invalid');
   }
   let reads = 0;
   const db = {
-    analysisRun: {
-      findFirst: async ({ where }) => {
-        reads++;
-        assert.equal(where.id, ref.id);
-        assert.equal(where.jobId, ref.jobId);
-        assert.equal(where.job.activeRunId, ref.id);
-        assert.equal(where.cancelled, null);
-        return null;
-      },
+    $queryRaw: async (_sql, eventId, request, jobId, runId, runNo) => {
+      reads++;
+      assert.equal(eventId, ref.eventId);
+      assert.deepEqual(JSON.parse(request), event.payload);
+      assert.equal(jobId, ref.jobId);
+      assert.equal(runId, ref.id);
+      assert.equal(runNo, ref.runNo);
+      return [];
     },
   };
-  assert.equal(await inspect(db, bytes), 'stale');
+  assert.equal(await inspect(db, ref), 'stale');
   assert.equal(reads, 1);
 });
 

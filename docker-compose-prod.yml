@@ -52,6 +52,8 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in .env.prod}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in .env.prod}
     develop: !reset null
+  model-gateway:
+    develop: !reset null
   analysis-worker:
     environment:
       APP_ENV: production

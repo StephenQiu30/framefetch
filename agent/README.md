@@ -1,36 +1,47 @@
 # 帧取 Agent
 
-独立 Node 24 服务。NestJS 管理生命周期，Fastify 仅在本机提供健康检查。KafkaJS 使用独立消费组观察分析通知。Prisma 连接现有 PostgreSQL，表结构由 [schema.sql](../backend/sql/schema.sql) 维护。禁止对这份局部映射运行 db push 或迁移。
+`agent/` 提供两个 Node 24 入口。NestJS 管理启动与关闭，Fastify 处理内部请求。下载、导入、文件交付和知识站均可独立运行。
 
-## 本地运行
+| Compose 角色 | 入口 | 可访问的资源 |
+| --- | --- | --- |
+| `analysis-worker` | [分析消费](src/main.ts) | Kafka 分区、业务库、任务授权的对象、渠道密钥、网关只读挂载 |
+| `model-gateway` | [Pi 网关](src/gateway.main.ts) | 私有 Unix Socket、固定的官方服务、单次请求授权 |
 
-在 agent 目录执行以下命令。
+## 运行与检查
+
+在仓库根目录按[启动说明](../README.md#快速开始)复用现有基础设施。在生产环境同时指定原有环境文件和生产覆盖文件。下列命令用于开发环境。
+
+```sh
+docker compose build analysis-worker
+docker compose up -d model-gateway analysis-worker
+docker compose exec analysis-worker node -e "fetch('http://127.0.0.1:3100/health/ready').then(r=>console.log(r.status))"
+```
+
+分析镜像通过 Compose 的附加构建上下文复用媒体工具、业务依赖和网关编译产物。启用 `ANALYSIS_ENABLED` 时，API 和分析角色使用同一把独立的 `AI_PROVIDER_ENCRYPTION_KEY`。更换前按[核对流程](../workspace/content/07-AI分析/plan/01-官方模型接入实施计划.md#存量部署的密钥切换)检查在途任务和历史密文。未启用或未配置密钥时只提供进程存活探针，不连接 Kafka 或数据库。
+
+内部地址 `127.0.0.1:3100` 只在容器内可见。`/health/live` 检查进程，`/health/ready` 需要已分配分区、业务库可用、心跳已登记、网关可达。就绪检查不发起模型请求。
+
+## 分析消费与回执
+
+[KafkaJS 消费者](src/consumer.ts)接管 `framefetch.analysis.workers`，从原有提交位置读取 `framefetch.analysis`。消息仅携带正式信封与任务引用。[预检](src/preflight.ts)在同一 PostgreSQL 快照内核对原始 Outbox、任务和运行。非法引用只向死信主题写入原因、分区与位点。旧代次与取消任务不执行。
+
+[分发器](src/analysis.ts)每次通过标准输入交给固定的[领域执行入口](../backend/app/workers/analysis/main.py)一个引用。子进程没有 Kafka 消费权。任务领取、续租、材料读取、步骤预算和结果回执共用既有[分析 Harness](../workspace/content/07-AI分析/design/02-分析Harness设计.md)。过期租约只对账，调用结果未知时停止。撤销分区或停机时取消在途执行。
+
+提交下一位点前复核终态，或核实报告版本与发布事件已经同时落库。普通 Worker 完成报告导出。Prisma 只写本实例可用性记录，表结构由 [schema.sql](../backend/sql/schema.sql) 维护，禁止对局部映射运行 db push、迁移或重置。
+
+## Pi 私有模型网关
+
+只有网关能写入 `/run/framefetch/gateway.sock`。管理端通过 `POST /internal/probe` 探测渠道，分析通过 `POST /internal/turn` 执行单轮推理。[渠道表](src/profiles.ts)固定三种方舟套餐、DeepSeek 和 OpenAI 官方端点。[Pi 单轮执行器](src/step.ts)创建独立上下文。请求者不能指定 URL、任意参数或授权之外的工具。网关按请求使用凭据，不接收数据库配置、加密主密钥或宿主认证目录。中断后禁止自动切换渠道或重发。
+
+## 本地验证
+
+在本目录使用 Node 24 运行以下命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 npm test
-npm start
+npm run test:db
 ```
 
-默认监听 127.0.0.1 的 3100 端口，可用 AGENT_PORT 修改。没有配置依赖时，GET /health/live 返回 200，GET /health/ready 返回 503。配置 AGENT_DATABASE_URL 和 AGENT_KAFKA_BROKERS 后使用已有服务，后者为逗号分隔的可信内网地址。目前只支持明文内网 Kafka。不要将配置写入仓库。
-
-观察模式需要已存在的 framefetch.analysis 主题，消费组为 framefetch-agent-observer。消息使用后端统一事件信封，载荷只包含 job_id、run_id、run_no 和 version。观察器只核对任务代次、状态、取消和未确认步骤，统计可随重启清零。它不领取任务、不发布报告、不调用模型。就绪只代表观察链路可用。
-
-npm run test:db 从根目录 .env 取得已有本机 PostgreSQL 配置，使用独占连接和会话临时表。只复制表字段，不复制业务数据。数据库需要允许创建临时表。测试不验证并发锁竞争和完整外键约束。
-
-## Pi 私有模型网关
-
-Compose 中的 `model-gateway` 只启动 [网关入口](src/gateway.main.ts)。管理 API 的目录与测试请求，以及分析 Worker 的推理共用 `/run/framefetch/gateway.sock`。只允许网关写入套接字目录。它只在请求内使用调用凭据，不接收数据库配置、加密主密钥或宿主授权。失败后不直连或重试。观察器的端口和消费组与这个进程无关。
-
-私有接口只允许按预设探测渠道（`POST /internal/probe`）和执行单轮推理（`POST /internal/turn`）。[渠道表](src/profiles.ts)固定三种方舟套餐、DeepSeek 和 OpenAI 官方端点。Agent 构造协议请求并负责截断、超限、取消、单轮调用次数和错误净化。业务 API 及分析端都不能传入目标 URL 或任意上游参数。
-
-## 分析执行
-
-[Analysis.runLeased](src/analysis.ts) 是供持有有效租约的执行者调用的进程内入口。调用方必须从已冻结的服务端配置取得模型、绑定摘要、Skill 和授权材料，传入取消信号。不能从消息或网页直接接受模型配置。当前通过 Pi Gateway 适配方舟、DeepSeek 和 OpenAI 的文本模型，禁用工具和自动重试。Pi 每步创建独立 Agent，模型调用在事务外发生。
-
-[步骤仓储](src/journal.ts) 按任务、运行、步骤的顺序加锁。新步骤登记开始并占用预算。已有成功值可复用，进行中和未知结果停止重发。提交结果前重新检查租约、代次、绑定与取消。此实现仅面向新的文本执行，输入摘要和旧 Python Skill 不通用，切换时必须排空旧运行。不能让两个执行者共同处理同一运行。
-
-## 服务边界
-
-业务 API 继续持有输入冻结、任务状态、Outbox 和报告发布。下载链路不经过 Agent。现有 Python 分析执行者仍在使用，Kafka 通知与 Pi 入口尚未串联。正式接管需要统一领取、续租、密钥读取、步骤输出校验和终态发布，并验证旧运行停止后再启用消费。不要在进程外转发原始模型输出，也不要挂载个人 CLI 认证目录。
+最后一项从根目录 `.env` 取得本机 PostgreSQL 配置，仅在单连接的会话临时表复制字段，验证代次、取消、过期租约和发布回执。并发领取与计费预约见[隔离库测试](../backend/tests/integration/test_original_skill_execution.py)。

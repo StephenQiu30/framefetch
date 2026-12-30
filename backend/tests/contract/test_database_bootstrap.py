@@ -431,8 +431,14 @@ def test_compose_assigns_each_application_container_its_process_entrypoint() -> 
     commands = {
         "api": "app.main",
         "worker": "app.workers.main",
-        "analysis-worker": "app.workers.analysis.main",
     }
+    worker = load_compose(COMPOSE_PATH)["services"]["analysis-worker"]
+    assert worker["command"] == ["node", "/app/agent/dist/main.js"]
+    assert worker["build"]["additional_contexts"] == {
+        "domain": "service:worker",
+        "native": "service:model-gateway",
+    }
+    assert worker["image"] != "framefetch-worker:local"
 
     for service, module in commands.items():
         service_config = load_compose(COMPOSE_PATH)["services"][service]
@@ -696,7 +702,6 @@ def test_application_images_share_dependencies_only_with_matching_roles() -> Non
         "api": base,
         "migrate": base,
         "worker": media,
-        "analysis-worker": media,
         "session-runner": ("session-runner", "framefetch-runner:local"),
     }
     dockerfile = DOCKERFILE_PATH.read_text()

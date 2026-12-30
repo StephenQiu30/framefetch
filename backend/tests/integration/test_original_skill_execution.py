@@ -14,7 +14,6 @@ import pytest
 from app.core.config import Settings
 from app.integrations.analysis_report_docx import PythonDocxAnalysisReportRenderer
 from app.integrations.analysis_skill_catalog import BuiltinAnalysisSkillCatalog
-from app.integrations.messaging.kafka import KafkaDelivery
 from app.models import (
     AnalysisDocumentLockRow,
     AnalysisRunRow,
@@ -39,7 +38,12 @@ from app.services.analysis_execution.document_organization import (
     DocumentOrganizationExecutor,
     source_blocks,
 )
-from app.services.analysis_execution.errors import AnalysisOwnershipLost
+from app.services.analysis_execution.errors import (
+    AnalysisExecutionError,
+    AnalysisOwnershipLost,
+    AnalysisPersistenceRejected,
+)
+from app.services.analysis_execution.models import AnalysisStepStatus
 from app.services.analysis_execution.ports import AnalyzerSelection
 from app.services.analysis_execution.screenplay_executor import (
     ScreenplayAnalysisExecutor,
@@ -50,7 +54,7 @@ from app.services.downloads.fingerprints import HmacRequestFingerprinter
 from app.services.imports.errors import ImportPersistenceConflict
 from app.services.quotas import UserQuota
 from app.workers.analysis.command import SkillCommand
-from app.workers.analysis.main import process_delivery
+from app.workers.analysis.main import execute_command
 from app.workers.analysis.screenplay_artifacts import LocalScreenplayArtifactLoader
 from app.workers.analysis.screenplay_providers import (
     ConfiguredScreenplayAnalyzerResolver,
@@ -365,14 +369,12 @@ async def test_formal_document_outbox_kafka_full_source_reports_and_owner_guards
     event = next(x for x in publisher.events if x.event_type == "analysis.requested")
     assert event.payload["run_id"] == command.run_id
     for _ in range(2):
-        delivery = KafkaDelivery(event.to_bytes())
         await asyncio.wait_for(
-            process_delivery(
-                delivery, skills=activities, timeout=command.timeout_seconds
+            execute_command(
+                event.to_bytes(), skills=activities, timeout=command.timeout_seconds
             ),
             30,
         )
-        assert delivery.result == "done"
     assert len(generator.requests) == 1
     await loop.run_once()
     report = [
@@ -510,9 +512,30 @@ async def test_unknown_step_blocks_atomic_retry_and_late_receipt(postgres_engine
         now=now,
         deadline=now + timedelta(seconds=900),
     )
-    await repository.begin_step(
-        view.run_id, "plan", "d" * 64, owner=worker, attempt=job.attempt, now=now
-    )
+
+    async def reserve(key="plan", digest="d" * 64):
+        return await repository.begin_step(
+            view.run_id, key, digest, owner=worker, attempt=job.attempt, now=now
+        )
+
+    reservations = await asyncio.gather(reserve(), reserve())
+    assert {item.status for item in reservations} == {
+        AnalysisStepStatus.NEW,
+        AnalysisStepStatus.UNKNOWN,
+    }
+    with pytest.raises(AnalysisPersistenceRejected, match="input changed"):
+        await reserve(digest="e" * 64)
+    with pytest.raises(AnalysisExecutionError):
+        await reserve(key="second")
+    with pytest.raises(AnalysisOwnershipLost):
+        await repository.complete_step(
+            view.run_id,
+            "plan",
+            {"late": True},
+            owner=worker,
+            attempt=job.attempt + 1,
+            now=now,
+        )
     terminal = await repository.fail_run(
         view.id, view.run_id, error_code="worker_lost", now=datetime.now(UTC)
     )

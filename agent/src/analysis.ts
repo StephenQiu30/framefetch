@@ -1,52 +1,96 @@
-import { Injectable } from '@nestjs/common';
-import { createHash } from 'node:crypto';
-import { Gateway, resolveModel } from './gateway.js';
-import { PiStep } from './step.js';
-import { PostgresJournal } from './journal.js';
-import type { PrismaClient } from '@prisma/client';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { parseReference, type Receipt, type Reference } from './preflight.js';
 
-// A journal is bound to one leased run and attempt by the execution owner.
-// begin must atomically check ownership, reserve budget and insert the step.
-export interface RunJournal {
-  begin(key: string, digest: string): Promise<
-    { status: 'new' | 'unknown' | 'failed' } | { status: 'replay'; value: string }
-  >;
-  complete(key: string, digest: string, value: string): Promise<void>;
+export interface Delivery {
+  value: Buffer | null;
+  offset: string;
 }
 
-@Injectable()
-export class Analysis {
-  constructor(private readonly pi: PiStep, private readonly gateway: Gateway) {}
+interface Actions {
+  inspect(ref: Reference): Promise<Receipt>;
+  execute(body: Buffer, signal: AbortSignal): Promise<void>;
+  quarantine(): Promise<void>;
+  commit(next: string): Promise<void>;
+}
 
-  runLeased(db: PrismaClient, lease: { runId: string; owner: string; attempt: number },
-            step: Parameters<Analysis['run']>[1], getCredential: () => Promise<string>) {
-    const journal = new PostgresJournal(db, { ...lease, binding: step.binding });
-    return this.run(journal, step, getCredential);
-  }
+export class NotSettled extends Error {}
 
-  async run(journal: RunJournal, step: {
-    key: string; engine: string; baseUrl: string; model: string; instructions: string; input: string;
-    binding: string; signal: AbortSignal;
-  }, getCredential: () => Promise<string>) {
-    const { key, instructions, input, signal } = step;
+export async function deliver(record: Delivery, actions: Actions, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const ref = parseReference(record.value);
+  let state = ref ? await actions.inspect(ref) : 'invalid';
+  signal.throwIfAborted();
+  if (state === 'invalid') {
+    await actions.quarantine();
+  } else if (state === 'queued' || state === 'expired') {
+    await actions.execute(record.value!, signal);
     signal.throwIfAborted();
-    const model = resolveModel(step.engine, step.baseUrl, step.model);
-    if (!step.binding ||
-        !key || key.length > 64 || !instructions.trim() || !input.trim() ||
-        input.length + instructions.length > 64000) throw Error('invalid_step');
-    const digest = createHash('sha256')
-      .update(JSON.stringify([step.binding, model.provider, model.baseUrl, model.id, instructions, input])).digest('hex');
-    const stored = await journal.begin(key, digest);
-    signal.throwIfAborted();
-    if (stored.status === 'replay') return stored.value;
-    if (stored.status !== 'new') throw Error('step_' + stored.status);
-    // Any failure from here leaves the reservation for reconciliation.
-    const apiKey = await getCredential().catch(() => { throw Error('credential_unavailable'); });
-    if (!apiKey.trim()) throw Error('credential_unavailable');
-    const value = await this.pi.execute(model, this.gateway.bind(model, apiKey).run,
-      instructions, input, signal);
-    signal.throwIfAborted();
-    await journal.complete(key, digest, value);
-    return value;
+    state = await actions.inspect(ref!);
+    if (state !== 'terminal' && state !== 'published' && state !== 'stale')
+      throw new NotSettled('unresolved');
+  } else if (state === 'pending') {
+    throw new NotSettled('pending');
   }
+  signal.throwIfAborted();
+  await actions.commit((BigInt(record.offset) + 1n).toString());
+}
+
+const python = '/app/backend/.venv/bin/python';
+const entry = ['-m', 'app.workers.analysis.main'];
+function environment() {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (['PATH', 'HOME', 'LANG', 'TZ', 'APP_ENV', 'SERVICE_ROLE', 'DATABASE_URL',
+         'AI_PROVIDER_ENCRYPTION_KEY', 'SCREENPLAY_ANALYSIS_ENABLED', 'PYTHONDONTWRITEBYTECODE',
+         'ANALYSIS_ENABLED', 'ANALYSIS_TIMEOUT_SECONDS', 'ANALYSIS_WORKSPACE_ROOT',
+         'ANALYSIS_WORKER_HEARTBEAT_SECONDS', 'APP_VERSION',
+         'ANALYSIS_FFMPEG_BINARY', 'ANALYSIS_FFPROBE_BINARY', 'ANALYSIS_MAX_SCREENPLAY_BYTES',
+         'ANALYSIS_SCREENPLAY_SINGLE_CALL_CHARACTERS', 'MINIO_ENDPOINT', 'MINIO_BUCKET',
+         'MINIO_REGION', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY', 'MINIO_INTERNAL_SECURE'].includes(name)) {
+      env[name] = value;
+    }
+  }
+  return { cwd: '/app/backend', shell: false, env };
+}
+
+export interface Capabilities { version: string; schema: number; interval: number; timeout: number }
+
+// Use the same configuration validator and protocol version as the API.
+export async function checkDomain(): Promise<Capabilities> {
+  const { stdout } = await promisify(execFile)(python, [...entry, '--check'], {
+    ...environment(), timeout: 30_000, maxBuffer: 1024,
+  });
+  const { version, schema, interval, timeout } = JSON.parse(stdout);
+  if (typeof version !== 'string' || !version || !Number.isInteger(schema) || schema < 1 ||
+      !Number.isFinite(interval) || interval < 1 || !Number.isFinite(timeout) || timeout < 1)
+    throw Error('invalid_worker_configuration');
+  return { version, schema, interval, timeout };
+}
+
+// One fixed executable per command. Only the validated reference crosses stdin.
+// The child owns the existing lease, media tools, receipts and report transaction.
+export function execute(body: Buffer, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(python, entry, {
+      ...environment(), stdio: ['pipe', 'ignore', 'ignore'],
+    });
+    let force: NodeJS.Timeout | undefined;
+    const terminate = () => {
+      child.kill('SIGTERM');
+      force = setTimeout(() => child.kill('SIGKILL'), 15_000);
+    };
+    const failure = () => reject(new Error('analysis_execution_unavailable'));
+    child.once('error', failure);
+    child.stdin.once('error', () => { /* early exit handled by close */ });
+    signal.addEventListener('abort', terminate, { once: true });
+    child.once('close', code => {
+      signal.removeEventListener('abort', terminate);
+      clearTimeout(force);
+      if (code === 0 && !signal.aborted) resolve();
+      else failure();
+    });
+    child.stdin.end(body);
+  });
 }

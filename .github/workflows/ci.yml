@@ -123,7 +123,7 @@ jobs:
       - name: Generate Prisma client and build Agent
         working-directory: agent
         run: npm run build
-      - name: Test observer, model gateway and step execution with local fixtures
+      - name: Test analysis delivery, model gateway and step execution with local fixtures
         working-directory: agent
         run: npm test
 

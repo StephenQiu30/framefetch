@@ -2,10 +2,15 @@ FROM node:24.18.0-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY tsconfig.json ./
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get -o Acquire::Retries=4 update \
+    && apt-get -o Acquire::Retries=4 install -y --no-install-recommends openssl ca-certificates
 COPY prisma ./prisma
+RUN --mount=type=cache,target=/root/.cache/prisma ./node_modules/.bin/prisma generate
+COPY tsconfig.json ./
 COPY src ./src
-RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+RUN --network=none ./node_modules/.bin/tsc && npm prune --offline --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:24.18.0-bookworm-slim
 WORKDIR /app

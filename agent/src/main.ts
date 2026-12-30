@@ -4,62 +4,52 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { Kafka, logLevel, type Consumer } from 'kafkajs';
-import { inspect } from './preflight.js';
-import { Analysis } from './analysis.js';
-import { PiStep } from './step.js';
-import { Gateway } from './gateway.js';
+import { checkDomain } from './analysis.js';
+import { gatewayAvailable } from './availability.js';
+import { AnalysisConsumer } from './consumer.js';
 
 @Injectable()
-class Observer {
+class AnalysisWorker {
   private db?: PrismaClient;
-  private consumer?: Consumer;
-  private joined = false;
-  readonly counts = { invalid: 0, stale: 0, inactive: 0, queued: 0, unconfirmed: 0 };
+  private consumer?: AnalysisConsumer;
 
   async onModuleInit() {
-    const connectionString = process.env.AGENT_DATABASE_URL;
-    const brokers = process.env.AGENT_KAFKA_BROKERS?.split(',').map(s => s.trim());
-    if (!connectionString && !brokers) return;
+    if (!/^(1|true|on|yes)$/i.test(process.env.ANALYSIS_ENABLED ?? '') ||
+        !process.env.AI_PROVIDER_ENCRYPTION_KEY) return;
+    const connectionString = process.env.DATABASE_URL?.replace(/^postgresql\+asyncpg:/, 'postgresql:');
+    const brokers = process.env.KAFKA_BOOTSTRAP_SERVERS?.split(',').map(s => s.trim());
     if (!connectionString || !brokers?.length || brokers.some(b => !b)) throw Error('configuration');
+    const config = await checkDomain();
     const db = this.db = new PrismaClient({ adapter: new PrismaPg({
-      connectionString, max: 2, connectionTimeoutMillis: 3000, statement_timeout: 5000,
+      connectionString, max: 3, connectionTimeoutMillis: 3000, statement_timeout: 5000,
     }) });
-    await db.analysisRun.findFirst({ select: { id: true } });
-    const consumer = this.consumer = new Kafka({
-      clientId: 'framefetch-agent', brokers, logLevel: logLevel.NOTHING,
-    }).consumer({ groupId: 'framefetch-agent-observer', allowAutoTopicCreation: false });
-    consumer.on(consumer.events.GROUP_JOIN, () => { this.joined = true; });
-    for (const event of [consumer.events.DISCONNECT, consumer.events.CRASH, consumer.events.STOP])
-      consumer.on(event, () => { this.joined = false; });
-    await consumer.connect();
-    await consumer.subscribe({ topic: 'framefetch.analysis', fromBeginning: false });
-    await consumer.run({ eachMessage: async ({ message }) => {
-      this.counts[await inspect(db, message.value)]++;
-    } });
+    await db.analysisWorkerHeartbeat.findFirst({ select: { workerId: true } });
+    this.consumer = new AnalysisConsumer(db, config, brokers);
+    await this.consumer.start();
   }
 
   async status() {
-    if (!this.joined || !this.db) throw new ServiceUnavailableException();
+    if (!this.consumer?.ready || !this.db || !await gatewayAvailable())
+      throw new ServiceUnavailableException();
     try { await this.db.$queryRaw`SELECT 1`; }
     catch { throw new ServiceUnavailableException(); }
-    return { mode: 'observe', counts: this.counts };
+    return { ready: true };
   }
 
   async onModuleDestroy() {
-    try { await this.consumer?.disconnect(); }
+    try { await this.consumer?.stop(); }
     finally { await this.db?.$disconnect(); }
   }
 }
 
 @Controller()
 class Health {
-  constructor(private observer: Observer) {}
+  constructor(private worker: AnalysisWorker) {}
   @Get('health/live') live() { return { live: true }; }
-  @Get('health/ready') ready() { return this.observer.status(); }
+  @Get('health/ready') ready() { return this.worker.status(); }
 }
 
-@Module({ controllers: [Health], providers: [Observer, PiStep, Analysis, Gateway] })
+@Module({ controllers: [Health], providers: [AnalysisWorker] })
 class AgentModule {}
 
 export async function createApp() {
@@ -72,7 +62,7 @@ if (import.meta.main) {
   try {
     const app = await createApp();
     app.enableShutdownHooks();
-    await app.listen(Number(process.env.AGENT_PORT ?? 3100), '127.0.0.1');
+    await app.listen(3100, '127.0.0.1');
   } catch {
     console.error('Agent startup failed');
     process.exit(1);

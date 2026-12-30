@@ -1,0 +1,6 @@
+FROM domain
+COPY --link --from=native /app/node_modules /app/agent/node_modules
+COPY --link --from=native /app/dist /app/agent/dist
+COPY --link --from=native /app/package.json /app/agent/package.json
+USER appuser
+CMD ["node", "/app/agent/dist/main.js"]
