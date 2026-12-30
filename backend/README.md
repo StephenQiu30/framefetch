@@ -126,7 +126,7 @@ API 默认监听 `8111`，Web 使用 `8101`。`/health/live` 检查进程存活�
 
 ## 测试数据库
 
-后端不安装或兼容 SQLite。Repository 与集成测试默认读取根 `.env` 的 `DATABASE_URL` 并连接宿主机现有的 PostgreSQL `5432`，不会为测试启动 Docker PostgreSQL；`TEST_DATABASE_URL` 可显式覆盖。没有根 `.env` 时才使用 `postgresql+asyncpg://video:video@127.0.0.1:5432/video`。测试账号必须有创建和删除 schema 的权限；每个测试使用独立随机 schema，并在结束时级联清理。
+测试从根目录 `.env` 读取 `DATABASE_URL`，也可以显式指定 `TEST_DATABASE_URL`。缺少连接信息时直接停止。测试角色需要创建 schema 的权限，每个测试只清理自己创建的随机 schema。
 
 ```bash
 uv sync --frozen --dev

@@ -30,7 +30,7 @@ services:
     networks: [app_net]
     extra_hosts: ['host.docker.internal:host-gateway']
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in root env}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       APP_ENV: ${APP_ENV:-development}
     command: [python, -m, app.workers.migrate]
     image: framefetch:local
@@ -55,31 +55,31 @@ services:
       SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       AUTH_WEB_COOKIE_NAME: ${AUTH_WEB_COOKIE_NAME:-video_web_session}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
-      AUTH_BOOTSTRAP_ADMIN_SECRET: ${AUTH_BOOTSTRAP_ADMIN_SECRET:-development-admin-bootstrap-secret-change-me}
-      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-development-jwt-secret-change-me-32-bytes}
+      AUTH_BOOTSTRAP_ADMIN_SECRET: ${AUTH_BOOTSTRAP_ADMIN_SECRET:?Configure AUTH_BOOTSTRAP_ADMIN_SECRET in root env}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Configure AUTH_JWT_SECRET in root env}
       DOCUMENT_IMPORT_ENABLED: ${DOCUMENT_IMPORT_ENABLED:-true}
       DOCUMENT_IMPORT_MAX_BYTES: ${DOCUMENT_IMPORT_MAX_BYTES:-52428800}
       MEDIA_IMPORT_ENABLED: ${MEDIA_IMPORT_ENABLED:-true}
       MEDIA_IMPORT_MAX_BYTES: ${MEDIA_IMPORT_MAX_BYTES:-2147483648}
-      METRICS_ACCESS_KEY: ${METRICS_ACCESS_KEY:-development-metrics-access-key-change-me}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-video-access}
+      METRICS_ACCESS_KEY: ${METRICS_ACCESS_KEY:?Configure METRICS_ACCESS_KEY in root env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in root env}
       MINIO_LOCAL_BROWSER_ENDPOINT: ${MINIO_LOCAL_BROWSER_ENDPOINT:-}
       MINIO_LOCAL_BROWSER_SECURE: ${MINIO_LOCAL_BROWSER_SECURE:-false}
       MINIO_PUBLIC_SECURE: ${MINIO_PUBLIC_SECURE:-false}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-video-secret-change-me}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in root env}
       PEERTUBE_ALLOWED_INSTANCES: ${PEERTUBE_ALLOWED_INSTANCES:-[]}
       QUOTA_LIMITS: ${QUOTA_LIMITS:-{"max_active_per_owner":5,"daily_tasks":50,"daily_bytes":107374182400,"storage_bytes":107374182400,"daily_analysis_attempts":60}}
       RATE_LIMIT_POLICIES: ${RATE_LIMIT_POLICIES:-{}}
-      REQUEST_FINGERPRINT_SECRET: ${REQUEST_FINGERPRINT_SECRET:-development-fingerprint-secret-change-me}
-      RUNNER_HMAC_SECRET: ${RUNNER_HMAC_SECRET:-development-runner-secret-change-me}
+      REQUEST_FINGERPRINT_SECRET: ${REQUEST_FINGERPRINT_SECRET:?Configure REQUEST_FINGERPRINT_SECRET in root env}
+      RUNNER_HMAC_SECRET: ${RUNNER_HMAC_SECRET:?Configure RUNNER_HMAC_SECRET in root env}
       SESSION_RUNNER_BASE_URL: http://session-runner:19100
       SCREENPLAY_ANALYSIS_ENABLED: ${SCREENPLAY_ANALYSIS_ENABLED:-false}
-      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:-ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE=}
+      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:?Configure URL_ENCRYPTION_KEY in root env}
       SERVICE_ROLE: api
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-[]}
       TRUSTED_WEB_PROXY_IPS: '["${FRONTEND_IPV4_ADDRESS:-10.251.0.10}"]'
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in root env}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_CONTAINER_BROKERS:-host.docker.internal:29092}
       REDIS_URL: redis://${REDIS_HOST:-host.docker.internal}:${REDIS_PORT:-6379}/0
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
@@ -187,15 +187,15 @@ services:
       APP_VERSION: ${APP_VERSION:-0.3.0}
       DOWNLOAD_WORKER_THREADS: ${DOWNLOAD_WORKER_THREADS:-4}
       IMPORT_REPORT_WORKERS: ${IMPORT_REPORT_WORKERS:-2}
-      REQUEST_FINGERPRINT_SECRET: ${REQUEST_FINGERPRINT_SECRET:-development-fingerprint-secret-change-me}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-video-access}
+      REQUEST_FINGERPRINT_SECRET: ${REQUEST_FINGERPRINT_SECRET:?Configure REQUEST_FINGERPRINT_SECRET in root env}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in root env}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-video-secret-change-me}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in root env}
       PEERTUBE_ALLOWED_INSTANCES: ${PEERTUBE_ALLOWED_INSTANCES:-[]}
-      RUNNER_HMAC_SECRET: ${RUNNER_HMAC_SECRET:-development-runner-secret-change-me}
+      RUNNER_HMAC_SECRET: ${RUNNER_HMAC_SECRET:?Configure RUNNER_HMAC_SECRET in root env}
       SESSION_RUNNER_BASE_URL: http://session-runner:19100
-      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:-ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE=}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
+      URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:?Configure URL_ENCRYPTION_KEY in root env}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in root env}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
       MINIO_BUCKET: ${MINIO_BUCKET:-framefetch}
       MINIO_INTERNAL_SECURE: ${MINIO_INTERNAL_SECURE:-false}
@@ -254,12 +254,12 @@ services:
       ANALYSIS_ENABLED: ${ANALYSIS_ENABLED:-false}
       SCREENPLAY_ANALYSIS_ENABLED: ${SCREENPLAY_ANALYSIS_ENABLED:-false}
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_CONTAINER_BROKERS:-host.docker.internal:29092}
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in root env}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
       MINIO_BUCKET: ${MINIO_BUCKET:-framefetch}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-video-access}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-video-secret-change-me}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in root env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in root env}
       MINIO_INTERNAL_SECURE: ${MINIO_INTERNAL_SECURE:-false}
       AI_PROVIDER_ENCRYPTION_KEY: ${AI_PROVIDER_ENCRYPTION_KEY:-}
       ANALYSIS_FFMPEG_BINARY: ${ANALYSIS_FFMPEG_BINARY:-ffmpeg}
@@ -367,7 +367,7 @@ services:
     - path: ./.local-runtime/identity/runner.env
       required: false
     environment:
-      RUNNER_HMAC_SECRET: ${RUNNER_HMAC_SECRET:-development-runner-secret-change-me}
+      RUNNER_HMAC_SECRET: ${RUNNER_HMAC_SECRET:?Configure RUNNER_HMAC_SECRET in root env}
       RUNNER_EGRESS_PROXY: http://egress-proxy:3128
       RUNNER_GLOBAL_EGRESS_PROXY: http://egress-proxy:3129
       EGRESS_CN_UPSTREAM_HOST: ${EGRESS_CN_UPSTREAM_HOST:-}

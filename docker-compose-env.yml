@@ -12,7 +12,7 @@ services:
     environment:
       POSTGRES_DB: "${POSTGRES_DB:-video}"
       POSTGRES_USER: "${POSTGRES_USER:-video}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-video}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD in root env}"
     ports:
       - "${INFRA_HOST_BIND:-127.0.0.1}:${HOST_POSTGRES_PORT:-15432}:5432"
     volumes:
@@ -72,8 +72,8 @@ services:
     container_name: framefetch-env-minio
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: "${MINIO_ACCESS_KEY:-minio}"
-      MINIO_ROOT_PASSWORD: "${MINIO_SECRET_KEY:-minio123}"
+      MINIO_ROOT_USER: "${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in root env}"
+      MINIO_ROOT_PASSWORD: "${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in root env}"
       MINIO_API_CORS_ALLOW_ORIGIN: "${MINIO_CORS_ALLOWED_ORIGINS-http://127.0.0.1:8101,http://localhost:8101}"
     command: ["minio", "server", "/data", "--address", ":9000", "--console-address", ":9001"]
     ports:
@@ -92,8 +92,8 @@ services:
     container_name: framefetch-env-minio-init
     restart: "no"
     environment:
-      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY:-minio}"
-      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY:-minio123}"
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY:?Configure MINIO_ACCESS_KEY in root env}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY:?Configure MINIO_SECRET_KEY in root env}"
       MINIO_BUCKET: "${MINIO_BUCKET:-framefetch}"
     depends_on:
       minio:

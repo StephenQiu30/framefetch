@@ -91,9 +91,12 @@ test -f .env || cp .env.example .env
 
 # 核对数据库、Redis、MinIO 和消息服务的实际地址与端口
 
+# 先在根目录 .env 填写现有数据库与 MinIO 的连接信息、签名密钥和加密密钥。
 # 只启动解析、下载和导入所需的服务。migrate 先应用 backend/sql/schema.sql
 docker compose up -d --build --wait frontend worker session-runner
 ```
+
+开发环境的部署凭据只在根目录 `.env` 维护。示例文件只列出配置项。宿主机的 `DATABASE_URL` 和容器的 `POSTGRES_*` 需指向同一项目库。首次配置时为每项签名密钥独立生成至少 32 个随机字节。链接与模型渠道各用一把独立的 Fernet 密钥。已有部署应沿用原值，轮换前先迁移历史密文。生产环境继续显式加载根目录 `.env.prod`。
 
 这条命令会带起 API、数据库迁移、出口代理和 YouTube 辅助服务。无需构建模型网关、分析 Worker 和知识站。只用下载时将 `ANALYSIS_ENABLED` 和 `SCREENPLAY_ANALYSIS_ENABLED` 设为 `false`。已有 Kafka 使用 Docker 内网广播时，按[连接说明](#核对消息服务地址)加上网络覆盖文件。
 

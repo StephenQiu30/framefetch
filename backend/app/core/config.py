@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+import secrets
 import tempfile
 from functools import lru_cache
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
@@ -94,7 +95,16 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 _KEY_INPUT: TypeAdapter[SecretStr | None] = TypeAdapter(
     SecretStr | None, config=ConfigDict(hide_input_in_errors=True)
 )
-DEFAULT_URL_ENCRYPTION_KEY = "ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE="
+
+
+def _empty_or_test_secret(data: dict[str, object]) -> SecretStr:
+    return SecretStr(secrets.token_urlsafe(40) if data.get("app_env") == "test" else "")
+
+
+def _empty_or_test_key(data: dict[str, object]) -> SecretStr:
+    return SecretStr(
+        Fernet.generate_key().decode() if data.get("app_env") == "test" else ""
+    )
 
 
 class CookieSourceSettings(BaseSettings):
@@ -141,7 +151,7 @@ class DatabaseSettings(_Environment):
     """Schema changes require just the database, even in production."""
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
-    database_url: str = "postgresql+asyncpg://video:video@localhost:5432/video"
+    database_url: str = Field(default="", validate_default=False, repr=False)
 
     @field_validator("database_url")
     @classmethod
@@ -152,9 +162,16 @@ class DatabaseSettings(_Environment):
 
     @model_validator(mode="after")
     def check_database(self) -> DatabaseSettings:
-        if self.app_env == "production" and any(
-            marker in self.database_url
-            for marker in ("video:video@", "replace-with", "-secret@")
+        if self.app_env == "production" and (
+            not self.database_url
+            or (
+                urlsplit(self.database_url).username is not None
+                and urlsplit(self.database_url).password
+                == urlsplit(self.database_url).username
+            )
+            or any(
+                marker in self.database_url for marker in ("replace-with", "-secret@")
+            )
         ):
             raise ValueError("production secrets must be explicitly configured")
         return self
@@ -187,8 +204,12 @@ class MediaWorkerSettings(DeliverySettings):
     """Private object access for a host processor, without public signing."""
 
     minio_endpoint: str = "localhost:19190"
-    minio_access_key: SecretStr = SecretStr("video-access")
-    minio_secret_key: SecretStr = SecretStr("video-secret-change-me")
+    minio_access_key: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
+    )
+    minio_secret_key: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
+    )
     minio_internal_secure: bool = False
     minio_region: str = "us-east-1"
     minio_bucket: str = DEFAULT_STORAGE_BUCKET
@@ -220,8 +241,8 @@ class Settings(MediaWorkerSettings):
     rate_limit_policies: dict[RateLimitOperation, RateLimitPolicy] = Field(
         default_factory=dict
     )
-    metrics_access_key: SecretStr = SecretStr(
-        "development-metrics-access-key-change-me"
+    metrics_access_key: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
     )
 
     outbox_batch_size: int = Field(default=50, ge=1, le=200)
@@ -236,7 +257,9 @@ class Settings(MediaWorkerSettings):
     minio_public_secure: bool = False
     minio_local_browser_secure: bool = False
 
-    auth_jwt_secret: SecretStr = SecretStr("development-jwt-secret-change-me-32-bytes")
+    auth_jwt_secret: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
+    )
     auth_jwt_issuer: str = Field(default="video-server", min_length=1, max_length=128)
     auth_jwt_audience: str = Field(default="video-web", min_length=1, max_length=128)
     auth_web_cookie_name: str = Field(
@@ -283,13 +306,15 @@ class Settings(MediaWorkerSettings):
         return self
 
     auth_bootstrap_admin_email: EmailStr | None = None
-    auth_bootstrap_admin_secret: SecretStr = SecretStr(
-        "development-admin-bootstrap-secret-change-me"
+    auth_bootstrap_admin_secret: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
     )
-    request_fingerprint_secret: SecretStr = SecretStr(
-        "development-fingerprint-secret-change-me"
+    request_fingerprint_secret: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
     )
-    url_encryption_key: SecretStr = SecretStr(DEFAULT_URL_ENCRYPTION_KEY)
+    url_encryption_key: SecretStr = Field(
+        default_factory=_empty_or_test_key, validate_default=False, repr=False
+    )
     ai_provider_encryption_key: SecretStr | None = None
     url_encryption_key_id: str = Field(
         default=UrlEncryptionKeyId.FERNET,
@@ -301,7 +326,9 @@ class Settings(MediaWorkerSettings):
     # All platform ladders share one isolated Runner.
     session_runner_base_url: str | None = None
     runner_workspace_root: Path = Path("/work")
-    runner_hmac_secret: SecretStr = SecretStr("development-runner-secret-change-me")
+    runner_hmac_secret: SecretStr = Field(
+        default_factory=_empty_or_test_secret, validate_default=False, repr=False
+    )
     peertube_allowed_instances: frozenset[str] = frozenset()
     inspect_timeout_seconds: int = Field(default=120, ge=1, le=120)
     download_timeout_seconds: int = Field(default=7200, ge=1, le=7200)
@@ -552,9 +579,7 @@ class Settings(MediaWorkerSettings):
             data.get("ai_provider_encryption_key")
         )
         if provider_key and (
-            provider_key.get_secret_value() == DEFAULT_URL_ENCRYPTION_KEY
-            or provider_key
-            == _KEY_INPUT.validate_python(data.get("url_encryption_key"))
+            provider_key == _KEY_INPUT.validate_python(data.get("url_encryption_key"))
         ):
             raise ValueError("AI provider credentials require an independent key")
         if role == "analysis-worker":
@@ -636,13 +661,37 @@ class Settings(MediaWorkerSettings):
             _require_production_secrets(
                 self.request_fingerprint_secret, self.runner_hmac_secret
             )
-            if self.url_encryption_key.get_secret_value() == DEFAULT_URL_ENCRYPTION_KEY:
+            if not self.url_encryption_key.get_secret_value():
                 raise ValueError("production secrets must be explicitly configured")
         if self.service_role == "api" and not self.redis_url:
             raise ValueError("production API requires REDIS_URL")
         if self.service_role == "api" and self.auth_bootstrap_admin_email is None:
             raise ValueError("production API requires AUTH_BOOTSTRAP_ADMIN_EMAIL")
         return self
+
+    def require_runtime_credentials(self) -> None:
+        required = ["minio_access_key", "minio_secret_key"]
+        if self.service_role == "api":
+            required += [
+                "auth_jwt_secret",
+                "auth_bootstrap_admin_secret",
+                "metrics_access_key",
+            ]
+        if self.service_role != "analysis-worker":
+            required += [
+                "request_fingerprint_secret",
+                "runner_hmac_secret",
+                "url_encryption_key",
+            ]
+        missing = [
+            name.upper()
+            for name in required
+            if not getattr(self, name).get_secret_value().strip()
+        ]
+        if not self.database_url:
+            missing.append("DATABASE_URL")
+        if missing:
+            raise ValueError("missing root env configuration: " + ", ".join(missing))
 
     def minio_public_origin(self) -> str:
         """Return the validated browser-visible object storage origin."""
@@ -659,13 +708,16 @@ class Settings(MediaWorkerSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    return get_settings_for_role("api")
+    # Importing the ASGI application for schema generation opens no resources.
+    return Settings(service_role="api")
 
 
 def get_settings_for_role(
     role: Literal["api", "worker", "analysis-worker"],
 ) -> Settings:
-    return Settings(service_role=role)
+    settings = Settings(service_role=role)
+    settings.require_runtime_credentials()
+    return settings
 
 
 def _internal_http_url(endpoint: str) -> str:

@@ -15,6 +15,8 @@ async def api_lifespan(
     app: FastAPI, settings: Settings, runtime: ApiRuntime | None = None
 ) -> AsyncIterator[None]:
     owned = runtime is None and settings.app_env != "test"
+    if owned:
+        settings.require_runtime_credentials()
     configured = build_api_runtime(settings) if owned else runtime
     original_services = app.state.services
     try:

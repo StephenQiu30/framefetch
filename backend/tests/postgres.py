@@ -12,7 +12,6 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-DEFAULT_TEST_DATABASE_URL = "postgresql+asyncpg://video:video@127.0.0.1:5432/video"
 ROOT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
@@ -46,10 +45,12 @@ class TestDatabaseSettings(BaseSettings):
     )
 
     test_database_url: str | None = None
-    database_url: str = DEFAULT_TEST_DATABASE_URL
+    database_url: str = ""
 
     @property
     def resolved_url(self) -> str:
+        if not (self.test_database_url or self.database_url):
+            raise RuntimeError("Configure TEST_DATABASE_URL or root DATABASE_URL")
         return self.test_database_url or self.database_url
 
 

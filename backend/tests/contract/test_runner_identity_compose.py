@@ -20,6 +20,20 @@ def test_normal_compose_start_scopes_installed_identity_to_runner(
         pytest.skip("Docker Compose CLI is needed to resolve optional env_file")
     compose = tmp_path / "docker-compose.yml"
     shutil.copyfile(ROOT / "docker-compose.yml", compose)
+    from secrets import token_urlsafe
+
+    for key in (
+        "POSTGRES_PASSWORD",
+        "MINIO_ACCESS_KEY",
+        "MINIO_SECRET_KEY",
+        "METRICS_ACCESS_KEY",
+        "AUTH_JWT_SECRET",
+        "AUTH_BOOTSTRAP_ADMIN_SECRET",
+        "REQUEST_FINGERPRINT_SECRET",
+        "RUNNER_HMAC_SECRET",
+        "URL_ENCRYPTION_KEY",
+    ):
+        compose_env[key] = token_urlsafe(32)
     if installed:
         environment = tmp_path / ".local-runtime/identity/runner.env"
         environment.parent.mkdir(parents=True, mode=0o700)

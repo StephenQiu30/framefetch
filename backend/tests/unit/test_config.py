@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from app.core.config import DEFAULT_URL_ENCRYPTION_KEY, REPOSITORY_ROOT, Settings
+from app.core.config import REPOSITORY_ROOT, Settings
 from app.integrations.messaging.kafka import TOPICS
 from cryptography.fernet import Fernet
 from pydantic import SecretStr, ValidationError
@@ -482,7 +482,7 @@ def test_production_url_key_required_only_for_consumers(role: str) -> None:
         redis_url="redis://redis:6379/0",
     )
     with pytest.raises(ValidationError, match="production secrets"):
-        Settings(**kwargs, url_encryption_key=DEFAULT_URL_ENCRYPTION_KEY)
+        Settings(**kwargs)
 
 
 def test_analysis_is_optional_and_does_not_share_url_keys() -> None:
@@ -534,7 +534,7 @@ def test_production_worker_requires_every_background_secret() -> None:
         Settings(
             **{
                 **kwargs,
-                "database_url": "postgresql+asyncpg://video:video@localhost:5432/video",
+                "database_url": "postgresql+asyncpg://same:same@localhost/test",
             }
         )
 
@@ -552,7 +552,7 @@ def test_analysis_settings_retire_host_cli_configuration() -> None:
     assert "analysis_claude_model" not in type(settings).model_fields
     assert "analysis_schema_version" not in type(settings).model_fields
     assert "analysis_prompt_version" not in type(settings).model_fields
-    assert "localhost:5432" in settings.database_url
+    assert not settings.database_url
     assert not any("openai" in name for name in type(settings).model_fields)
 
 
