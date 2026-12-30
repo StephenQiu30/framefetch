@@ -212,4 +212,6 @@ python -m app.workers.prepare_kafka_topics
 
 解析需要 2 个分区，下载按 `DOWNLOAD_WORKER_THREADS`，导入校验和报告发布各按 `IMPORT_REPORT_WORKERS`，其余主题至少 1 个分区。多实例时按同一消费组的总成员数核对。已有主题扩分区可能改变聚合键的分区归属，切换前先排空在途任务。
 
-使用已有测试 Broker 和 PostgreSQL，在 backend 目录设置 `TEST_KAFKA_BOOTSTRAP_SERVERS` 后运行 `uv run --frozen pytest tests/integration/test_kafka_delivery.py`。测试向 `framefetch.test.delivery` 写入随机标识并使用独立消费组，验证处理前中断可以重读、成功后只提交当前分区的下一位置。第二个用例用隔离数据库模式模拟发布回执丢失，检查同一事件重复投递时只解析一次。媒体 Runner 使用测试替身。未设置 Broker 地址时跳过，不连接业务消费组。使用禁用自动建主题的集群时先提供测试主题。
+先确认测试 Broker 已有专用主题 `framefetch.test.delivery`，再在 backend 目录设置 `TEST_KAFKA_BOOTSTRAP_SERVERS`，运行 `uv run --frozen pytest tests/integration/test_kafka_delivery.py`。应用只发现已有主题。CI 在自己的临时 Broker 上显式准备该主题。未设置 Broker 地址时跳过测试。
+
+测试写入随机标识并使用独立消费组，验证处理前中断可以重读、成功后只提交当前分区的下一位置。第二个用例用 PostgreSQL 隔离模式模拟发布回执丢失，检查同一事件重复投递时只解析一次。媒体 Runner 使用测试替身。

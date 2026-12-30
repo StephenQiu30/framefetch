@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -13,12 +14,14 @@ from aiokafka import (  # type: ignore[import-untyped]
     AIOKafkaProducer,
     TopicPartition,
 )
+from aiokafka.errors import UnknownTopicOrPartitionError  # type: ignore[import-untyped]
 
 from app.core.config import KafkaSettings
 from app.core.supervision import run_resilient
 from app.integrations.messaging.envelope import EventEnvelope, EventEnvelopeError
 
 _START_TIMEOUT = 30.0
+_METADATA_REFRESH_MS = 30_000
 
 TOPICS = {
     "download.intent.requested": "framefetch.inspect",
@@ -62,11 +65,15 @@ class KafkaPublisher:
             acks="all",
             enable_idempotence=True,
             request_timeout_ms=10000,
+            metadata_max_age_ms=_METADATA_REFRESH_MS,
         )
         try:
             # Negotiating an idempotent producer ID may retry indefinitely.
             async with asyncio.timeout(_START_TIMEOUT):
                 await producer.start()
+                # Bootstrap only discovers brokers. No topic names means the
+                # client refreshes existing partitions without provisioning.
+                await producer.client.force_metadata_update()
         except BaseException:
             await producer.stop()
             raise
@@ -88,6 +95,10 @@ class KafkaPublisher:
         if self.producer is None:
             raise RuntimeError("producer not started")
         async with asyncio.timeout(10):
+            # aiokafka asks for named metadata on a cache miss, which can
+            # auto-create even a missing DLQ. Let the Outbox retry instead.
+            if not self.producer.client.cluster.partitions_for_topic(topic):
+                raise UnknownTopicOrPartitionError(topic)
             await self.producer.send_and_wait(
                 topic,
                 body,
@@ -257,12 +268,16 @@ class KafkaConsumer:
 def new_consumer(
     brokers: str, topic: str, group: str, latest: bool = False
 ) -> AIOKafkaConsumer:
-    return AIOKafkaConsumer(
-        topic,
+    consumer = AIOKafkaConsumer(
         bootstrap_servers=brokers,
         group_id=group,
+        metadata_max_age_ms=_METADATA_REFRESH_MS,
         enable_auto_commit=False,
         auto_offset_reset="latest" if latest else "earliest",
         max_poll_interval_ms=10_800_000,
         max_poll_records=1,
     )
+    # Pattern subscriptions discover existing topics from all-topic metadata.
+    # A literal subscription would request a missing topic by name.
+    consumer.subscribe(pattern=rf"^{re.escape(topic)}$")
+    return consumer

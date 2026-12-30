@@ -1,13 +1,20 @@
 import asyncio
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
 from aiokafka import TopicPartition
+from aiokafka.errors import UnknownTopicOrPartitionError
 from app.integrations.messaging.envelope import EventEnvelope, EventEnvelopeError
-from app.integrations.messaging.kafka import KafkaPublisher, process_record, topic_for
+from app.integrations.messaging.kafka import (
+    KafkaPublisher,
+    new_consumer,
+    process_record,
+    topic_for,
+)
 
 
 def event() -> EventEnvelope:
@@ -42,6 +49,7 @@ def test_no_implicit_route():
 
 async def test_confirmed_publish_and_key():
     producer = AsyncMock()
+    producer.client.cluster.partitions_for_topic = Mock(return_value={0})
     publisher = KafkaPublisher("localhost:9092")
     publisher.producer = producer
     request = event()
@@ -55,6 +63,50 @@ async def test_confirmed_publish_and_key():
     producer.send_and_wait.side_effect = TimeoutError()
     with pytest.raises(TimeoutError):
         await publisher.publish(request)
+
+
+@pytest.mark.parametrize(
+    "topic", ["video.download", "video.download.dead", "framefetch.events"]
+)
+def test_consumer_discovers_only_exact_existing_topic(monkeypatch, topic):
+    factory = Mock()
+    monkeypatch.setattr("app.integrations.messaging.kafka.AIOKafkaConsumer", factory)
+    consumer = new_consumer("localhost:9092", topic, "test", latest=True)
+    # Explicit topic metadata requests may create a topic on a shared broker.
+    assert not factory.call_args.args
+    assert factory.call_args.kwargs["auto_offset_reset"] == "latest"
+    assert not factory.call_args.kwargs["enable_auto_commit"]
+    pattern = re.compile(consumer.subscribe.call_args.kwargs["pattern"])
+    assert pattern.match(topic)
+    for other in (topic.replace(".", "_"), topic + ".dead", "extra." + topic):
+        assert not pattern.match(other)
+
+
+@pytest.mark.parametrize(
+    "topic", ["video.download", "video.download.dead", "framefetch.events"]
+)
+async def test_missing_destination_never_reaches_named_metadata_lookup(
+    monkeypatch, topic
+):
+    producer = AsyncMock()
+    partitions = Mock(return_value=None)
+    producer.client.cluster.partitions_for_topic = partitions
+    monkeypatch.setattr(
+        "app.integrations.messaging.kafka.AIOKafkaProducer", lambda **kwargs: producer
+    )
+    publisher = KafkaPublisher("localhost:9092")
+    await publisher.start()
+    producer.client.force_metadata_update.assert_awaited_once_with()
+    with pytest.raises(UnknownTopicOrPartitionError):
+        await publisher.send(topic, b"event", None, {})
+    producer.send_and_wait.assert_not_awaited()
+    # Metadata refresh after provisioning makes the same publisher usable.
+    partitions.return_value = {0}
+    await publisher.send(topic, b"event", None, {})
+    partitions.assert_called_with(topic)
+    producer.send_and_wait.assert_awaited_once()
+    producer.client.force_metadata_update.assert_awaited_once()
+    await publisher.close()
 
 
 async def test_failed_start_closes_partial_producer(monkeypatch):

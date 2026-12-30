@@ -55,7 +55,15 @@ def test_backend_ci_runs_real_kafka_delivery_checks() -> None:
     assert "9092:9092" in broker["ports"]
     assert broker["env"]["KAFKA_ADVERTISED_LISTENERS"] == f"PLAINTEXT://{address}"
     assert broker["env"]["KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR"] == 1
+    assert broker["env"]["KAFKA_AUTO_CREATE_TOPICS_ENABLE"] == "false"
     assert "--health-cmd" in broker["options"]
+    commands = [step.get("run", "") for step in backend["steps"]]
+    (prepare,) = [command for command in commands if "kafka-topics.sh" in command]
+    assert 'docker exec "${{ job.services.kafka.id }}"' in prepare
+    assert "--create" in prepare and "--topic framefetch.test.delivery" in prepare
+    assert commands.index(prepare) < next(
+        i for i, command in enumerate(commands) if "pytest -q" in command
+    )
 
 
 def _assert_quality_gates(workflow: dict) -> None:
