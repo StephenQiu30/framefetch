@@ -16,6 +16,7 @@ def test_app_factory_does_not_build_resources(monkeypatch: pytest.MonkeyPatch) -
     build.assert_not_called()
 
 
+@pytest.mark.usefixtures("offline_api")
 def test_lifespan_builds_starts_and_closes_resources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -61,6 +62,7 @@ def test_injected_runtime_remains_owned_by_the_caller() -> None:
     runtime.close.assert_not_awaited()
 
 
+@pytest.mark.usefixtures("offline_api")
 def test_startup_failure_still_closes_resources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

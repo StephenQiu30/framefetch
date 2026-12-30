@@ -34,8 +34,8 @@ def test_templates_and_compose_have_no_credential_defaults():
 def test_omitted_credentials_have_no_development_fallback(monkeypatch, role):
     for key in CREDENTIALS:
         monkeypatch.delenv(key, raising=False)
-    settings = Settings(service_role=role, _env_file=None)
+    settings = Settings(app_env="development", service_role=role, _env_file=None)
     for key in CREDENTIALS - {"POSTGRES_PASSWORD", "AI_PROVIDER_ENCRYPTION_KEY"}:
-        assert not getattr(settings, key.lower()).get_secret_value(), key
+        assert not bool(getattr(settings, key.lower())), key
     with pytest.raises(ValueError, match="missing"):
         settings.require_runtime_credentials()

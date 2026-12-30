@@ -24,6 +24,7 @@ def disable_external_realtime(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.mark.usefixtures("offline_api")
 def test_non_test_app_wires_download_use_cases(tmp_path: Path) -> None:
     settings = Settings(
         app_env="development",
@@ -40,6 +41,7 @@ def test_non_test_app_wires_download_use_cases(tmp_path: Path) -> None:
         assert client.get("/health/live").status_code == 200
 
 
+@pytest.mark.usefixtures("offline_api")
 def test_non_test_app_wires_runtime_readiness_into_the_route(tmp_path: Path) -> None:
     settings = Settings(
         app_env="development",

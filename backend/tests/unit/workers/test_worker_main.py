@@ -13,6 +13,7 @@ from app.workers.main import build_components
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("offline_database")
 async def test_worker_process_builds_every_background_component_lazily() -> None:
     settings = Settings(
         app_env="test",
@@ -36,6 +37,7 @@ async def test_worker_process_builds_every_background_component_lazily() -> None
         await engine.dispose()
 
 
+@pytest.mark.usefixtures("offline_database")
 async def test_failed_factory_and_kafka_start_do_not_block_maintenance_or_siblings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
