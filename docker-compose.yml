@@ -84,7 +84,7 @@ services:
       REDIS_URL: redis://${REDIS_HOST:-host.docker.internal}:${REDIS_PORT:-6379}/0
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
       MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-127.0.0.1:19190}
-      MINIO_BUCKET: ${MINIO_BUCKET:-video-artifacts}
+      MINIO_BUCKET: ${MINIO_BUCKET:-framefetch}
       MINIO_INTERNAL_SECURE: ${MINIO_INTERNAL_SECURE:-false}
       RUNNER_EGRESS_PROXY: http://egress-proxy:3128
       ARTICLE_DISCOVERY_PROXY_URL: http://egress-proxy:3128
@@ -197,7 +197,7 @@ services:
       URL_ENCRYPTION_KEY: ${URL_ENCRYPTION_KEY:-ZGV2ZWxvcG1lbnQtdXJsLWtleS0zMi1ieXRlcyEhISE=}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
-      MINIO_BUCKET: ${MINIO_BUCKET:-video-artifacts}
+      MINIO_BUCKET: ${MINIO_BUCKET:-framefetch}
       MINIO_INTERNAL_SECURE: ${MINIO_INTERNAL_SECURE:-false}
       RUNNER_WORKSPACE_ROOT: /work
       RUNNER_EGRESS_PROXY: http://egress-proxy:3128
@@ -245,7 +245,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_CONTAINER_BROKERS:-host.docker.internal:29092}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-video}:${POSTGRES_PASSWORD:-video}@${POSTGRES_HOST:-host.docker.internal}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-video}
       MINIO_ENDPOINT: ${MINIO_HOST:-host.docker.internal}:${MINIO_PORT:-19190}
-      MINIO_BUCKET: ${MINIO_BUCKET:-video-artifacts}
+      MINIO_BUCKET: ${MINIO_BUCKET:-framefetch}
       MINIO_REGION: ${MINIO_REGION:-us-east-1}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-video-access}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-video-secret-change-me}

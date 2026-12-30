@@ -79,6 +79,22 @@ def test_environment_templates_do_not_override_duplicate_assignments() -> None:
     assert _env_value(ENV_EXAMPLE_PATH, "FRONTEND_BUILD_TARGET") == "development"
 
 
+def test_storage_defaults_use_the_project_bucket() -> None:
+    project = load_compose(COMPOSE_PATH)
+    bucket = project["name"]
+    assert Settings.model_fields["minio_bucket"].default == bucket
+    for name in (".env.example", ".env.prod.example"):
+        assert _env_value(ROOT.parent / name, "MINIO_BUCKET") == bucket
+    initializer = load_compose(ENV_COMPOSE_PATH)["services"]["minio-init"]
+    for service in (
+        initializer,
+        *(project["services"][name] for name in ("api", "worker", "analysis-worker")),
+    ):
+        assert (
+            service["environment"]["MINIO_BUCKET"] == "${MINIO_BUCKET:-" + bucket + "}"
+        )
+
+
 def test_core_api_boot_does_not_wait_for_session_readiness() -> None:
     environment = ENV_EXAMPLE_PATH.read_text(encoding="utf-8")
     for removed in (

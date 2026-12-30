@@ -273,7 +273,7 @@ async def test_storage_controls_one_deterministic_multipart_upload() -> None:
     assert etag == "completed-etag"
     assert (
         "create_multipart",
-        "video-artifacts",
+        "framefetch",
         object_key,
         {
             "Content-Type": "video/mp4",
@@ -282,7 +282,7 @@ async def test_storage_controls_one_deterministic_multipart_upload() -> None:
     ) in private.calls
     assert (
         "complete_multipart",
-        "video-artifacts",
+        "framefetch",
         object_key,
         "upload-id",
         (
@@ -294,7 +294,7 @@ async def test_storage_controls_one_deterministic_multipart_upload() -> None:
     assert "uploadId=upload-id" in url
     assert (
         "abort_multipart",
-        "video-artifacts",
+        "framefetch",
         object_key,
         "upload-id",
     ) in private.calls

@@ -2,6 +2,8 @@
 
 from enum import StrEnum
 
+DEFAULT_STORAGE_BUCKET = "framefetch"
+
 
 class UrlEncryptionKeyId(StrEnum):
     """Key labels written to encrypted URL records."""

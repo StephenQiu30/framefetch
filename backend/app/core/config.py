@@ -25,7 +25,11 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.services.identifiers import RightsStatementVersion, UrlEncryptionKeyId
+from app.services.identifiers import (
+    DEFAULT_STORAGE_BUCKET,
+    RightsStatementVersion,
+    UrlEncryptionKeyId,
+)
 from app.services.provider_instances import validated_instance_hosts
 from app.services.quotas import QuotaPolicy
 
@@ -187,7 +191,7 @@ class MediaWorkerSettings(DeliverySettings):
     minio_secret_key: SecretStr = SecretStr("video-secret-change-me")
     minio_internal_secure: bool = False
     minio_region: str = "us-east-1"
-    minio_bucket: str = "video-artifacts"
+    minio_bucket: str = DEFAULT_STORAGE_BUCKET
 
     @model_validator(mode="after")
     def check_storage(self) -> MediaWorkerSettings:

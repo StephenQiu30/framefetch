@@ -94,7 +94,7 @@ services:
     environment:
       MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY:-minio}"
       MINIO_SECRET_KEY: "${MINIO_SECRET_KEY:-minio123}"
-      MINIO_BUCKET: "${MINIO_BUCKET:-video-artifacts}"
+      MINIO_BUCKET: "${MINIO_BUCKET:-framefetch}"
     depends_on:
       minio:
         condition: service_healthy

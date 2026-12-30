@@ -6,6 +6,10 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 import httpx
+from botocore.auth import S3SigV4Auth
+from botocore.awsrequest import AWSRequest
+from botocore.credentials import Credentials
+from minio.helpers import check_bucket_name
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -120,23 +124,33 @@ def build_runtime_readiness(
     http_client = client or httpx.AsyncClient(
         timeout=settings.readiness_timeout_seconds,
         follow_redirects=False,
+        trust_env=False,
     )
     minio_scheme = "https" if settings.minio_internal_secure else "http"
-    minio_url = (
-        f"{minio_scheme}://{settings.minio_endpoint.rstrip('/')}/minio/health/live"
+    bucket_url = f"{minio_scheme}://{settings.minio_endpoint.rstrip('/')}/{settings.minio_bucket}"
+    signer = S3SigV4Auth(
+        Credentials(
+            settings.minio_access_key.get_secret_value(),
+            settings.minio_secret_key.get_secret_value(),
+        ),
+        "s3",
+        settings.minio_region,
     )
 
     async def database_check() -> None:
         await _assert_schema(engine, EXPECTED_DATABASE_TABLES)
 
-    async def http_check(url: str) -> None:
-        response = await http_client.get(url)
+    async def bucket_check() -> None:
+        # A public liveness URL also succeeds for a missing or inaccessible bucket.
+        check_bucket_name(settings.minio_bucket)
+        request = AWSRequest(method="HEAD", url=bucket_url)
+        signer.add_auth(request)
+        response = await http_client.head(
+            bucket_url, headers=dict(request.headers.items()), follow_redirects=False
+        )
         response.raise_for_status()
 
-    checks: list[AsyncCheck] = [
-        database_check,
-        lambda: http_check(minio_url),
-    ]
+    checks: list[AsyncCheck] = [database_check, bucket_check]
     # Media Runner and analysis worker health are feature-level information.
     # Core APIs stay available while media services recover.
     if redis_check is not None:

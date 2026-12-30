@@ -32,6 +32,7 @@ async def runtime_probe(
         database_url=str(engine.url),
         runner_operator_base_urls=operator_runners or {},
         minio_endpoint="minio.test:9000",
+        minio_bucket="configured-project",
         readiness_timeout_seconds=1,
     )
     probe = build_runtime_readiness(
@@ -47,11 +48,28 @@ async def test_runtime_readiness_checks_database_minio_without_broker(
     postgres_engine: AsyncEngine,
 ) -> None:
     async def respond(request: httpx.Request) -> httpx.Response:
-        assert request.url.path in {"/health/ready", "/minio/health/live"}
+        assert request.method == "HEAD"
+        assert request.url.path == "/configured-project"
+        assert not request.url.query
+        assert request.headers["authorization"].startswith("AWS4-HMAC-SHA256 ")
+        assert "x-amz-date" in request.headers
         return httpx.Response(200)
 
     async with runtime_probe(httpx.MockTransport(respond), postgres_engine) as probe:
         assert await probe.check() is True
+
+
+@pytest.mark.parametrize("status", [301, 403, 404])
+async def test_live_server_with_inaccessible_bucket_is_not_ready(
+    postgres_engine: AsyncEngine, status: int
+) -> None:
+    async def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/minio/health/live":
+            return httpx.Response(200)
+        return httpx.Response(status, headers={"location": "https://other.test/"})
+
+    async with runtime_probe(httpx.MockTransport(respond), postgres_engine) as probe:
+        assert not await probe.check()
 
 
 async def test_overlapping_probes_share_one_round_trip_without_caching_success(
