@@ -11,7 +11,8 @@ NOW = datetime(2026, 8, 10, 13, tzinfo=UTC)
 
 
 class Repository:
-    async def purge_report_artifacts(self, now, delete, *, limit):
+    async def purge_report_artifacts(self, now, delete, *, bucket, limit):
+        assert bucket == "framefetch"
         await delete("analyses/retired/report.md")
         return ReportPurgeResult(1, 0)
 
@@ -20,6 +21,8 @@ class Repository:
 
 
 class Storage:
+    bucket = "framefetch"
+
     def __init__(self) -> None:
         self.deleted: list[str] = []
 

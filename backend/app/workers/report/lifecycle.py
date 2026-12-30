@@ -51,7 +51,7 @@ class ReportLifecycleWorker:
     async def tick(self) -> ReportLifecycleResult:
         now = self._clock()
         artifacts = await self._repository.purge_report_artifacts(
-            now, self._delete, limit=self._batch_size
+            now, self._delete, bucket=self._storage.bucket, limit=self._batch_size
         )
         expected = await self._repository.expected_report_object_keys()
         cutoff = now - self._orphan_grace

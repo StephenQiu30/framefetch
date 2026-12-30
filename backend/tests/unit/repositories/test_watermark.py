@@ -17,7 +17,7 @@ from tests.unit.repositories.analysis.factories import seed_artifact
 async def setup(postgres_engine):
     sessions = create_session_factory(postgres_engine)
     source = await seed_artifact(sessions, utc_now())
-    repo = WatermarkRepository(sessions)
+    repo = WatermarkRepository(sessions, bucket="video-artifacts")
     await repo.heartbeat_worker("worker")
     return sessions, source, repo
 
@@ -26,6 +26,39 @@ async def create(source, repo, key="key"):
     return await repo.create(
         source.download_id, source.owner_hash, key, DEFAULT_USER_QUOTA
     )
+
+
+async def test_bucket_change_blocks_derivation_and_claim(setup):
+    sessions, source, repo = setup
+    current = WatermarkRepository(sessions)
+    with pytest.raises(ApplicationError):
+        await create(source, current)
+    task = await create(source, repo)
+    assert await current.claim(task.id, "worker") is None
+    async with sessions() as session:
+        row = await session.get(WatermarkTaskRow, task.id)
+        assert (row.status, row.error_code, row.object_key) == (
+            "failed",
+            "source_unavailable",
+            None,
+        )
+
+
+async def test_bucket_change_blocks_publication_read_and_cleanup(setup):
+    sessions, source, repo = setup
+    current = WatermarkRepository(sessions)
+    task = await create(source, repo)
+    row, _ = await repo.claim(task.id, "worker")
+    assert not await current.finish(task.id, "worker", 1, size=20, sha256="a" * 64)
+    assert await repo.finish(task.id, "worker", 1, size=20, sha256="a" * 64)
+    with pytest.raises(ApplicationError):
+        await current.artifact(task.id, source.owner_hash)
+    async with sessions() as session, session.begin():
+        stored = await session.get(WatermarkTaskRow, task.id)
+        stored.status = "cancelled"
+    assert await current.recover() == []
+    await current.cleaned(row.object_key)
+    assert await repo.recover() == [row.object_key]
 
 
 async def test_replay_owner_active_and_publication_fencing(setup):
@@ -56,7 +89,7 @@ async def test_cancel_kills_lease_prevents_publish_and_preserves_original(setup)
     await repo.cancel(task.id, source.owner_hash)
     assert not await repo.heartbeat_task(task.id, "worker", 1)
     assert not await repo.finish(task.id, "worker", 1, size=20, sha256="a" * 64)
-    deletion = DownloadDeleteRepository(sessions)
+    deletion = DownloadDeleteRepository(sessions, bucket="video-artifacts")
     with pytest.raises(RepositoryConflict):
         await deletion.prepare_download_deletion(
             source.download_id, source.owner_hash, now=utc_now()
@@ -141,7 +174,7 @@ async def test_automatic_admission_failure_preserves_verified_file(setup):
 async def test_deleting_original_cancels_queued_auto_task(setup):
     sessions, source, repo = setup
     task = await create(source, repo)
-    deletion = DownloadDeleteRepository(sessions)
+    deletion = DownloadDeleteRepository(sessions, bucket="video-artifacts")
     await deletion.prepare_download_deletion(
         source.download_id, source.owner_hash, now=utc_now()
     )

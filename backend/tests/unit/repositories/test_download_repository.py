@@ -14,7 +14,11 @@ from app.models import (
 )
 from app.repositories.contracts import ArtifactCreate
 from app.repositories.downloads.repository import SqlAlchemyDownloadRepository
-from app.repositories.errors import LeaseConflict
+from app.repositories.errors import (
+    LeaseConflict,
+    RepositoryConflict,
+    RepositoryNotFound,
+)
 from app.services.download_execution.models import DownloadRequested
 from app.services.downloads.download_models import (
     DownloadCreate as ApplicationDownloadCreate,
@@ -43,7 +47,8 @@ async def test_download_repository_handles_the_complete_application_lifecycle(
     postgres_engine: AsyncEngine,
 ) -> None:
     repository = SqlAlchemyDownloadRepository(
-        async_sessionmaker(postgres_engine, expire_on_commit=False)
+        async_sessionmaker(postgres_engine, expire_on_commit=False),
+        bucket="video-artifacts",
     )
     store = repository
     inspection_id, format_id = uuid4(), uuid4()
@@ -198,6 +203,18 @@ async def test_download_repository_handles_the_complete_application_lifecycle(
 
     assert artifact.object_key.endswith("/video.mp4")
     assert (await store.get_job(job_id)).status == "succeeded"
+    other_bucket = SqlAlchemyDownloadRepository(
+        async_sessionmaker(postgres_engine, expire_on_commit=False),
+        bucket="different-project",
+    )
+    with pytest.raises(RepositoryNotFound):
+        await other_bucket.get_artifact(job_id, owner, NOW)
+    old_history = await other_bucket.list_download_history(
+        owner, page=1, page_size=20, status=None, search=None, now=NOW
+    )
+    assert old_history.total == 1
+    assert old_history.items[0].status == "succeeded"
+    assert not old_history.items[0].file_available
     async with async_sessionmaker(postgres_engine, expire_on_commit=False)() as session:
         inspection = await session.get(MediaInspectionRow, inspection_id)
         assert inspection is not None
@@ -229,7 +246,7 @@ async def test_history_includes_browser_imports_and_searches_filename(
     postgres_engine: AsyncEngine,
 ) -> None:
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
-    repository = SqlAlchemyDownloadRepository(sessions)
+    repository = SqlAlchemyDownloadRepository(sessions, bucket="video-artifacts")
     store = repository
     job_id = uuid4()
     owner = "b" * 64
@@ -321,6 +338,10 @@ async def test_history_includes_browser_imports_and_searches_filename(
     assert item.job_thumbnail_available is True
     assert item.file_available is True
     assert item.source_kind == "browser_import"
+    other_bucket = SqlAlchemyDownloadRepository(sessions, bucket="different-project")
+    old = await ApplicationGetDownloadHistory(other_bucket, now=lambda: NOW)(owner)
+    assert not old.items[0].file_available
+    assert old.items[0].thumbnail_url is None
 
     view = await ApplicationGetDownloadHistory(store, now=lambda: NOW)(owner)
     assert view.items[0].thumbnail_url == f"/api/downloads/{job_id}/thumbnail"
@@ -331,7 +352,7 @@ async def test_download_repository_prepares_and_finishes_owned_file_deletion(
     postgres_engine: AsyncEngine,
 ) -> None:
     sessions = async_sessionmaker(postgres_engine, expire_on_commit=False)
-    repository = SqlAlchemyDownloadRepository(sessions)
+    repository = SqlAlchemyDownloadRepository(sessions, bucket="video-artifacts")
     store = repository
     job_id = uuid4()
     owner = "d" * 64
@@ -423,6 +444,10 @@ async def test_download_repository_prepares_and_finishes_owned_file_deletion(
             )
         )
 
+    other_bucket = SqlAlchemyDownloadRepository(sessions, bucket="different-project")
+    with pytest.raises(RepositoryConflict):
+        await other_bucket.prepare_download_deletion(job_id, owner, now=NOW)
+    assert (await store.get_artifact(job_id, owner, NOW)).object_key == artifact_key
     plan = await store.prepare_download_deletion(job_id, owner, now=NOW)
 
     assert {(item.object_key, item.upload_id) for item in plan.cleanup} == {

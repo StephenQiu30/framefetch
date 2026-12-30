@@ -42,14 +42,17 @@ async def test_watermark_heartbeat_requires_assignment_and_recovery_is_independe
         stop.set()
 
     consumer = SimpleNamespace(assigned=assigned, run=AsyncMock(side_effect=consume))
+    repository = Mock(return_value=repo)
+    monkeypatch.setenv("MINIO_BUCKET", "custom-derivatives")
     monkeypatch.setattr(watermark, "execute_process", AsyncMock())
     monkeypatch.setattr(watermark, "create_engine", lambda _: engine)
     monkeypatch.setattr(watermark, "create_session_factory", lambda _: None)
-    monkeypatch.setattr(watermark, "WatermarkRepository", lambda _: repo)
+    monkeypatch.setattr(watermark, "WatermarkRepository", repository)
     monkeypatch.setattr(watermark, "MinioObjectStorage", lambda _: Mock())
     monkeypatch.setattr(watermark, "install_signal_handlers", lambda _: None)
     monkeypatch.setattr(watermark.KafkaConsumer, "for_worker", lambda *_: consumer)
     await asyncio.wait_for(watermark.serve(args), timeout=5)
+    repository.assert_called_once_with(None, bucket="custom-derivatives")
     assert attempts == (2 if assigned else 1)
     consumer.run.assert_awaited_once()
     if assigned:

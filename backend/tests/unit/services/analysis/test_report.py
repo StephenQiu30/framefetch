@@ -198,6 +198,8 @@ def test_video_article_report_is_complete_copy_without_review_metadata() -> None
 
 
 class ObjectReader:
+    bucket = "framefetch"
+
     def __init__(self, content: bytes | Exception) -> None:
         self.content = content
 
@@ -211,6 +213,7 @@ class ObjectReader:
 async def test_stored_report_download_verifies_size_and_sha256() -> None:
     content = b"# verified report\n"
     stored = AnalysisStoredReportFile(
+        bucket="framefetch",
         object_key="private/report.md",
         media_type="text/markdown; charset=utf-8",
         size_bytes=len(content),
@@ -218,6 +221,11 @@ async def test_stored_report_download_verifies_size_and_sha256() -> None:
     )
 
     assert await _read_verified(ObjectReader(content), stored) == content
+    other_bucket = ObjectReader(content)
+    other_bucket.bucket = "other"
+    with pytest.raises(AnalysisApplicationError) as wrong_bucket:
+        await _read_verified(other_bucket, stored)
+    assert wrong_bucket.value.code is AnalysisApplicationErrorCode.REPORT_UNAVAILABLE
     for reader in (ObjectReader(b"corrupt"), ObjectReader(FileNotFoundError())):
         with pytest.raises(AnalysisApplicationError) as caught:
             await _read_verified(reader, stored)

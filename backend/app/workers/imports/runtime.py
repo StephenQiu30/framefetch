@@ -54,7 +54,9 @@ def build_runtime(
 ) -> ImportWorkerRuntime:
     sessions = create_session_factory(engine)
     repository = SqlAlchemyMediaImportRepository(sessions)
-    download_repository = SqlAlchemyDownloadRepository(sessions)
+    download_repository = SqlAlchemyDownloadRepository(
+        sessions, bucket=settings.minio_bucket
+    )
     document_repository = SqlAlchemyDocumentImportExecutionRepository(sessions)
     workspace = PrivateImportWorkspace(settings.import_workspace_root)
     thumbnail_recovery = ArtifactThumbnailRecovery(

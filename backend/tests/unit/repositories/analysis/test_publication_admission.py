@@ -97,7 +97,9 @@ async def test_cancelled_publisher_retains_quota_until_objects_are_deleted(analy
     async def delete_object(key):
         deleted.append(key)
 
-    await reports.purge_report_artifacts(NOW + timedelta(seconds=9), delete_object)
+    await reports.purge_report_artifacts(
+        NOW + timedelta(seconds=9), delete_object, bucket="video-artifacts"
+    )
     assert set(deleted) == {item.object_key for item in objects}
     assert (
         await jobs.create_job_and_enqueue(second, now=NOW + timedelta(seconds=10))
@@ -138,7 +140,7 @@ async def test_report_size_rejection_is_terminal_and_cleanup_releases_reservatio
         deleted.append(key)
 
     result = await reports.purge_report_artifacts(
-        NOW + timedelta(minutes=10), delete_object
+        NOW + timedelta(minutes=10), delete_object, bucket="video-artifacts"
     )
     assert result.failed == 0
     assert len(deleted) == 2

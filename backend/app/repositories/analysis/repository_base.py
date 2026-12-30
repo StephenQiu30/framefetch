@@ -150,6 +150,7 @@ class AnalysisRepositoryBase(RepositoryBase):
             if row is None:
                 return None
             return AnalysisStoredReportFile(
+                bucket=row.bucket,
                 object_key=row.object_key,
                 media_type=row.content_type,
                 size_bytes=row.size_bytes,

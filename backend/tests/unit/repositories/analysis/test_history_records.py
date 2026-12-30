@@ -59,6 +59,36 @@ async def seed(db):
 
 
 @pytest.mark.asyncio
+async def test_history_keeps_records_but_rechecks_source_bucket(analysis_db):
+    await seed(analysis_db)
+    repo = SqlAlchemyHistoryRecordRepository(analysis_db.sessions)
+    page = await repo.history(OWNER, before=None, limit=20)
+    by_kind = {item.record_type: item for item in page.items}
+    assert len(by_kind) == 4
+    assert (
+        by_kind[HistoryRecordKind.VIDEO_ANALYSIS].source_availability == "unavailable"
+    )
+    assert (
+        by_kind[HistoryRecordKind.SCREENPLAY_ANALYSIS].source_availability
+        == "unavailable"
+    )
+    assert (
+        by_kind[HistoryRecordKind.DOCUMENT_PARSE].result_availability == "unavailable"
+    )
+    original = SqlAlchemyHistoryRecordRepository(
+        analysis_db.sessions, bucket="video-artifacts"
+    )
+    prior = await original.history(OWNER, before=None, limit=20)
+    by_kind = {item.record_type: item for item in prior.items}
+    assert by_kind[HistoryRecordKind.VIDEO_ANALYSIS].source_availability == "available"
+    assert (
+        by_kind[HistoryRecordKind.SCREENPLAY_ANALYSIS].source_availability
+        == "available"
+    )
+    assert by_kind[HistoryRecordKind.DOCUMENT_PARSE].result_availability == "available"
+
+
+@pytest.mark.asyncio
 async def test_four_types_stable_cursor_and_owner(analysis_db):
     await seed(analysis_db)
     await seed_screenplay(analysis_db.sessions, NOW, owner_hash="b" * 64)

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 @pytest.fixture
 async def repository(postgres_engine: AsyncEngine) -> SqlAlchemyDownloadRepository:
     factory = async_sessionmaker(postgres_engine, expire_on_commit=False)
-    yield SqlAlchemyDownloadRepository(factory)
+    yield SqlAlchemyDownloadRepository(factory, bucket="video-artifacts")
 
 
 async def _inspection(repository: SqlAlchemyDownloadRepository) -> tuple:

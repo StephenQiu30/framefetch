@@ -154,7 +154,9 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
         report_bytes=settings.analysis_report_max_bytes,
         thumbnail_bytes=settings.download_thumbnail_max_bytes,
     )
-    repository = SqlAlchemyDownloadRepository(sessions, quota_policy=quota_policy)
+    repository = SqlAlchemyDownloadRepository(
+        sessions, bucket=settings.minio_bucket, quota_policy=quota_policy
+    )
     source_discovery_repository = SqlAlchemySourceDiscoveryRepository(sessions)
     media_import_repository = SqlAlchemyMediaImportRepository(
         sessions, quota_policy=quota_policy
@@ -163,7 +165,9 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
         sessions, quota_policy=quota_policy
     )
     document_catalog_repository = SqlAlchemyDocumentCatalogRepository(sessions)
-    document_delete_repository = SqlAlchemyDocumentDeleteRepository(sessions)
+    document_delete_repository = SqlAlchemyDocumentDeleteRepository(
+        sessions, bucket=settings.minio_bucket
+    )
     analysis_repository = SqlAlchemyAnalysisRepository(
         sessions, quota_policy=quota_policy
     )
@@ -240,7 +244,7 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
         probe=OfficialAiProviderProbe(),
     )
     storage_file_service = StorageFileService(
-        SqlAlchemyStorageFileRepository(sessions),
+        SqlAlchemyStorageFileRepository(sessions, bucket=settings.minio_bucket),
         storage.delete,
         now=clock,
     )
@@ -477,7 +481,7 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
     return ApiRuntime(
         services=ApiServices(
             watermark_repository=WatermarkRepository(
-                sessions, quota_policy=quota_policy
+                sessions, bucket=settings.minio_bucket, quota_policy=quota_policy
             ),
             engine_catalog_reader=runner.engine_catalog,
             intent_service=IntentService(
@@ -491,7 +495,11 @@ def build_api_runtime(settings: Settings) -> ApiRuntime:
                 article_adapter=article_adapter,
             ),
             history_record_service=HistoryRecordService(
-                SqlAlchemyHistoryRecordRepository(sessions), envelope, fingerprinter
+                SqlAlchemyHistoryRecordRepository(
+                    sessions, bucket=settings.minio_bucket
+                ),
+                envelope,
+                fingerprinter,
             ),
             auth_service=auth_service,
             web_session_service=WebSessionService(

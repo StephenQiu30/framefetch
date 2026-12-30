@@ -3,14 +3,13 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
+from app.repositories.repository_base import StorageRepositoryBase
 from app.repositories.storage_files.cleanup_reports import cleanup_reports
 from app.repositories.storage_files.cleanup_sources import (
     cleanup_documents,
     cleanup_videos,
 )
-from app.repositories.storage_files.delete import delete_stored_file
+from app.repositories.storage_files.delete import DeleteArtifacts, delete_stored_file
 from app.repositories.storage_files.queries import list_stored_files
 from app.services.storage_files.models import (
     StorageCleanupResult,
@@ -20,10 +19,7 @@ from app.services.storage_files.models import (
 from app.services.storage_files.ports import DeleteStoredObject
 
 
-class SqlAlchemyStorageFileRepository:
-    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
-        self._sessions = sessions
-
+class SqlAlchemyStorageFileRepository(StorageRepositoryBase):
     async def list_files(self, *, page: int, page_size: int) -> StoredFilePage:
         return await list_stored_files(self._sessions, page=page, page_size=page_size)
 
@@ -40,7 +36,7 @@ class SqlAlchemyStorageFileRepository:
             category=category,
             file_id=file_id,
             now=now,
-            delete=delete,
+            delete=DeleteArtifacts(self._bucket, delete),
         )
 
     async def cleanup_before(
@@ -51,8 +47,9 @@ class SqlAlchemyStorageFileRepository:
         delete: DeleteStoredObject,
     ) -> StorageCleanupResult:
         totals = [0, 0, 0, 0]
+        delete_artifacts = DeleteArtifacts(self._bucket, delete)
         for cleaner in (cleanup_videos, cleanup_documents, cleanup_reports):
-            result = await cleaner(self._sessions, cutoff, now, delete)
+            result = await cleaner(self._sessions, cutoff, now, delete_artifacts)
             totals = [left + right for left, right in zip(totals, result, strict=True)]
         return StorageCleanupResult(
             older_than_days=0,

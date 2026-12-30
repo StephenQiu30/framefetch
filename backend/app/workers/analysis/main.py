@@ -91,7 +91,7 @@ def build_runtime(settings: Settings) -> AnalysisWorkerRuntime:
     )
     repository = SqlAlchemyAnalysisRepository(sessions)
     persistence = AnalysisExecutionPersistence(
-        repository, SqlAlchemyDownloadRepository(sessions)
+        repository, SqlAlchemyDownloadRepository(sessions, bucket=settings.minio_bucket)
     )
     screenplay_loader = LocalScreenplayArtifactLoader(
         storage,

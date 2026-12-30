@@ -78,6 +78,8 @@ class ExportAnalysisMarkdown:
 async def _read_verified(
     reader: AnalysisReportObjectReader, stored: AnalysisStoredReportFile
 ) -> bytes:
+    if stored.bucket != reader.bucket:
+        raise AnalysisApplicationError(AnalysisApplicationErrorCode.REPORT_UNAVAILABLE)
     try:
         content = await reader.read(stored.object_key)
     except Exception as exc:

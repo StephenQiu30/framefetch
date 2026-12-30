@@ -15,7 +15,7 @@ from app.models import (
     DocumentRow,
     DownloadJobRow,
 )
-from app.services.storage_files.ports import DeleteStoredObject
+from app.repositories.storage_files.delete import DeleteArtifacts
 
 CleanupCounts = tuple[int, int, int, int]
 
@@ -24,7 +24,7 @@ async def cleanup_videos(
     sessions: async_sessionmaker[AsyncSession],
     cutoff: datetime,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> CleanupCounts:
     removed = objects = freed = failed = 0
     excluded: list[UUID] = []
@@ -60,7 +60,7 @@ async def cleanup_videos(
             if row is None:
                 break
             try:
-                await delete(row.object_key)
+                await delete(row)
             except Exception:
                 failed += 1
                 excluded.append(row.id)
@@ -76,7 +76,7 @@ async def cleanup_documents(
     sessions: async_sessionmaker[AsyncSession],
     cutoff: datetime,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> CleanupCounts:
     removed = objects = freed = failed = 0
     excluded: list[UUID] = []
@@ -121,8 +121,7 @@ async def cleanup_documents(
                 )
             )
             try:
-                for artifact in artifacts:
-                    await delete(artifact.object_key)
+                await delete(*artifacts)
             except Exception:
                 failed += 1
                 excluded.append(document.id)

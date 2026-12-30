@@ -21,7 +21,6 @@ from sqlalchemy import (
     select,
     union_all,
 )
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.selectable import Select, Subquery
 
 from app.core.db import JSON_DOCUMENT, utc_now
@@ -34,6 +33,7 @@ from app.models.download_intent import DownloadIntentRow
 from app.models.media import MediaInspectionRow
 from app.models.media_import import MediaImportRow
 from app.repositories.downloads.intent_repository import request_overdue_cleanup
+from app.repositories.repository_base import StorageRepositoryBase
 from app.services.downloads.inspection_models import EncryptedUrl
 from app.services.history_records import (
     DEFAULT_HISTORY_FILTERS,
@@ -50,10 +50,7 @@ from app.services.provider_failures import ProviderFailure
 PROVIDER_FAILURE = TypeAdapter(ProviderFailure)
 
 
-class SqlAlchemyHistoryRecordRepository:
-    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
-        self._sessions = sessions
-
+class SqlAlchemyHistoryRecordRepository(StorageRepositoryBase):
     async def history(
         self,
         owner_hash: str,
@@ -107,6 +104,21 @@ class SqlAlchemyHistoryRecordRepository:
                 ),
             )
             .where(DownloadIntentRow.owner_hash == owner_hash)
+        )
+        video_available = and_(
+            DownloadJobRow.status == "succeeded",
+            ArtifactRow.id.is_not(None),
+            ArtifactRow.deleted_at.is_(None),
+            ArtifactRow.bucket == self._bucket,
+        )
+        normalized_available = and_(
+            DocumentArtifactRow.status == "ready",
+            DocumentArtifactRow.bucket == self._bucket,
+        )
+        document_available = and_(
+            DocumentRow.status == "ready",
+            DocumentRow.deleted_at.is_(None),
+            normalized_available,
         )
         analysis_records = (
             select(
@@ -162,19 +174,11 @@ class SqlAlchemyHistoryRecordRepository:
                             AnalysisJobRow.skill_inputs.is_not(None),
                             or_(
                                 AnalysisJobRow.artifact_id.is_(None),
-                                and_(
-                                    DownloadJobRow.status == "succeeded",
-                                    ArtifactRow.id.is_not(None),
-                                    ArtifactRow.deleted_at.is_(None),
-                                ),
+                                video_available,
                             ),
                             or_(
                                 AnalysisJobRow.document_id.is_(None),
-                                and_(
-                                    DocumentRow.status == "ready",
-                                    DocumentRow.deleted_at.is_(None),
-                                    DocumentArtifactRow.status == "ready",
-                                ),
+                                document_available,
                             ),
                         ),
                         "available",
@@ -189,18 +193,14 @@ class SqlAlchemyHistoryRecordRepository:
                     (
                         and_(
                             AnalysisJobRow.input_kind == "screenplay",
-                            DocumentRow.deleted_at.is_(None),
-                            DocumentRow.status == "ready",
-                            DocumentArtifactRow.status == "ready",
+                            document_available,
                         ),
                         "available",
                     ),
                     (
                         and_(
                             AnalysisJobRow.input_kind == "video",
-                            DownloadJobRow.status == "succeeded",
-                            ArtifactRow.id.is_not(None),
-                            ArtifactRow.deleted_at.is_(None),
+                            video_available,
                         ),
                         "available",
                     ),
@@ -306,7 +306,7 @@ class SqlAlchemyHistoryRecordRepository:
                 cast(null(), DateTime(timezone=True)).label("cancel_requested_at"),
                 literal("not_applicable").label("source_availability"),
                 case(
-                    (DocumentArtifactRow.status == "ready", "available"),
+                    (normalized_available, "available"),
                     else_="unavailable",
                 ).label("result_availability"),
             )

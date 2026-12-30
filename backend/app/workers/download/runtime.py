@@ -60,7 +60,9 @@ def build_runtime(
 ) -> DownloadWorkerRuntime:
     configure_provider_instances(settings.peertube_allowed_instances)
     sessions = create_session_factory(engine)
-    raw_repository = SqlAlchemyDownloadRepository(sessions)
+    raw_repository = SqlAlchemyDownloadRepository(
+        sessions, bucket=settings.minio_bucket
+    )
     repository = DownloadExecutionRepository(raw_repository)
     workspace_cleaner = SharedWorkspaceCleaner(settings.runner_workspace_root)
     runner = session_media_runner(settings)

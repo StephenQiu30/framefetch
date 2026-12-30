@@ -283,8 +283,12 @@ async def test_report_finalization_atomically_switches_current_report(
     async def delete_object(key: str) -> None:
         deleted_keys.append(key)
 
+    skipped = await repository.purge_report_artifacts(
+        NOW + timedelta(seconds=7), delete_object, bucket="other", limit=10
+    )
+    assert skipped.deleted == 0 and not deleted_keys
     purged = await repository.purge_report_artifacts(
-        NOW + timedelta(seconds=7), delete_object, limit=10
+        NOW + timedelta(seconds=7), delete_object, bucket="video-artifacts", limit=10
     )
     assert (purged.deleted, purged.failed) == (2, 0)
     assert set(deleted_keys) == {item.object_key for item in objects}

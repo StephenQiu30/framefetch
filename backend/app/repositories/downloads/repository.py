@@ -10,6 +10,7 @@ from app.repositories.downloads.job_repository import JobRepository
 from app.repositories.downloads.media_repository import MediaRepository
 from app.repositories.downloads.progress_repository import ProgressRepository
 from app.repositories.downloads.recovery_repository import RecoveryRepository
+from app.services.identifiers import DEFAULT_STORAGE_BUCKET
 from app.services.quotas import QuotaPolicy
 
 
@@ -18,9 +19,10 @@ class SqlAlchemyDownloadRepository:
         self,
         sessions: async_sessionmaker[AsyncSession],
         *,
+        bucket: str = DEFAULT_STORAGE_BUCKET,
         quota_policy: QuotaPolicy | None = None,
     ) -> None:
-        access = AccessRepository(sessions, quota_policy=quota_policy)
+        access = AccessRepository(sessions, bucket=bucket)
         self.list_missing_download_thumbnails = access.list_missing_download_thumbnails
         self.get_download_presentation = access.get_download_presentation
         self.get_thumbnail_source = access.get_thumbnail_source
@@ -31,7 +33,7 @@ class SqlAlchemyDownloadRepository:
         self.get_job_source = access.get_job_source
         self.cancel_job = access.cancel_job
         self.get_artifact = access.get_artifact
-        download_delete = DownloadDeleteRepository(sessions, quota_policy=quota_policy)
+        download_delete = DownloadDeleteRepository(sessions, bucket=bucket)
         self.prepare_download_deletion = download_delete.prepare_download_deletion
         self.finish_download_deletion = download_delete.finish_download_deletion
         analytics = AnalyticsRepository(sessions, quota_policy=quota_policy)

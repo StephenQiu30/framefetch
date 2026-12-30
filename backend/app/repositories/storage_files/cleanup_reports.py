@@ -7,18 +7,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models import AnalysisReportArtifactRow, AnalysisReportVersionRow
+from app.repositories.storage_files.delete import DeleteArtifacts
 from app.services.analysis.rules.enums import (
     AnalysisReportArtifactStatus,
     AnalysisReportStatus,
 )
-from app.services.storage_files.ports import DeleteStoredObject
 
 
 async def cleanup_reports(
     sessions: async_sessionmaker[AsyncSession],
     cutoff: datetime,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> tuple[int, int, int, int]:
     removed = objects = freed = failed = 0
     excluded: list[UUID] = []
@@ -60,8 +60,7 @@ async def cleanup_reports(
                 )
             )
             try:
-                for artifact in artifacts:
-                    await delete(artifact.object_key)
+                await delete(*artifacts)
             except Exception:
                 failed += 1
                 excluded.append(report.id)

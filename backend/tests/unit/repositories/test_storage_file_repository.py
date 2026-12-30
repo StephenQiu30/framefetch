@@ -152,7 +152,7 @@ async def test_storage_files_resolve_uploaders_for_each_resource_and_keep_orphan
                 )
             )
 
-    repository = SqlAlchemyStorageFileRepository(sessions)
+    repository = SqlAlchemyStorageFileRepository(sessions, bucket="controlled")
     page = await repository.list_files(page=1, page_size=20)
     assert page.total == len(page.items) == 5
     by_id = {item.id: item for item in page.items}
@@ -243,7 +243,7 @@ async def test_storage_files_page_and_manual_cleanup_respect_analysis_lock(
             )
         )
 
-    repository = SqlAlchemyStorageFileRepository(sessions)
+    repository = SqlAlchemyStorageFileRepository(sessions, bucket="video-artifacts")
     first_page = await repository.list_files(page=1, page_size=1)
     second_page = await repository.list_files(page=2, page_size=1)
     assert first_page.total == second_page.total == 2
@@ -272,6 +272,17 @@ async def test_storage_files_page_and_manual_cleanup_respect_analysis_lock(
 
     async with sessions() as session, session.begin():
         await session.execute(delete(AnalysisArtifactLockRow))
+    other_bucket = SqlAlchemyStorageFileRepository(sessions, bucket="other")
+    with pytest.raises(StorageFileError) as unavailable:
+        await other_bucket.delete_file(
+            category="video", file_id=old_artifact_id, now=NOW, delete=delete_object
+        )
+    assert unavailable.value.code is StorageFileErrorCode.STORAGE_UNAVAILABLE
+    skipped = await other_bucket.cleanup_before(
+        NOW - timedelta(days=30), now=NOW, delete=delete_object
+    )
+    assert skipped.removed_resources == skipped.removed_objects == 0
+    assert deleted == []
     cleaned = await repository.cleanup_before(
         NOW - timedelta(days=30), now=NOW, delete=delete_object
     )

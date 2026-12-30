@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from app.core.db import as_utc, utc_now
 from app.models import (
@@ -32,7 +32,7 @@ from app.repositories.errors import (
     RepositoryConflict,
     RepositoryNotFound,
 )
-from app.repositories.repository_base import RepositoryBase
+from app.repositories.repository_base import StorageRepositoryBase
 from app.services.downloads.download_models import (
     ArtifactSnapshot,
     DownloadPresentationSnapshot,
@@ -46,7 +46,7 @@ from app.services.downloads.thumbnail import (
 )
 
 
-class AccessRepository(RepositoryBase):
+class AccessRepository(StorageRepositoryBase):
     async def list_missing_download_thumbnails(
         self, *, limit: int
     ) -> tuple[DownloadThumbnailCandidateSnapshot, ...]:
@@ -64,6 +64,7 @@ class AccessRepository(RepositoryBase):
                     .where(
                         DownloadJobRow.source_kind == "browser_import",
                         DownloadJobRow.status == "succeeded",
+                        ArtifactRow.bucket == self._bucket,
                         ArtifactRow.deleted_at.is_(None),
                         DownloadThumbnailRow.job_id.is_(None),
                     )
@@ -112,7 +113,11 @@ class AccessRepository(RepositoryBase):
                 extractor_key=row.extractor_key,
                 duration_seconds=row.duration_seconds,
                 thumbnail_available=(
-                    stored_thumbnail is not None or isinstance(legacy_thumbnail, str)
+                    (
+                        stored_thumbnail is not None
+                        and stored_thumbnail.bucket == self._bucket
+                    )
+                    or isinstance(legacy_thumbnail, str)
                 ),
             )
 
@@ -142,7 +147,7 @@ class AccessRepository(RepositoryBase):
                 owner_hash=inspection.owner_hash,
                 object=(
                     None
-                    if thumbnail is None
+                    if thumbnail is None or thumbnail.bucket != self._bucket
                     else ThumbnailObject(
                         bucket=thumbnail.bucket,
                         object_key=thumbnail.object_key,
@@ -211,7 +216,7 @@ class AccessRepository(RepositoryBase):
                 owner_hash=job.owner_hash,
                 object=(
                     None
-                    if thumbnail is None
+                    if thumbnail is None or thumbnail.bucket != self._bucket
                     else ThumbnailObject(
                         bucket=thumbnail.bucket,
                         object_key=thumbnail.object_key,
@@ -301,14 +306,26 @@ class AccessRepository(RepositoryBase):
                         MediaFormatRow, MediaFormatRow.id == DownloadJobRow.format_id
                     )
                     .outerjoin(MediaImportRow, MediaImportRow.id == DownloadJobRow.id)
-                    .outerjoin(ArtifactRow, ArtifactRow.job_id == DownloadJobRow.id)
+                    .outerjoin(
+                        ArtifactRow,
+                        and_(
+                            ArtifactRow.job_id == DownloadJobRow.id,
+                            ArtifactRow.bucket == self._bucket,
+                        ),
+                    )
                     .outerjoin(
                         MediaThumbnailRow,
-                        MediaThumbnailRow.inspection_id == MediaInspectionRow.id,
+                        and_(
+                            MediaThumbnailRow.inspection_id == MediaInspectionRow.id,
+                            MediaThumbnailRow.bucket == self._bucket,
+                        ),
                     )
                     .outerjoin(
                         DownloadThumbnailRow,
-                        DownloadThumbnailRow.job_id == DownloadJobRow.id,
+                        and_(
+                            DownloadThumbnailRow.job_id == DownloadJobRow.id,
+                            DownloadThumbnailRow.bucket == self._bucket,
+                        ),
                     )
                     .where(*filters)
                     .order_by(
@@ -411,7 +428,7 @@ class AccessRepository(RepositoryBase):
                 inspection_id=inspection.id,
                 owner_hash=job.owner_hash,
                 thumbnail_available=(
-                    thumbnail is not None
+                    (thumbnail is not None and thumbnail.bucket == self._bucket)
                     or isinstance(inspection.metadata_json.get("thumbnail_url"), str)
                 ),
                 semantic_plan=dict(job.semantic_plan),
@@ -453,6 +470,7 @@ class AccessRepository(RepositoryBase):
                 .join(DownloadJobRow, DownloadJobRow.id == ArtifactRow.job_id)
                 .where(
                     ArtifactRow.job_id == job_id,
+                    ArtifactRow.bucket == self._bucket,
                     ArtifactRow.deleted_at.is_(None),
                     DownloadJobRow.owner_hash == owner_hash,
                     DownloadJobRow.status == "succeeded",

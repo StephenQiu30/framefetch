@@ -247,6 +247,7 @@ class AnalysisReportFile:
 
 @dataclass(frozen=True, slots=True)
 class AnalysisStoredReportFile:
+    bucket: str
     object_key: str
     media_type: str
     size_bytes: int

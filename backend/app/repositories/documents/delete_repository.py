@@ -15,7 +15,7 @@ from app.models import (
     DocumentRow,
 )
 from app.repositories.documents.import_repository_support import current_attempt
-from app.repositories.repository_base import RepositoryBase
+from app.repositories.repository_base import StorageRepositoryBase
 from app.services.documents.models import DocumentDeletionPlan
 from app.services.imports.errors import (
     ImportPersistenceConflict,
@@ -25,7 +25,7 @@ from app.services.imports.models import ImportCleanupRef
 from app.services.imports.rules.enums import ImportStatus
 
 
-class SqlAlchemyDocumentDeleteRepository(RepositoryBase):
+class SqlAlchemyDocumentDeleteRepository(StorageRepositoryBase):
     async def prepare_document_deletion(
         self, document_id: UUID, owner_hash: str, *, now: datetime
     ) -> DocumentDeletionPlan:
@@ -79,6 +79,8 @@ class SqlAlchemyDocumentDeleteRepository(RepositoryBase):
                     .with_for_update()
                 )
             )
+            if any(artifact.bucket != self._bucket for artifact in artifacts):
+                raise ImportPersistenceConflict("document storage bucket changed")
             if row.deleted_at is None:
                 active = await current_attempt(session, row, for_update=True)
                 if active is not None and active.status in {

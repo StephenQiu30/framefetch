@@ -198,7 +198,9 @@ async def serve(args: argparse.Namespace) -> None:
     await execute_process(command, timeout=120)
     settings = MediaWorkerSettings()
     engine = create_engine(settings.database_url)
-    repo = WatermarkRepository(create_session_factory(engine))
+    repo = WatermarkRepository(
+        create_session_factory(engine), bucket=settings.minio_bucket
+    )
     storage = MinioObjectStorage(settings)
     worker = f"watermark-{uuid4()}"
 

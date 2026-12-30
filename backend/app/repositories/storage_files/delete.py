@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -26,13 +27,31 @@ from app.services.storage_files.models import StoredFileCategory
 from app.services.storage_files.ports import DeleteStoredObject
 
 
+@dataclass(frozen=True, slots=True)
+class DeleteArtifacts:
+    bucket: str
+    delete_object: DeleteStoredObject
+
+    async def __call__(
+        self, *artifacts: ArtifactRow | DocumentArtifactRow | AnalysisReportArtifactRow
+    ) -> None:
+        # Validate the whole resource before deleting even its first object.
+        if any(item.bucket != self.bucket for item in artifacts):
+            raise StorageFileError(StorageFileErrorCode.STORAGE_UNAVAILABLE)
+        try:
+            for item in artifacts:
+                await self.delete_object(item.object_key)
+        except Exception as error:
+            raise StorageFileError(StorageFileErrorCode.STORAGE_UNAVAILABLE) from error
+
+
 async def delete_stored_file(
     sessions: async_sessionmaker[AsyncSession],
     *,
     category: StoredFileCategory,
     file_id: UUID,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> None:
     if category == "video":
         await _delete_video(sessions, file_id, now, delete)
@@ -46,7 +65,7 @@ async def _delete_video(
     sessions: async_sessionmaker[AsyncSession],
     file_id: UUID,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> None:
     async with sessions() as session, session.begin():
         artifact = await session.scalar(
@@ -81,7 +100,7 @@ async def _delete_video(
             is not None
         ):
             raise StorageFileError(StorageFileErrorCode.IN_USE)
-        await _delete_object(delete, artifact.object_key)
+        await delete(artifact)
         artifact.deleted_at = now
 
 
@@ -89,7 +108,7 @@ async def _delete_document(
     sessions: async_sessionmaker[AsyncSession],
     file_id: UUID,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> None:
     async with sessions() as session, session.begin():
         document = await session.scalar(
@@ -136,8 +155,7 @@ async def _delete_document(
                 .with_for_update()
             )
         )
-        for artifact in artifacts:
-            await _delete_object(delete, artifact.object_key)
+        await delete(*artifacts)
         document.deleted_at = now
         for artifact in artifacts:
             artifact.status = "deleted"
@@ -149,7 +167,7 @@ async def _delete_report(
     sessions: async_sessionmaker[AsyncSession],
     file_id: UUID,
     now: datetime,
-    delete: DeleteStoredObject,
+    delete: DeleteArtifacts,
 ) -> None:
     async with sessions() as session, session.begin():
         report = await session.scalar(
@@ -175,16 +193,8 @@ async def _delete_report(
                 .with_for_update()
             )
         )
-        for artifact in artifacts:
-            await _delete_object(delete, artifact.object_key)
+        await delete(*artifacts)
         report.status = AnalysisReportStatus.DELETED.value
         for artifact in artifacts:
             artifact.status = AnalysisReportArtifactStatus.DELETED.value
             artifact.deleted_at = now
-
-
-async def _delete_object(delete: DeleteStoredObject, object_key: str) -> None:
-    try:
-        await delete(object_key)
-    except Exception as error:
-        raise StorageFileError(StorageFileErrorCode.STORAGE_UNAVAILABLE) from error

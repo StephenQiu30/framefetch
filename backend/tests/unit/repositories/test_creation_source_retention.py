@@ -33,10 +33,10 @@ async def test_creation_video_source_blocks_delete_and_age_cleanup(
         sessions, artifact_id=source.artifact_id, kind="video"
     )
     with pytest.raises(RepositoryConflict, match="creation source"):
-        await DownloadDeleteRepository(sessions).prepare_download_deletion(
-            source.download_id, OWNER, now=NOW
-        )
-    storage = SqlAlchemyStorageFileRepository(sessions)
+        await DownloadDeleteRepository(
+            sessions, bucket="video-artifacts"
+        ).prepare_download_deletion(source.download_id, OWNER, now=NOW)
+    storage = SqlAlchemyStorageFileRepository(sessions, bucket="video-artifacts")
     delete = AsyncMock()
     with pytest.raises(StorageFileError) as blocked:
         await storage.delete_file(
@@ -79,10 +79,10 @@ async def test_historical_document_source_blocks_delete_and_age_cleanup(
         sessions, document_id=source.document_id, kind="screenplay"
     )
     with pytest.raises(ImportPersistenceConflict, match="creation source"):
-        await SqlAlchemyDocumentDeleteRepository(sessions).prepare_document_deletion(
-            source.document_id, OWNER, now=NOW
-        )
-    storage = SqlAlchemyStorageFileRepository(sessions)
+        await SqlAlchemyDocumentDeleteRepository(
+            sessions, bucket="video-artifacts"
+        ).prepare_document_deletion(source.document_id, OWNER, now=NOW)
+    storage = SqlAlchemyStorageFileRepository(sessions, bucket="video-artifacts")
     delete = AsyncMock()
     with pytest.raises(StorageFileError) as blocked:
         await storage.delete_file(

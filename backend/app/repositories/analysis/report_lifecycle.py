@@ -37,6 +37,7 @@ class AnalysisReportLifecycleRepository(AnalysisRepositoryBase):
         now: datetime,
         delete: Callable[[str], Awaitable[None]],
         *,
+        bucket: str,
         limit: int = 50,
     ) -> ReportPurgeResult:
         if not 1 <= limit <= 200:
@@ -48,6 +49,7 @@ class AnalysisReportLifecycleRepository(AnalysisRepositoryBase):
                 statement = (
                     select(AnalysisReportArtifactRow)
                     .where(
+                        AnalysisReportArtifactRow.bucket == bucket,
                         AnalysisReportArtifactRow.deleted_at.is_(None),
                         AnalysisReportArtifactRow.status
                         == AnalysisReportArtifactStatus.DELETE_PENDING.value,

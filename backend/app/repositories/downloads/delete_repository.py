@@ -19,7 +19,7 @@ from app.models import (
 from app.models.download_intent import DownloadIntentRow
 from app.models.watermark import WatermarkTaskRow
 from app.repositories.errors import RepositoryConflict, RepositoryNotFound
-from app.repositories.repository_base import RepositoryBase
+from app.repositories.repository_base import StorageRepositoryBase
 from app.services.downloads.download_models import (
     DownloadCleanupRef,
     DownloadDeletionPlan,
@@ -29,7 +29,7 @@ from app.services.downloads.intent_models import IntentStatus
 _ACTIVE_STATUSES = {"queued", "running", "retry_wait"}
 
 
-class DownloadDeleteRepository(RepositoryBase):
+class DownloadDeleteRepository(StorageRepositoryBase):
     async def prepare_download_deletion(
         self, job_id: UUID, owner_hash: str, *, now: datetime
     ) -> DownloadDeletionPlan:
@@ -72,6 +72,8 @@ class DownloadDeleteRepository(RepositoryBase):
                     task.status = "cancelled"
                     task.updated_at = now
             if artifact is not None:
+                if artifact.bucket != self._bucket:
+                    raise RepositoryConflict("download storage bucket changed")
                 lock = await session.scalar(
                     select(AnalysisArtifactLockRow.job_id).where(
                         AnalysisArtifactLockRow.artifact_id == artifact.id
@@ -99,6 +101,8 @@ class DownloadDeleteRepository(RepositoryBase):
                 .where(DownloadThumbnailRow.job_id == job_id)
                 .with_for_update()
             )
+            if thumbnail is not None and thumbnail.bucket != self._bucket:
+                raise RepositoryConflict("thumbnail storage bucket changed")
             attempts = tuple(
                 await session.scalars(
                     select(MediaImportAttemptRow)

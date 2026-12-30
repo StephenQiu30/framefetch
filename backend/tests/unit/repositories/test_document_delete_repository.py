@@ -15,7 +15,10 @@ from app.repositories.documents.import_repository import (
     SqlAlchemyDocumentImportRepository,
 )
 from app.services.documents.service import DeleteDocument
-from app.services.imports.errors import ImportApplicationError
+from app.services.imports.errors import (
+    ImportApplicationError,
+    ImportPersistenceConflict,
+)
 from app.services.imports.models import ImportResourceCreate
 from app.services.imports.rules.enums import (
     ContentKind,
@@ -121,9 +124,14 @@ async def test_delete_marks_state_cleans_objects_and_is_retryable(
     deletion_data,
 ) -> None:
     sessions, filename = deletion_data
+    other_bucket = SqlAlchemyDocumentDeleteRepository(sessions, bucket="other")
+    with pytest.raises(ImportPersistenceConflict):
+        await other_bucket.prepare_document_deletion(DOCUMENT_ID, OWNER, now=NOW)
     storage = FakeStorage()
     service = DeleteDocument(
-        SqlAlchemyDocumentDeleteRepository(sessions), storage, now=lambda: NOW
+        SqlAlchemyDocumentDeleteRepository(sessions, bucket="video-artifacts"),
+        storage,
+        now=lambda: NOW,
     )
 
     await service(DOCUMENT_ID, OWNER)
@@ -163,7 +171,9 @@ async def test_delete_rejects_untrusted_artifact_key(deletion_data) -> None:
 
     with pytest.raises(ImportApplicationError):
         await DeleteDocument(
-            SqlAlchemyDocumentDeleteRepository(sessions), storage, now=lambda: NOW
+            SqlAlchemyDocumentDeleteRepository(sessions, bucket="video-artifacts"),
+            storage,
+            now=lambda: NOW,
         )(DOCUMENT_ID, OWNER)
 
     assert storage.deleted == []

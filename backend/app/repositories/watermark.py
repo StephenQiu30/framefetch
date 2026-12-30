@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import Text, cast, delete, func, select
+from sqlalchemy import Select, Text, cast, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,7 @@ from app.models import ArtifactRow, DownloadJobRow, OutboxEventRow, UserRow
 from app.models.watermark import WatermarkTaskRow, WatermarkWorkerRow
 from app.repositories.auth.mapping import current_user_from_row
 from app.repositories.quota_admission import lock_admission, reserve
-from app.repositories.repository_base import RepositoryBase
+from app.repositories.repository_base import StorageRepositoryBase
 from app.schemas.watermark import (
     WatermarkListResponse,
     WatermarkTaskResponse,
@@ -97,7 +97,7 @@ async def enqueue_automatic(
     await session.flush()
 
 
-class WatermarkRepository(RepositoryBase):
+class WatermarkRepository(StorageRepositoryBase):
     async def available(self) -> bool:
         async with self._sessions() as session:
             return bool(
@@ -164,7 +164,11 @@ class WatermarkRepository(RepositoryBase):
                 raise ApplicationError(Code.NOT_FOUND)
             source = await session.scalar(
                 select(ArtifactRow)
-                .where(ArtifactRow.job_id == job_id, ArtifactRow.deleted_at.is_(None))
+                .where(
+                    ArtifactRow.job_id == job_id,
+                    ArtifactRow.bucket == self._bucket,
+                    ArtifactRow.deleted_at.is_(None),
+                )
                 .with_for_update()
             )
             if job.status != "succeeded" or source is None:
@@ -247,6 +251,7 @@ class WatermarkRepository(RepositoryBase):
                 row.status != "succeeded"
                 or row.object_key is None
                 or source is None
+                or source.bucket != self._bucket
                 or source.deleted_at is not None
             ):
                 raise ApplicationError(Code.DOWNLOAD_NOT_READY)
@@ -278,6 +283,7 @@ class WatermarkRepository(RepositoryBase):
             if (
                 source is None
                 or row.engine != ENGINE
+                or source.bucket != self._bucket
                 or source.deleted_at is not None
                 or source.sha256 != row.source_sha256
             ):
@@ -340,7 +346,11 @@ class WatermarkRepository(RepositoryBase):
             ):
                 return False
             source = await session.get(ArtifactRow, row.source_id)
-            if source is None or source.deleted_at is not None:
+            if (
+                source is None
+                or source.bucket != self._bucket
+                or source.deleted_at is not None
+            ):
                 return False
             row.status = (
                 "failed" if error else "unchanged" if unchanged else "succeeded"
@@ -356,6 +366,9 @@ class WatermarkRepository(RepositoryBase):
             row.updated_at = utc_now()
             return True
 
+    def _source_in_bucket(self) -> Select[tuple[UUID]]:
+        return select(ArtifactRow.id).where(ArtifactRow.bucket == self._bucket)
+
     async def recover(self) -> list[str]:
         cleanup = []
         async with self._sessions() as session, session.begin():
@@ -370,6 +383,7 @@ class WatermarkRepository(RepositoryBase):
                             < utc_now() - timedelta(seconds=120)
                         ),
                         WatermarkTaskRow.object_key.is_not(None),
+                        WatermarkTaskRow.source_id.in_(self._source_in_bucket()),
                     )
                     .with_for_update(skip_locked=True)
                     .limit(20)
@@ -388,7 +402,10 @@ class WatermarkRepository(RepositoryBase):
         async with self._sessions() as session, session.begin():
             row = await session.scalar(
                 select(WatermarkTaskRow)
-                .where(WatermarkTaskRow.object_key == key)
+                .where(
+                    WatermarkTaskRow.object_key == key,
+                    WatermarkTaskRow.source_id.in_(self._source_in_bucket()),
+                )
                 .with_for_update()
             )
             if row is not None and row.status in {"failed", "cancelled"}:

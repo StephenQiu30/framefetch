@@ -31,13 +31,12 @@ OTHER_OWNER = "b" * 64
 
 
 class FakePreviewStorage:
-    def __init__(self, payload: bytes = b"") -> None:
+    def __init__(
+        self, payload: bytes = b"", *, bucket: str = "video-artifacts"
+    ) -> None:
         self.payload = payload
+        self.bucket = bucket
         self.calls: list[tuple[str, int]] = []
-
-    @property
-    def bucket(self) -> str:
-        return "video-artifacts"
 
     async def read_range(self, object_key: str, *, length: int) -> bytes:
         self.calls.append((object_key, length))
@@ -177,6 +176,14 @@ async def test_ready_detail_reads_only_bounded_normalized_plain_text(
     response = DocumentDetailResponse.from_view(view)
     assert response.scene_count == scene_count
     assert response.preview == text
+
+    switched = FakePreviewStorage(payload, bucket="framefetch")
+    with pytest.raises(ImportApplicationError) as unavailable:
+        await GetDocument(
+            catalog, switched, max_preview_bytes=1024, max_preview_characters=100
+        )(FIRST, OWNER)
+    assert unavailable.value.code is ImportApplicationErrorCode.STORAGE_UNAVAILABLE
+    assert switched.calls == []
 
 
 async def test_preview_truncation_drops_only_an_incomplete_utf8_suffix(

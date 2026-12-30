@@ -91,4 +91,7 @@ class AnalysisReportRenderer(Protocol):
 
 
 class AnalysisReportObjectReader(Protocol):
+    @property
+    def bucket(self) -> str: ...
+
     async def read(self, object_key: str) -> bytes: ...
