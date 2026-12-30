@@ -4,6 +4,7 @@ import { FileText, UploadSimple, X } from '@phosphor-icons/react';
 import { type FormEvent, useId, useRef } from 'react';
 import {
   IntakeControlRow,
+  IntakeFileLabel,
   IntakePickerButton,
   IntakeSubmitButton,
 } from '@/components/intake/intake-control-row';
@@ -15,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { ItemDescription } from '@/components/ui/item';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
-import { formatFileSize } from '@/lib/format';
+import { documentAccept } from '@/lib/upload/document-import';
 import type { ImportPhase } from '@/lib/upload/import-lifecycle';
 
 const phaseLabels: Record<ImportPhase, string> = {
@@ -82,18 +83,14 @@ export function ScreenplayUploadForm({
         className="group-data-[editor=true]/field:size-8"
         data-icon="inline-start"
       />
-      <span className="min-w-0 truncate" title={file?.name}>
-        {file
-          ? `${file.name} · ${formatFileSize(file.size)}`
-          : workspace
-            ? '选择剧本文档（PDF、DOCX 等）'
-            : '选择剧本文档'}
-      </span>
+      <IntakeFileLabel file={file} busy={busy} expanded={workspace}>
+        {workspace ? '选择文档或拖放到这里' : '选择剧本文档'}
+      </IntakeFileLabel>
     </IntakePickerButton>
   );
   const fileInput = (
     <Input
-      accept=".docx,.pdf,.txt,.md,.markdown,.fountain"
+      accept={documentAccept}
       aria-describedby={describedBy}
       aria-invalid={fileInvalid || undefined}
       aria-label="选择剧本文档文件"
@@ -110,7 +107,7 @@ export function ScreenplayUploadForm({
   );
   const fileDescription = (
     <ItemDescription className={workspace ? '' : 'mt-2'} id={descriptionId}>
-      支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。
+      支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。
       {!workspace && '选择文件后，点击“上传剧本”开始导入。'}
     </ItemDescription>
   );
@@ -171,7 +168,7 @@ export function ScreenplayUploadForm({
               ) : (
                 <UploadSimple aria-hidden data-icon="inline-start" />
               )}
-              {busy ? '处理中…' : '上传剧本'}
+              {busy ? '处理中…' : '导入剧本'}
             </IntakeSubmitButton>
           }
         >

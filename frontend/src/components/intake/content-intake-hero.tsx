@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/lib/i18n/i18n-provider';
+import { IntakeArt } from './intake-art';
 import { CompactIntake } from './intake-control-row';
 
 export type IntakeMode = 'link' | 'video' | 'screenplay' | 'watermark';
@@ -65,51 +66,14 @@ export function IntakeSurface({
         <PageHeader
           size="lg"
           titleId="intake-title"
-          titleClassName="pr-28 max-[360px]:text-2xl sm:pr-0 sm:text-4xl lg:text-[2.625rem] font-medium"
+          titleClassName="pr-24 max-[380px]:text-2xl sm:pr-0 sm:text-4xl lg:text-[2.625rem] font-medium"
           title={t(title)}
           description={t(description)}
         />
-        <FrameRibbon />
+        <IntakeArt mode={mode} />
       </div>
       {children}
     </section>
-  );
-}
-
-// Round trigonometric coordinates so server and browser generate identical SVG attributes.
-function coordinate(value: number) {
-  return Number(value.toFixed(3));
-}
-
-function FrameRibbon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 390 128"
-      className="pointer-events-none absolute right-0 top-2 w-28 shrink-0 text-muted-foreground/50 sm:static sm:w-[32%] sm:max-w-96"
-      fill="none"
-      stroke="currentColor"
-    >
-      {Array.from({ length: 37 }, (_, index) => {
-        const t = index / 36;
-        const angle = t * Math.PI * 2 - 0.68;
-        const width = coordinate(58 - 32 * Math.sin(t * Math.PI) ** 2);
-        const height = coordinate(63 + 15 * Math.sin(t * Math.PI));
-        return (
-          <rect
-            key={angle}
-            x={-width / 2}
-            y={-height / 2}
-            width={width}
-            height={height}
-            rx={3}
-            className="stroke-[2] sm:stroke-[1.2]"
-            strokeOpacity={0.14 + 0.8 * t}
-            transform={`translate(${coordinate(36 + 312 * t)} ${coordinate(65 + 18 * Math.sin(angle))}) rotate(${coordinate(-21 * Math.cos(angle))})`}
-          />
-        );
-      })}
-    </svg>
   );
 }
 
@@ -146,13 +110,12 @@ export function ContentIntakeHero({
       >
         <TabsList
           aria-label={t('intake.sourceLabel')}
-          className="grid w-full max-w-full grid-cols-2 gap-x-1 gap-y-3 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit lg:data-[variant=line]:gap-x-5 data-[variant=line]:[&>button]:py-2 md:data-[variant=line]:[&>button]:text-base"
-          variant={guest ? 'default' : 'line'}
+          className="grid w-full max-w-full grid-cols-2 gap-1 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
         >
           {sources.map(({ mode: value, icon: Icon, label }) => (
             <TabsTrigger
               key={value}
-              className="min-w-0 after:bg-foreground"
+              className="h-11 min-w-0 px-3 sm:h-10 sm:px-4"
               disabled={disabled}
               value={value}
             >

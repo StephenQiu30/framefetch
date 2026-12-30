@@ -52,7 +52,7 @@ describe('home parsing route', () => {
   it('keeps the empty homepage focused on intake', () => {
     renderWorkspace();
     expect(screen.getByLabelText('公开视频地址')).toBeVisible();
-    expect(screen.getByRole('tab', { name: '本地视频' })).toBeEnabled();
+    expect(screen.getByRole('tab', { name: '视频导入' })).toBeEnabled();
     expect(document.querySelector('[data-slot="media-result"]')).toBeNull();
     expect(
       document.querySelector('[data-slot="inspection-result"]'),

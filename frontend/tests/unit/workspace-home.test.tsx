@@ -45,9 +45,9 @@ describe('WorkspaceHome', () => {
     expect(
       screen.getByRole('tablist', { name: '选择内容来源' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '链接下载' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '本地视频' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '剧本文档' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '链接解析' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '视频导入' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '剧本导入' })).toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: '新建下载' }),
     ).not.toBeInTheDocument();

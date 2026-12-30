@@ -46,17 +46,17 @@ describe('identity-owned intake draft', () => {
         value: '分享文案 https://media.example/watch?signature=private-input',
       },
     });
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '剧本文档' }), {
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '剧本导入' }), {
       button: 0,
       ctrlKey: false,
     });
     fireEvent.click(screen.getByText('切换测试页面'));
     fireEvent.click(screen.getByText('切换测试页面'));
-    expect(screen.getByRole('tab', { name: '剧本文档' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: '剧本导入' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '链接下载' }), {
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '链接解析' }), {
       button: 0,
       ctrlKey: false,
     });

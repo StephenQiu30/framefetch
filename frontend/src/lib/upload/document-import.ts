@@ -23,6 +23,8 @@ const formats = new Map<string, API.DocumentSourceFormat>([
   ['.txt', 'txt'],
 ]);
 
+export const documentAccept = [...formats.keys()].join(',');
+
 export function validateScreenplayDocument(file: File): string | null {
   if (file.size <= 0) return '请选择包含内容的剧本文档。';
   // The deployment's document_import_max_bytes is enforced when creating

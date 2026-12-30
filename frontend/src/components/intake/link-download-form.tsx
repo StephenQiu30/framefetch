@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowRight, ClipboardText, X } from '@phosphor-icons/react';
+import { ArrowRight, ArrowUp, ClipboardText, X } from '@phosphor-icons/react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
-import { useContext, useRef } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   CompactIntake,
@@ -40,11 +40,34 @@ export function LinkDownloadForm({
   | { readOnly?: false; onUrlChange: (value: string) => void }
 )) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const [pasteTooLong, setPasteTooLong] = useState(false);
   const compact = useContext(CompactIntake);
   const en = useLocale() === 'en-US';
+  const error = pasteTooLong
+    ? en
+      ? 'Paste up to 4096 characters. Try pasting just the link.'
+      : '粘贴后将超过 4096 个字符，请缩短文案或只粘贴链接。'
+    : validationError;
+  const change = (value: string) => {
+    setPasteTooLong(false);
+    onUrlChange?.(value);
+  };
+  const inspect = () => {
+    if (disabled) return;
+    setPasteTooLong(false);
+    if (!url.trim()) input.current?.focus();
+    onInspect();
+  };
+  const toolLabel = url
+    ? en
+      ? 'Clear input'
+      : '清空输入'
+    : en
+      ? 'Paste'
+      : '粘贴';
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!disabled) onInspect();
+    inspect();
   };
 
   const handleKeyDown = (
@@ -56,7 +79,7 @@ export function LinkDownloadForm({
       (compact || event.ctrlKey || event.metaKey)
     ) {
       event.preventDefault();
-      if (!disabled) onInspect();
+      inspect();
     }
   };
 
@@ -74,6 +97,16 @@ export function LinkDownloadForm({
     );
   };
 
+  function fits(field: HTMLTextAreaElement, text: string) {
+    const length =
+      field.value.length -
+      field.selectionEnd +
+      field.selectionStart +
+      text.length;
+    setPasteTooLong(length > field.maxLength);
+    return length <= field.maxLength;
+  }
+
   async function paste() {
     const field = input.current;
     if (!field || disabled || !onUrlChange) return;
@@ -89,8 +122,9 @@ export function LinkDownloadForm({
         return;
       const start = field.selectionStart;
       const end = field.selectionEnd;
-      const insert = text.slice(0, field.maxLength - url.length + end - start);
-      onUrlChange(url.slice(0, start) + insert + url.slice(end));
+      const insert = text.replace(/\r\n?/g, '\n');
+      if (!fits(field, insert)) return;
+      change(url.slice(0, start) + insert + url.slice(end));
       requestAnimationFrame(() => {
         if (input.current === field && document.activeElement === field)
           field.setSelectionRange(start + insert.length, start + insert.length);
@@ -104,8 +138,9 @@ export function LinkDownloadForm({
     }
   }
   const control = {
-    'aria-describedby': invalid ? 'download-workspace-error' : undefined,
-    'aria-invalid': invalid || undefined,
+    'aria-describedby':
+      invalid || error ? 'download-workspace-error' : undefined,
+    'aria-invalid': invalid || pasteTooLong || undefined,
     'aria-label': en ? 'Public video URL' : '公开视频地址',
     id: 'public-media-input',
     maxLength: 4096,
@@ -116,7 +151,7 @@ export function LinkDownloadForm({
     onKeyDown: handleKeyDown,
     onChange: (
       event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-    ) => onUrlChange?.(event.target.value),
+    ) => change(event.target.value),
   };
   const label = en
     ? busy
@@ -134,48 +169,61 @@ export function LinkDownloadForm({
   return (
     <Form className="flex flex-col gap-4" onSubmit={submit}>
       <IntakeControlRow
-        data-invalid={invalid || undefined}
+        data-invalid={invalid || pasteTooLong || undefined}
         tools={
           !readOnly && (
-            <div className="flex items-center gap-1 text-muted-foreground">
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11"
-                onClick={paste}
-                disabled={disabled}
-              >
-                <ClipboardText aria-hidden data-icon="inline-start" />
-                {en ? 'Paste' : '粘贴'}
-              </Button>
-              {url && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-10"
-                  aria-label={en ? 'Clear input' : '清空输入'}
-                  disabled={disabled}
-                  onClick={() => {
-                    onUrlChange?.('');
-                    input.current?.focus();
-                  }}
-                >
-                  <X aria-hidden />
-                </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-full text-muted-foreground sm:size-9"
+              aria-label={toolLabel}
+              title={toolLabel}
+              disabled={disabled}
+              onClick={
+                url
+                  ? () => {
+                      change('');
+                      input.current?.focus();
+                    }
+                  : paste
+              }
+            >
+              {url ? (
+                <X aria-hidden className="size-5" />
+              ) : (
+                <ClipboardText aria-hidden className="size-5" />
               )}
-            </div>
+            </Button>
           )
         }
         action={
-          <IntakeSubmitButton disabled={disabled}>
-            {label}
-            {busy ? (
-              <Spinner aria-hidden data-icon="inline-end" />
-            ) : (
-              <ArrowRight aria-hidden data-icon="inline-end" />
-            )}
-          </IntakeSubmitButton>
+          compact ? (
+            <IntakeSubmitButton disabled={disabled}>
+              {label}
+              {busy ? (
+                <Spinner aria-hidden data-icon="inline-end" />
+              ) : (
+                <ArrowRight aria-hidden data-icon="inline-end" />
+              )}
+            </IntakeSubmitButton>
+          ) : (
+            <Button
+              type="submit"
+              size="icon"
+              disabled={disabled}
+              title={label}
+              aria-label={label}
+              aria-busy={busy}
+              className="size-11 rounded-full sm:size-9"
+            >
+              {busy ? (
+                <Spinner aria-hidden />
+              ) : (
+                <ArrowUp aria-hidden className="size-5" weight="bold" />
+              )}
+            </Button>
+          )
         }
       >
         {compact ? (
@@ -189,14 +237,26 @@ export function LinkDownloadForm({
           <Textarea
             {...control}
             ref={input}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            onPaste={
+              readOnly
+                ? undefined
+                : (event) => {
+                    const text = event.clipboardData
+                      .getData('text')
+                      .replace(/\r\n?/g, '\n');
+                    if (!fits(event.currentTarget, text))
+                      event.preventDefault();
+                  }
+            }
             aria-keyshortcuts="Meta+Enter Control+Enter"
-            className="resize-none border-0 bg-transparent leading-relaxed text-foreground focus-visible:ring-0 aria-invalid:ring-0 md:text-lg"
+            className="max-h-72 min-h-22 resize-none overflow-y-auto border-0 bg-transparent px-3 py-3 leading-relaxed text-foreground caret-foreground focus-visible:ring-0 sm:max-h-80 aria-invalid:ring-0 forced-colors:focus-visible:outline-2 md:text-base"
           />
         )}
       </IntakeControlRow>
-      {validationError && (
-        <FieldError id="download-workspace-error">{validationError}</FieldError>
-      )}
+      {error && <FieldError id="download-workspace-error">{error}</FieldError>}
     </Form>
   );
 }

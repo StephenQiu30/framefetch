@@ -4,6 +4,7 @@ import { Eraser, FileVideo, UploadSimple, X } from '@phosphor-icons/react';
 import { type FormEvent, useId, useRef } from 'react';
 import {
   IntakeControlRow,
+  IntakeFileLabel,
   IntakePickerButton,
   IntakeSubmitButton,
 } from '@/components/intake/intake-control-row';
@@ -13,7 +14,6 @@ import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
-import { formatFileSize } from '@/lib/format';
 import type { ImportPhase } from '@/lib/upload/import-lifecycle';
 
 const phaseLabels: Record<ImportPhase, string> = {
@@ -80,7 +80,7 @@ export function MediaUploadForm({
           >
             {removeWatermark
               ? '支持 3 分钟内、1080p 以内的 MP4 视频。'
-              : '点击或拖入一个 MP4 文件。'}
+              : '支持 MP4 视频。'}
           </p>
         }
         action={
@@ -90,7 +90,7 @@ export function MediaUploadForm({
             ) : (
               <UploadSimple aria-hidden data-icon="inline-start" />
             )}
-            {busy ? '处理中…' : removeWatermark ? '上传并去水印' : '上传视频'}
+            {busy ? '处理中…' : removeWatermark ? '开始去水印' : '导入视频'}
           </IntakeSubmitButton>
         }
       >
@@ -108,11 +108,9 @@ export function MediaUploadForm({
             className="group-data-[editor=true]/field:size-8"
             data-icon="inline-start"
           />
-          <span className="min-w-0 truncate" title={file?.name}>
-            {file
-              ? `${file.name} · ${formatFileSize(file.size)}`
-              : '选择本地 MP4 视频'}
-          </span>
+          <IntakeFileLabel file={file} busy={busy} expanded>
+            选择视频或拖放到这里
+          </IntakeFileLabel>
         </IntakePickerButton>
       </IntakeControlRow>
       {validationError && (

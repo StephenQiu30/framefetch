@@ -11,23 +11,36 @@ describe('ContentIntakeHero', () => {
     render(hero('link'));
     for (const tab of screen.getAllByRole('tab')) {
       expect(tab.querySelector('svg')).toHaveClass('text-ring');
-      expect(tab).toHaveClass('after:bg-foreground');
+      expect(tab).not.toHaveClass('after:bg-foreground');
     }
+  });
+
+  it.each([
+    ['link', '解析视频链接'],
+    ['video', '导入本地视频'],
+    ['screenplay', '导入剧本与字幕'],
+    ['watermark', '视频去水印'],
+  ] as const)('pairs %s with a decorative illustration', (mode, title) => {
+    const { container } = render(hero(mode));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title);
+    expect(
+      container.querySelector(`svg[data-intake-art="${mode}"]`),
+    ).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('renders the controlled intake mode immediately', () => {
     const { rerender } = render(hero('link'));
 
-    expect(screen.getByRole('tabpanel', { name: '链接下载' })).toBeVisible();
+    expect(screen.getByRole('tabpanel', { name: '链接解析' })).toBeVisible();
 
     rerender(hero('video'));
 
-    expect(screen.getByRole('tab', { name: '本地视频' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: '视频导入' })).toHaveAttribute(
       'data-state',
       'active',
     );
-    expect(screen.getByRole('tab', { name: '本地视频' })).not.toHaveFocus();
-    expect(screen.getByRole('tabpanel', { name: '本地视频' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: '视频导入' })).not.toHaveFocus();
+    expect(screen.getByRole('tabpanel', { name: '视频导入' })).toBeVisible();
   });
 
   it('separates the public preview from the signed-in workspace', () => {
@@ -61,7 +74,7 @@ describe('ContentIntakeHero', () => {
     );
     expect(container.querySelector('[data-slot="tabs-list"]')).toHaveAttribute(
       'data-variant',
-      'line',
+      'default',
     );
   });
 });

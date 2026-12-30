@@ -380,6 +380,30 @@ describe('BasicLayout', () => {
     },
   );
 
+  it('keeps the full site footer after sign-in', () => {
+    runtime.user = {
+      created_at: '2026-08-09T10:00:00Z',
+      email: 'viewer@example.com',
+      id: 'viewer-id',
+      role: 'user',
+      updated_at: '2026-08-09T10:00:00Z',
+      username: 'viewer',
+    };
+    render(
+      <BasicLayout>
+        <div>页面内容</div>
+      </BasicLayout>,
+    );
+
+    const footer = within(screen.getByRole('contentinfo'));
+    expect(
+      footer.getByRole('navigation', { name: '友情链接' }),
+    ).toBeInTheDocument();
+    expect(
+      footer.getByRole('link', { name: 'Stephen Qiu @StephenQiu30' }),
+    ).toBeInTheDocument();
+  });
+
   it('focuses the mobile navigation title instead of the sign-out action', async () => {
     runtime.user = {
       created_at: '2026-08-09T10:00:00Z',

@@ -7,11 +7,40 @@ import {
   useContext,
   useState,
 } from 'react';
+import { SurfaceLight } from '@/components/layout/surface-light';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, FieldError, FieldGroup } from '@/components/ui/field';
 
+import { formatFileSize } from '@/lib/format';
+
 export const CompactIntake = createContext(false);
+
+export function IntakeFileLabel({
+  file,
+  children,
+  busy,
+  expanded,
+}: {
+  file: File | null;
+  children: ReactNode;
+  busy: boolean;
+  expanded: boolean;
+}) {
+  const compact = useContext(CompactIntake);
+  return (
+    <>
+      <span className="min-w-0 truncate" title={file?.name}>
+        {file ? `${file.name} · ${formatFileSize(file.size)}` : children}
+      </span>
+      {file && expanded && !compact && !busy && (
+        <span className="text-sm font-normal text-muted-foreground underline underline-offset-4">
+          重新选择
+        </span>
+      )}
+    </>
+  );
+}
 
 export function IntakePickerButton({
   className,
@@ -106,11 +135,15 @@ export function IntakeControlRow({
           {description}
         </>
       ) : (
-        <Card className="overflow-visible bg-secondary p-2 outline-ring has-[textarea:focus-visible]:outline-2 sm:p-3">
-          <Field orientation="vertical" data-editor="true" {...props}>
-            <div className="min-w-0 [&>button]:h-46 [&>textarea]:h-46">
-              {children}
-            </div>
+        <Card className="relative isolate overflow-visible bg-secondary p-2 sm:p-4">
+          <SurfaceLight />
+          <Field
+            className="relative"
+            orientation="vertical"
+            data-editor="true"
+            {...props}
+          >
+            <div className="min-w-0 [&>button]:h-46">{children}</div>
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-foreground">
               {description && (
                 <div className="min-w-0 basis-full px-2 md:flex-1">

@@ -32,11 +32,11 @@ describe('upload form entry states', () => {
     );
     const form = container.querySelector('form');
     expect(form).not.toBeNull();
-    expect(screen.getByRole('button', { name: '上传视频' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '导入视频' })).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: '选择本地 MP4 视频' }),
-    ).toHaveAccessibleDescription('点击或拖入一个 MP4 文件。');
-    const picker = screen.getByRole('button', { name: '选择本地 MP4 视频' });
+      screen.getByRole('button', { name: '选择视频或拖放到这里' }),
+    ).toHaveAccessibleDescription('支持 MP4 视频。');
+    const picker = screen.getByRole('button', { name: '选择视频或拖放到这里' });
     fireEvent.drop(picker, {
       dataTransfer: { files: [mediaFile], types: ['Files'] },
     });
@@ -50,12 +50,12 @@ describe('upload form entry states', () => {
     expect(actions.onStart).not.toHaveBeenCalled();
 
     rerender(<MediaUploadForm {...props} file={mediaFile} fileInvalid />);
-    expect(screen.getByRole('button', { name: '上传视频' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '导入视频' })).toBeDisabled();
     fireEvent.submit(form as HTMLFormElement);
     expect(actions.onStart).not.toHaveBeenCalled();
 
     rerender(<MediaUploadForm {...props} file={mediaFile} />);
-    const upload = screen.getByRole('button', { name: '上传视频' });
+    const upload = screen.getByRole('button', { name: '导入视频' });
     expect(upload).toBeEnabled();
     expect(upload).toHaveAttribute('data-size', 'lg');
     expect(upload.closest('[data-slot="field"]')).toHaveAttribute(
@@ -85,13 +85,22 @@ describe('upload form entry states', () => {
       );
       const form = container.querySelector('form');
       expect(form).not.toBeNull();
-      expect(screen.getByRole('button', { name: '上传剧本' })).toBeDisabled();
+      expect(
+        screen.getByRole('button', {
+          name: layout === 'workspace' ? '导入剧本' : '上传剧本',
+        }),
+      ).toBeDisabled();
+      const accept = screen
+        .getByLabelText('选择剧本文档文件')
+        .getAttribute('accept')
+        ?.split(',');
+      expect(accept).toEqual(expect.arrayContaining(['.srt', '.vtt']));
       expect(
         screen.getByLabelText('选择剧本文档文件'),
       ).toHaveAccessibleDescription(
         layout === 'workspace'
-          ? '支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。'
-          : '支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。选择文件后，点击“上传剧本”开始导入。',
+          ? '支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。'
+          : '支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。选择文件后，点击“上传剧本”开始导入。',
       );
       fireEvent.submit(form as HTMLFormElement);
       expect(actions.onStart).not.toHaveBeenCalled();
@@ -99,7 +108,11 @@ describe('upload form entry states', () => {
       rerender(
         <ScreenplayUploadForm {...props} file={documentFile} fileInvalid />,
       );
-      expect(screen.getByRole('button', { name: '上传剧本' })).toBeDisabled();
+      expect(
+        screen.getByRole('button', {
+          name: layout === 'workspace' ? '导入剧本' : '上传剧本',
+        }),
+      ).toBeDisabled();
       fireEvent.submit(form as HTMLFormElement);
       expect(actions.onStart).not.toHaveBeenCalled();
 
@@ -109,7 +122,9 @@ describe('upload form entry states', () => {
       expect(actions.onStart).not.toHaveBeenCalled();
 
       rerender(<ScreenplayUploadForm {...props} file={documentFile} />);
-      const upload = screen.getByRole('button', { name: '上传剧本' });
+      const upload = screen.getByRole('button', {
+        name: layout === 'workspace' ? '导入剧本' : '上传剧本',
+      });
       expect(upload).toBeEnabled();
       if (layout === 'workspace') {
         expect(upload).toHaveAttribute('data-size', 'lg');

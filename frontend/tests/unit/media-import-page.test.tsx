@@ -47,7 +47,7 @@ describe('DownloadWorkspace local video upload', () => {
     selectUploadTab();
     const fileInput = screen.getByLabelText('选择本地 MP4 视频文件');
     expect(fileInput).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '上传视频' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '导入视频' })).toBeDisabled();
 
     fireEvent.change(fileInput, {
       target: {
@@ -64,7 +64,7 @@ describe('DownloadWorkspace local video upload', () => {
     );
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '上传视频' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '导入视频' })).toBeDisabled();
   });
 
   it('associates watermark validation with the active file picker', async () => {
@@ -105,8 +105,8 @@ describe('DownloadWorkspace local video upload', () => {
     fireEvent.change(screen.getByLabelText('选择本地 MP4 视频文件'), {
       target: { files: [file] },
     });
-    expect(screen.getByRole('button', { name: '上传视频' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: '上传视频' }));
+    expect(screen.getByRole('button', { name: '导入视频' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '导入视频' }));
 
     await waitFor(() => expect(importRequest).toHaveBeenCalledOnce());
     expect(importRequest.mock.calls[0][0]).toBe(file);
@@ -141,7 +141,7 @@ describe('DownloadWorkspace local video upload', () => {
         files: [new File(['video'], 'sample.mp4', { type: 'video/mp4' })],
       },
     });
-    fireEvent.click(screen.getByRole('button', { name: '上传视频' }));
+    fireEvent.click(screen.getByRole('button', { name: '导入视频' }));
     fireEvent.click(await screen.findByRole('button', { name: '取消上传' }));
 
     await waitFor(() =>
@@ -165,7 +165,7 @@ function renderWorkspace() {
 }
 
 function selectUploadTab() {
-  fireEvent.mouseDown(screen.getByRole('tab', { name: '本地视频' }), {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: '视频导入' }), {
     button: 0,
     ctrlKey: false,
   });

@@ -136,7 +136,7 @@ describe('screenplay documents', () => {
     expect(
       screen.getByRole('button', { name: '选择剧本文档' }),
     ).toHaveAccessibleDescription(
-      '支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。选择文件后，点击“上传剧本”开始导入。',
+      '支持 PDF、DOCX、TXT、Markdown、Fountain、SRT 和 WebVTT。选择文件后，点击“上传剧本”开始导入。',
     );
   });
 

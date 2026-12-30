@@ -4,9 +4,7 @@ import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/ssr/ArrowUpRight';
 import { cn } from 'cn';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useAuth } from '@/components/auth/auth-provider';
 import { SurfaceLight } from '@/components/layout/surface-light';
-import { Button } from '@/components/ui/button';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { siteConfig } from '@/lib/site';
 import styles from './site-footer.module.css';
@@ -17,41 +15,6 @@ const column =
 
 export default function SiteFooter({ className }: { className?: string }) {
   const t = useT();
-  const { user } = useAuth();
-  if (user)
-    return (
-      <footer
-        id="site-footer"
-        data-slot="footer"
-        className={cn('mt-6 shrink-0', className)}
-      >
-        <div className="content-shell flex flex-wrap items-center justify-between gap-3 py-5">
-          <Button asChild variant="ghost">
-            <Link href="/">
-              <Image alt="" src="/logo.svg" width={20} height={20} />
-              {t('chrome.footerBrand')}
-            </Link>
-          </Button>
-          <nav
-            aria-label={t('chrome.footerHelp')}
-            className="flex flex-wrap items-center gap-1"
-          >
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/guide/">{t('chrome.guide')}</Link>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <a href={siteConfig.documentationUrl}>{t('chrome.docs')}</a>
-            </Button>
-            <Button asChild variant="ghost" size="sm">
-              <a href={siteConfig.repositoryUrl}>
-                GitHub
-                <ArrowUpRightIcon aria-hidden data-icon="inline-end" />
-              </a>
-            </Button>
-          </nav>
-        </div>
-      </footer>
-    );
   const { maintainer, repositoryUrl, licenseUrl, documentationUrl } =
     siteConfig;
   return (
