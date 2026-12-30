@@ -99,7 +99,9 @@ Registry 的阶梯、出口、身份与内容范围遵循[解析引擎](../works
 
 高成本路由显式声明速率策略，PostgreSQL 在资源/run/outbox 创建事务内统一检查账户及全局配额。配置入口为 `RATE_LIMIT_POLICIES` 与 `QUOTA_LIMITS`；幂等重放不重复扣减，取消释放活跃名额，物理清理完成后释放保留存储。报告超限是可见的终态失败；取消后迟到的报告只进入清理流程。完整计量口径和生产边界见 [配额与容量](../workspace/content/02-账户与资源/design/01-账户会话与配额设计.md#3-资源控制)。
 
-分片上传使用 AWS SDK 的 SigV4 查询签名绑定每片精确长度，MinIO 在接收时拒绝长度不匹配；Next.js 上传代理保留 `Content-Length`。可用隔离 MinIO 运行 `TEST_MINIO_ENDPOINT=... TEST_MINIO_ACCESS_KEY=... TEST_MINIO_SECRET_KEY=... uv run pytest tests/integration/test_upload_size_boundary.py`；设置 `TEST_NEXT_UPLOAD_ORIGIN` 可一并验证独立前端代理。
+分片上传使用 AWS SDK 的 SigV4 查询签名绑定每片精确长度，MinIO 在接收时拒绝长度不匹配。Next.js 上传代理保留 `Content-Length`。
+
+在测试进程中设置 `TEST_MINIO_ENDPOINT`、`TEST_MINIO_BUCKET`、`TEST_MINIO_ACCESS_KEY` 和 `TEST_MINIO_SECRET_KEY`，指向已准备好的私有测试桶。运行 `uv run --frozen pytest tests/integration/test_upload_size_boundary.py`。设置 `TEST_NEXT_UPLOAD_ORIGIN` 可同时验证前端代理。测试只使用 `quarantine/video/` 下的随机对象，校验上传长度、读回内容和清理结果，无需建桶或删桶权限。
 
 ## 运行与就绪
 
