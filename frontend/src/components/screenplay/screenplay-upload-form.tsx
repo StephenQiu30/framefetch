@@ -9,6 +9,7 @@ import {
 } from '@/components/intake/intake-control-row';
 import { FeedbackNotice } from '@/components/layout/feedback-notice';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { ItemDescription } from '@/components/ui/item';
@@ -19,10 +20,10 @@ import type { ImportPhase } from '@/lib/upload/import-lifecycle';
 
 const phaseLabels: Record<ImportPhase, string> = {
   idle: '准备上传',
-  hashing: '正在计算文件校验值',
+  hashing: '正在检查文件',
   creating: '正在创建剧本文档',
-  uploading: '正在分片上传',
-  completing: '正在提交解析验证',
+  uploading: '正在上传文件',
+  completing: '正在检查剧本格式',
   cancelling: '正在取消上传',
 };
 
@@ -76,7 +77,11 @@ export function ScreenplayUploadForm({
       onClick={() => inputRef.current?.click()}
       size={workspace ? 'xl' : undefined}
     >
-      <FileText aria-hidden data-icon="inline-start" />
+      <FileText
+        aria-hidden
+        className="group-data-[editor=true]/field:size-8"
+        data-icon="inline-start"
+      />
       <span className="min-w-0 truncate" title={file?.name}>
         {file
           ? `${file.name} · ${formatFileSize(file.size)}`
@@ -105,20 +110,23 @@ export function ScreenplayUploadForm({
   );
   const fileDescription = (
     <ItemDescription className={workspace ? '' : 'mt-2'} id={descriptionId}>
-      支持 DOCX、PDF、TXT、Markdown 和 Fountain
-      格式。选择文件后，点击“上传剧本”开始导入。
+      支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。
+      {!workspace && '选择文件后，点击“上传剧本”开始导入。'}
     </ItemDescription>
   );
-  const errorNotice = error ? (
-    <FeedbackNotice
-      presentation={fileInvalid ? 'inline' : 'toast'}
-      className="mt-3"
-      descriptionId="screenplay-upload-error"
-      title="无法上传剧本"
-      description={error}
-      tone="error"
-    />
-  ) : null;
+  const errorNotice =
+    fileInvalid && error ? (
+      <FieldError id="screenplay-upload-error">{error}</FieldError>
+    ) : error ? (
+      <FeedbackNotice
+        presentation="toast"
+        className="mt-3"
+        descriptionId="screenplay-upload-error"
+        title="无法上传剧本"
+        description={error}
+        tone="error"
+      />
+    ) : null;
   const progressNotice = busy ? (
     <div className="mt-4">
       <div className="mb-3 flex items-center justify-between gap-4">
@@ -153,18 +161,22 @@ export function ScreenplayUploadForm({
   if (workspace) {
     return (
       <Form className="flex flex-col gap-4" onSubmit={submit}>
-        <IntakeControlRow data-invalid={fileInvalid || undefined}>
-          <div className="min-w-0 flex-1">{filePicker}</div>
-          <IntakeSubmitButton disabled={!canStart}>
-            {busy ? (
-              <Spinner aria-hidden data-icon="inline-start" />
-            ) : (
-              <UploadSimple aria-hidden data-icon="inline-start" />
-            )}
-            {busy ? '处理中…' : '上传剧本'}
-          </IntakeSubmitButton>
+        <IntakeControlRow
+          data-invalid={fileInvalid || undefined}
+          description={fileDescription}
+          action={
+            <IntakeSubmitButton disabled={!canStart}>
+              {busy ? (
+                <Spinner aria-hidden data-icon="inline-start" />
+              ) : (
+                <UploadSimple aria-hidden data-icon="inline-start" />
+              )}
+              {busy ? '处理中…' : '上传剧本'}
+            </IntakeSubmitButton>
+          }
+        >
+          {filePicker}
         </IntakeControlRow>
-        {fileDescription}
         {fileInput}
         {errorNotice}
         {progressNotice}

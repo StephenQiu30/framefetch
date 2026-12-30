@@ -91,6 +91,35 @@ describe('local media import transport', () => {
     ]);
   });
 
+  it.each([
+    [400, '上传请求被拒绝'],
+    [403, '上传凭证'],
+    [413, '上传大小限制'],
+    [502, '文件存储服务暂时不可用'],
+    [200, '无法确认文件是否上传成功'],
+  ] as const)(
+    'explains file transfer failures without assuming a video or network issue (%i)',
+    async (status, message) => {
+      vi.stubGlobal(
+        'XMLHttpRequest',
+        class extends FakeXMLHttpRequest {
+          override status = status;
+          override getResponseHeader() {
+            return null;
+          }
+        },
+      );
+      await expect(
+        uploadMultipartFile(
+          new File(['abc'], '剧本.txt'),
+          uploadSession(),
+          vi.fn(),
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow(message);
+    },
+  );
+
   it('rejects a malformed upload session before sending file bytes', async () => {
     vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest);
 

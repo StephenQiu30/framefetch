@@ -113,7 +113,7 @@ function RecentDownloadItem({
             }}
             src={item.thumbnail_url}
           />
-          <div className="absolute left-3 top-3 flex rounded-md bg-background">
+          <div className="absolute left-3 top-3 flex rounded-full bg-background">
             <Badge variant={statusVariant(item.status)}>
               {downloadStatusLabels[item.status]}
               {active ? ` ${item.progress}%` : ''}

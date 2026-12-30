@@ -10,13 +10,19 @@ import {
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
-import { SurfaceLight } from '@/components/layout/surface-light';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useT } from '@/lib/i18n/i18n-provider';
+import { CompactIntake } from './intake-control-row';
 
 export type IntakeMode = 'link' | 'video' | 'screenplay' | 'watermark';
+
+const sources = [
+  { mode: 'link', icon: LinkSimple, label: 'intake.link' },
+  { mode: 'video', icon: FileVideo, label: 'intake.video' },
+  { mode: 'screenplay', icon: FileText, label: 'intake.screenplay' },
+  { mode: 'watermark', icon: Eraser, label: 'intake.watermark' },
+] as const;
 
 const headings = {
   link: ['intake.downloadTitle', 'intake.downloadDescription'],
@@ -46,35 +52,64 @@ export function IntakeSurface({
           title={t(title)}
           description={sampleDescription}
         />
-        {children}
+        <CompactIntake value={true}>{children}</CompactIntake>
       </div>
     );
   }
   return (
     <section
-      className="flex min-w-0 flex-col gap-6"
+      className="flex min-w-0 flex-col gap-6 sm:gap-5"
       aria-labelledby="intake-title"
     >
-      <PageHeader
-        titleId="intake-title"
-        title={t(title)}
-        description={t(description)}
-        action={
-          <Button asChild variant="ghost">
-            <Link href="/history/activity">
-              <ClockCounterClockwise aria-hidden data-icon="inline-start" />
-              {t('chrome.activity')}
-            </Link>
-          </Button>
-        }
-      />
-      <Card className="relative isolate bg-muted">
-        <SurfaceLight />
-        <CardContent className="relative min-w-0 sm:py-2 lg:px-6">
-          {children}
-        </CardContent>
-      </Card>
+      <div className="relative flex min-h-24 items-center justify-between">
+        <PageHeader
+          size="lg"
+          titleId="intake-title"
+          titleClassName="pr-28 max-[360px]:text-2xl sm:pr-0 sm:text-4xl lg:text-[2.625rem] font-medium"
+          title={t(title)}
+          description={t(description)}
+        />
+        <FrameRibbon />
+      </div>
+      {children}
     </section>
+  );
+}
+
+// Round trigonometric coordinates so server and browser generate identical SVG attributes.
+function coordinate(value: number) {
+  return Number(value.toFixed(3));
+}
+
+function FrameRibbon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 390 128"
+      className="pointer-events-none absolute right-0 top-2 w-28 shrink-0 text-muted-foreground/50 sm:static sm:w-[32%] sm:max-w-96"
+      fill="none"
+      stroke="currentColor"
+    >
+      {Array.from({ length: 37 }, (_, index) => {
+        const t = index / 36;
+        const angle = t * Math.PI * 2 - 0.68;
+        const width = coordinate(58 - 32 * Math.sin(t * Math.PI) ** 2);
+        const height = coordinate(63 + 15 * Math.sin(t * Math.PI));
+        return (
+          <rect
+            key={angle}
+            x={-width / 2}
+            y={-height / 2}
+            width={width}
+            height={height}
+            rx={3}
+            className="stroke-[2] sm:stroke-[1.2]"
+            strokeOpacity={0.14 + 0.8 * t}
+            transform={`translate(${coordinate(36 + 312 * t)} ${coordinate(65 + 18 * Math.sin(angle))}) rotate(${coordinate(-21 * Math.cos(angle))})`}
+          />
+        );
+      })}
+    </svg>
   );
 }
 
@@ -101,40 +136,43 @@ export function ContentIntakeHero({
   return (
     <IntakeSurface mode={mode} guest={guest}>
       <Tabs
-        className="w-full min-w-0 gap-5"
+        className={
+          guest
+            ? 'w-full min-w-0 gap-5'
+            : 'grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:[&>[role=tabpanel]]:col-span-full'
+        }
         onValueChange={(value) => onModeChange(value as IntakeMode)}
         value={mode}
       >
         <TabsList
           aria-label={t('intake.sourceLabel')}
-          className="grid w-full max-w-full grid-cols-2 gap-x-1 gap-y-3 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
+          className="grid w-full max-w-full grid-cols-2 gap-x-1 gap-y-3 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit lg:data-[variant=line]:gap-x-5 data-[variant=line]:[&>button]:py-2 md:data-[variant=line]:[&>button]:text-base"
           variant={guest ? 'default' : 'line'}
         >
-          <TabsTrigger className="min-w-0" disabled={disabled} value="link">
-            <LinkSimple aria-hidden />
-            {t('intake.link')}
-          </TabsTrigger>
-          <TabsTrigger className="min-w-0" disabled={disabled} value="video">
-            <FileVideo aria-hidden />
-            {t('intake.video')}
-          </TabsTrigger>
-          <TabsTrigger
-            className="min-w-0"
-            disabled={disabled}
-            value="screenplay"
-          >
-            <FileText aria-hidden />
-            {t('intake.screenplay')}
-          </TabsTrigger>
-          <TabsTrigger
-            className="min-w-0"
-            disabled={disabled}
-            value="watermark"
-          >
-            <Eraser aria-hidden />
-            {t('intake.watermark')}
-          </TabsTrigger>
+          {sources.map(({ mode: value, icon: Icon, label }) => (
+            <TabsTrigger
+              key={value}
+              className="min-w-0 after:bg-foreground"
+              disabled={disabled}
+              value={value}
+            >
+              <Icon aria-hidden className="text-ring" />
+              {t(label)}
+            </TabsTrigger>
+          ))}
         </TabsList>
+        {!guest && (
+          <Button
+            asChild
+            variant="ghost"
+            className="row-start-3 justify-self-start text-muted-foreground lg:col-start-2 lg:row-start-1 lg:self-center"
+          >
+            <Link href="/history/activity">
+              <ClockCounterClockwise aria-hidden data-icon="inline-start" />
+              {t('chrome.activity')}
+            </Link>
+          </Button>
+        )}
         <TabsContent value="link">{linkForm}</TabsContent>
         <TabsContent value="watermark">{watermarkForm}</TabsContent>
         <TabsContent value="video">{videoForm}</TabsContent>

@@ -236,14 +236,11 @@ const zhCN = {
   },
   intake: {
     videoTitle: '导入本地视频',
-    videoDescription:
-      '选择 MP4 文件或拖到选择区。导入后可在线播放、分析镜头并生成剧本。',
+    videoDescription: '导入后可在线播放、分析镜头或生成剧本。',
     screenplayTitle: '导入剧本文档',
-    screenplayDescription:
-      '选择或拖入文档，解析后核对场景和正文，再按需运行 AI 分析。',
-    downloadTitle: '下载公开视频',
-    downloadDescription:
-      '粘贴公开视频链接，选择可用画质。文件校验完成后即可在线播放或进行 AI 分析。',
+    screenplayDescription: '选择或拖入剧本，导入后可核对场景与正文。',
+    downloadTitle: '解析视频',
+    downloadDescription: '解析后可选择画质，再确认下载。',
     watermarkTitle: '视频去水印',
     watermarkDescription: '上传本地视频，自动去水印，原片始终保留。',
     sourceLabel: '选择内容来源',
@@ -508,9 +505,9 @@ const enUS = {
     screenplayTitle: 'Import a screenplay',
     screenplayDescription:
       'Choose or drop a document. Review the text and scenes before running AI analysis.',
-    downloadTitle: 'Download a public video',
+    downloadTitle: 'Inspect a video',
     downloadDescription:
-      'Paste a public link and choose the quality. After verification you can play the video or start AI analysis.',
+      'Paste a public video link or share text, then choose the quality before downloading.',
     watermarkTitle: 'Remove a watermark',
     watermarkDescription:
       'Upload a local video and remove the watermark. The original file is kept.',

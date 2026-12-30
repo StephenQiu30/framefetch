@@ -7,6 +7,14 @@ import {
 } from '@/components/intake/content-intake-hero';
 
 describe('ContentIntakeHero', () => {
+  it('uses blue for service icons and a neutral selection indicator', () => {
+    render(hero('link'));
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab.querySelector('svg')).toHaveClass('text-ring');
+      expect(tab).toHaveClass('after:bg-foreground');
+    }
+  });
+
   it('renders the controlled intake mode immediately', () => {
     const { rerender } = render(hero('link'));
 
@@ -35,7 +43,7 @@ describe('ContentIntakeHero', () => {
       '/history/activity',
     );
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      '下载公开视频',
+      '解析视频',
     );
   });
 

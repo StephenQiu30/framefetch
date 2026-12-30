@@ -35,9 +35,7 @@ describe('upload form entry states', () => {
     expect(screen.getByRole('button', { name: '上传视频' })).toBeDisabled();
     expect(
       screen.getByRole('button', { name: '选择本地 MP4 视频' }),
-    ).toHaveAccessibleDescription(
-      '支持 MP4 格式。选择文件后，点击“上传视频”开始导入。',
-    );
+    ).toHaveAccessibleDescription('点击或拖入一个 MP4 文件。');
     const picker = screen.getByRole('button', { name: '选择本地 MP4 视频' });
     fireEvent.drop(picker, {
       dataTransfer: { files: [mediaFile], types: ['Files'] },
@@ -59,7 +57,11 @@ describe('upload form entry states', () => {
     rerender(<MediaUploadForm {...props} file={mediaFile} />);
     const upload = screen.getByRole('button', { name: '上传视频' });
     expect(upload).toBeEnabled();
-    expect(upload).toHaveAttribute('data-size', 'xl');
+    expect(upload).toHaveAttribute('data-size', 'lg');
+    expect(upload.closest('[data-slot="field"]')).toHaveAttribute(
+      'data-editor',
+      'true',
+    );
     fireEvent.click(upload);
     expect(actions.onStart).toHaveBeenCalledOnce();
   });
@@ -87,7 +89,9 @@ describe('upload form entry states', () => {
       expect(
         screen.getByLabelText('选择剧本文档文件'),
       ).toHaveAccessibleDescription(
-        '支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。选择文件后，点击“上传剧本”开始导入。',
+        layout === 'workspace'
+          ? '支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。'
+          : '支持 DOCX、PDF、TXT、Markdown 和 Fountain 格式。选择文件后，点击“上传剧本”开始导入。',
       );
       fireEvent.submit(form as HTMLFormElement);
       expect(actions.onStart).not.toHaveBeenCalled();
@@ -108,7 +112,11 @@ describe('upload form entry states', () => {
       const upload = screen.getByRole('button', { name: '上传剧本' });
       expect(upload).toBeEnabled();
       if (layout === 'workspace') {
-        expect(upload).toHaveAttribute('data-size', 'xl');
+        expect(upload).toHaveAttribute('data-size', 'lg');
+        expect(upload.closest('[data-slot="field"]')).toHaveAttribute(
+          'data-editor',
+          'true',
+        );
       }
       fireEvent.click(upload);
       expect(actions.onStart).toHaveBeenCalledOnce();

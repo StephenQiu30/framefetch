@@ -33,7 +33,7 @@ function enter(url: string) {
   fireEvent.change(screen.getByLabelText('公开视频地址'), {
     target: { value: url },
   });
-  fireEvent.click(screen.getByRole('button', { name: '解析媒体' }));
+  fireEvent.click(screen.getByRole('button', { name: '解析视频' }));
 }
 beforeEach(() => {
   push.mockReset();
@@ -202,7 +202,7 @@ it('shows parse failures once in Sonner without an inline status panel', async (
     document.getElementById('parse-intent-status'),
   ).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '取消解析' })).toBeNull();
-  expect(screen.getByRole('button', { name: '解析媒体' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '解析视频' })).toBeEnabled();
   expect(screen.getByLabelText('公开视频地址')).toHaveValue(
     'https://youtu.be/owned',
   );

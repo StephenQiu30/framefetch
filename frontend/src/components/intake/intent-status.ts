@@ -94,7 +94,7 @@ const intentStatusPresentation = {
 } satisfies Record<API.IntentStatus, IntentStatusPresentation>;
 
 function activeDescription(_intent: API.IntentResponse): string {
-  return '任务仍在后台处理。关闭此窗口不会中断解析。';
+  return '可在「我的处理记录」查看解析进度。';
 }
 
 export function intentTitle(status?: API.IntentStatus): string {

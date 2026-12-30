@@ -107,7 +107,7 @@ export default function DownloadWorkspace() {
         ? '更新后请重新确认下载规格，无需再次粘贴原链接。'
         : snapshot
           ? intentDescription(snapshot)
-          : '正在确认接单，请稍候，无需重复提交。');
+          : '正在确认解析任务是否已创建。');
   const cancelFromToast = useEffectEvent(() => {
     void intent.cancel();
   });
@@ -133,9 +133,10 @@ export default function DownloadWorkspace() {
           : '正在提交解析请求',
       {
         id: PARSE_STATUS_TOAST_ID,
-        description: showPendingToast
-          ? intentStatusDescription
-          : '请稍候，无需重复提交。',
+        description:
+          showPendingToast && !intent.cancelling
+            ? intentStatusDescription
+            : undefined,
         duration: Number.POSITIVE_INFINITY,
         cancel:
           canCancelToast && !intent.cancelling
@@ -226,12 +227,17 @@ export default function DownloadWorkspace() {
   );
   const mediaImport = useMediaImport(openDownload, mediaDeclaredOrigin);
   const watermarkImport = useMediaImport(openDownload, 'user_file', true);
+  const fileImport =
+    mode === 'watermark'
+      ? watermarkImport
+      : mode === 'video'
+        ? mediaImport
+        : null;
   const documentImport = useDocumentImport(openDocument);
 
   useEffect(() => {
     if (watermarkImport.notice) toast.info(watermarkImport.notice);
-    if (watermarkImport.error) toast.error(watermarkImport.error);
-  }, [watermarkImport.notice, watermarkImport.error]);
+  }, [watermarkImport.notice]);
 
   useEffect(() => {
     if (mediaImport.notice) toast.info(mediaImport.notice);
@@ -239,7 +245,7 @@ export default function DownloadWorkspace() {
 
   useEffect(() => {
     if (error && !urlInvalid) {
-      toast.error('操作未完成', { description: error });
+      toast.error('未能提交解析请求', { description: error });
     }
   }, [error, urlInvalid]);
 
@@ -326,6 +332,7 @@ export default function DownloadWorkspace() {
             disabled={busy !== null || (intent.pending && !intent.canResubmit)}
             hasResult={false}
             invalid={urlInvalid}
+            validationError={urlInvalid ? error : null}
             onInspect={() => void inspect()}
             onUrlChange={(value) => {
               setUrl(value);
@@ -362,6 +369,9 @@ export default function DownloadWorkspace() {
             canCancel={watermarkImport.canCancel}
             file={watermarkImport.file}
             fileInvalid={watermarkImport.fileInvalid}
+            validationError={
+              watermarkImport.fileInvalid ? watermarkImport.error : null
+            }
             onCancel={() => void watermarkImport.cancel()}
             onFileSelect={watermarkImport.selectFile}
             onStart={() => void watermarkImport.start()}
@@ -377,6 +387,7 @@ export default function DownloadWorkspace() {
             canCancel={mediaImport.canCancel}
             file={mediaImport.file}
             fileInvalid={mediaImport.fileInvalid}
+            validationError={mediaImport.fileInvalid ? mediaImport.error : null}
             onCancel={() => void mediaImport.cancel()}
             onFileSelect={mediaImport.selectFile}
             onStart={() => void mediaImport.start()}
@@ -430,20 +441,11 @@ export default function DownloadWorkspace() {
           tone={intentStatusError ? 'error' : 'info'}
         />
       ) : null}
-      {(
-        mode === 'link'
-          ? error && urlInvalid
-          : mode === 'video'
-            ? mediaImport.error
-            : null
-      ) ? (
+      {fileImport?.error && !fileImport.fileInvalid ? (
         <FeedbackNotice
-          presentation={
-            mode === 'video' && !mediaImport.fileInvalid ? 'toast' : 'inline'
-          }
-          description={mode === 'link' ? error : mediaImport.error}
-          descriptionId="download-workspace-error"
-          title="操作未完成"
+          presentation="toast"
+          description={fileImport.error}
+          title={mode === 'watermark' ? '去水印视频上传失败' : '视频上传失败'}
           tone="error"
         />
       ) : null}

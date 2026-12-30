@@ -67,6 +67,25 @@ describe('DownloadWorkspace local video upload', () => {
     expect(screen.getByRole('button', { name: '上传视频' })).toBeDisabled();
   });
 
+  it('associates watermark validation with the active file picker', async () => {
+    renderWorkspace();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '视频去水印' }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.change(screen.getByLabelText('选择本地 MP4 视频文件'), {
+      target: {
+        files: [new File(['text'], 'notes.txt', { type: 'text/plain' })],
+      },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '当前只支持上传 MP4 视频',
+    );
+    expect(
+      screen.getByRole('button', { name: /notes.txt/ }),
+    ).toHaveAccessibleDescription(/当前只支持上传 MP4 视频/);
+  });
+
   it('uploads a local MP4 and opens the shared download detail route', async () => {
     const imported = mediaImportResponse();
     const importRequest = vi

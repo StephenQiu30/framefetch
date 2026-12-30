@@ -1,14 +1,14 @@
 'use client';
 
-import { FileVideo, UploadSimple, X } from '@phosphor-icons/react';
+import { Eraser, FileVideo, UploadSimple, X } from '@phosphor-icons/react';
 import { type FormEvent, useId, useRef } from 'react';
-
 import {
   IntakeControlRow,
   IntakePickerButton,
   IntakeSubmitButton,
 } from '@/components/intake/intake-control-row';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -18,14 +18,15 @@ import type { ImportPhase } from '@/lib/upload/import-lifecycle';
 
 const phaseLabels: Record<ImportPhase, string> = {
   idle: '准备上传',
-  hashing: '正在计算文件校验值',
+  hashing: '正在检查文件',
   creating: '正在创建上传任务',
-  uploading: '正在分片上传',
-  completing: '正在提交服务端验证',
+  uploading: '正在上传文件',
+  completing: '正在验证视频',
   cancelling: '正在取消上传',
 };
 
 export function MediaUploadForm({
+  validationError,
   busy,
   canCancel,
   file,
@@ -38,6 +39,7 @@ export function MediaUploadForm({
   declaredOrigin,
   removeWatermark = false,
 }: {
+  validationError?: string | null;
   busy: boolean;
   canCancel: boolean;
   file: File | null;
@@ -50,6 +52,7 @@ export function MediaUploadForm({
   declaredOrigin: API.DeclaredOrigin;
   removeWatermark?: boolean;
 }) {
+  const ServiceIcon = removeWatermark ? Eraser : FileVideo;
   const inputRef = useRef<HTMLInputElement>(null);
   const descriptionId = useId();
   const canStart = !busy && !!file && !fileInvalid;
@@ -68,39 +71,53 @@ export function MediaUploadForm({
           当前文件将记录为“用户提供的视频号来源”，系统不会接收视频号链接、会话或令牌。
         </p>
       ) : null}
-      <IntakeControlRow data-invalid={fileInvalid || undefined}>
-        <div className="min-w-0 flex-1">
-          <IntakePickerButton
-            onFileSelect={onFileSelect}
-            aria-describedby={describedBy}
-            aria-invalid={fileInvalid || undefined}
-            className="w-full"
-            disabled={busy}
-            onClick={() => inputRef.current?.click()}
-            size="xl"
+      <IntakeControlRow
+        data-invalid={fileInvalid || undefined}
+        description={
+          <p
+            className="text-sm leading-6 text-muted-foreground"
+            id={descriptionId}
           >
-            <FileVideo aria-hidden data-icon="inline-start" />
-            <span className="min-w-0 truncate" title={file?.name}>
-              {file
-                ? `${file.name} · ${formatFileSize(file.size)}`
-                : '选择本地 MP4 视频'}
-            </span>
-          </IntakePickerButton>
-        </div>
-        <IntakeSubmitButton disabled={!canStart} size="xl">
-          {busy ? (
-            <Spinner aria-hidden data-icon="inline-start" />
-          ) : (
-            <UploadSimple aria-hidden data-icon="inline-start" />
-          )}
-          {busy ? '处理中…' : removeWatermark ? '上传并去水印' : '上传视频'}
-        </IntakeSubmitButton>
+            {removeWatermark
+              ? '支持 3 分钟内、1080p 以内的 MP4 视频。'
+              : '点击或拖入一个 MP4 文件。'}
+          </p>
+        }
+        action={
+          <IntakeSubmitButton disabled={!canStart}>
+            {busy ? (
+              <Spinner aria-hidden data-icon="inline-start" />
+            ) : (
+              <UploadSimple aria-hidden data-icon="inline-start" />
+            )}
+            {busy ? '处理中…' : removeWatermark ? '上传并去水印' : '上传视频'}
+          </IntakeSubmitButton>
+        }
+      >
+        <IntakePickerButton
+          onFileSelect={onFileSelect}
+          aria-describedby={describedBy}
+          aria-invalid={fileInvalid || undefined}
+          className="w-full"
+          disabled={busy}
+          onClick={() => inputRef.current?.click()}
+          size="xl"
+        >
+          <ServiceIcon
+            aria-hidden
+            className="group-data-[editor=true]/field:size-8"
+            data-icon="inline-start"
+          />
+          <span className="min-w-0 truncate" title={file?.name}>
+            {file
+              ? `${file.name} · ${formatFileSize(file.size)}`
+              : '选择本地 MP4 视频'}
+          </span>
+        </IntakePickerButton>
       </IntakeControlRow>
-      <p className="text-sm leading-6 text-muted-foreground" id={descriptionId}>
-        {removeWatermark
-          ? '上传 MP4 视频，自动识别并修补水印，保留原片和处理版。当前支持 3 分钟内、1080p 以内的视频。'
-          : '支持 MP4 格式。选择文件后，点击“上传视频”开始导入。'}
-      </p>
+      {validationError && (
+        <FieldError id="download-workspace-error">{validationError}</FieldError>
+      )}
       <Input
         accept="video/mp4,.mp4"
         aria-describedby={describedBy}

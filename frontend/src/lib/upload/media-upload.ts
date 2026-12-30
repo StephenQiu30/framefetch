@@ -146,6 +146,18 @@ type MultipartUploadSession = Pick<
   | 'resource_id'
 >;
 
+function uploadFailureMessage(status: number): string {
+  if (status >= 200 && status < 300)
+    return '无法确认文件是否上传成功，请重新上传。';
+  if (status === 400)
+    return '上传请求被拒绝，请重试。若仍失败，请检查存储服务配置。';
+  if (status === 401 || status === 403)
+    return '请重新上传以获取新的上传凭证。若仍失败，请检查存储权限。';
+  if (status === 413) return '文件超过上传大小限制，请选择更小的文件。';
+  if (status >= 500) return '文件存储服务暂时不可用，请稍后重试。';
+  return `文件上传失败（HTTP ${status}），请重新上传。`;
+}
+
 function uploadPart(
   url: string,
   body: Blob,
@@ -183,7 +195,7 @@ function uploadPart(
         return;
       }
       finish(() =>
-        reject(new MediaTransferError('视频分片上传失败，请检查网络后重试。')),
+        reject(new MediaTransferError(uploadFailureMessage(request.status))),
       );
     };
     request.onerror = () =>
