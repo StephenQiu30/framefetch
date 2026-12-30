@@ -718,6 +718,12 @@ def test_application_images_share_dependencies_only_with_matching_roles() -> Non
     # yt-dlp and the YouTube helper run outside the image WORKDIR with a
     # sanitized environment. Importability from the source directory is not enough.
     runner = stages["session-runner"][1]
+    # Only the execution image needs extractor bytecode. Source changes must
+    # reuse the engine layer and must not recompile the browser dependencies.
+    assert "python -m compileall" in runner
+    assert runner.index("python -m compileall") < runner.index("app ./app")
+    assert "site-packages/yt_dlp" in runner
+    assert dockerfile.count("python -m compileall") == 1
     assert (
         "python -I -c" in runner and "import app.workers.runner.youtube_proof" in runner
     )

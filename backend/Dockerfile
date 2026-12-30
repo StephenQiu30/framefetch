@@ -53,6 +53,10 @@ RUN --mount=type=cache,id=framefetch-playwright-${TARGETARCH},target=/var/cache/
     && chmod -R a+rX /opt/playwright \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/framefetch-browser
 COPY --link --chmod=0755 app/workers/runner/wpc-chromium.sh /usr/local/bin/framefetch-wpc-chromium
+# Isolated extractors cannot write into site-packages. Compile only their
+# engine once, outside the application layer and without loading any plugins.
+RUN --network=none set -- .venv/lib/python*/site-packages/yt_dlp \
+    && test -d "$1" && python -m compileall -q "$1"
 COPY --link --chown=10001:10001 app ./app
 # External extractors start in private task directories with a clean environment.
 # Install the project after Chromium so source edits keep the browser layer.
