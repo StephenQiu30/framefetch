@@ -284,6 +284,23 @@ def test_download_file_route_streams_an_owned_range(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.filterwarnings("error:.*HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE.*")
+def test_download_rejects_range_starting_after_last_byte(
+    tmp_path: Path, method: str
+) -> None:
+    test_client, stubs = client(tmp_path)
+    stubs["get"].result = download_view(title="Owned video")
+    test_client.app.state.services.download_storage = FakeDownloadStorage()
+    with test_client:
+        response = test_client.request(
+            method, f"/api/downloads/{JOB_ID}/file", headers={"Range": "bytes=8-"}
+        )
+    assert response.status_code == 416
+    assert response.headers["content-range"] == "bytes */8"
+    assert not response.content
+
+
 def test_download_file_head_returns_preview_metadata(tmp_path: Path) -> None:
     test_client, stubs = client(tmp_path)
     stubs["get"].result = download_view(title="Owned video")

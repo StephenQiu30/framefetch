@@ -156,7 +156,7 @@ def _download_file_response(
     selected_range = _parse_range(range_header, artifact.size_bytes)
     if range_header is not None and selected_range is None:
         return Response(
-            status_code=status.HTTP_416_REQUESTED_RANGE_NOT_SATISFIABLE,
+            status_code=status.HTTP_416_RANGE_NOT_SATISFIABLE,
             headers={"Content-Range": f"bytes */{artifact.size_bytes}"},
         )
 
