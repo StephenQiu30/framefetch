@@ -8,6 +8,10 @@ import pytest
 from app.integrations.process import ProcessSupervisor, ProcessTimeoutError
 from tests.process_helpers import process_exists
 
+# A real interpreter and its child both have to start before the deadline.
+# The children sleep for 30 seconds, so the supervisor must still kill them.
+GROUP_TIMEOUT_SECONDS = 2
+
 
 def python_command(source: str, *args: str) -> tuple[str, ...]:
     return (sys.executable, "-c", source, *args)
@@ -120,7 +124,7 @@ async def test_timeout_terminates_entire_process_group(tmp_path: Path) -> None:
         await supervisor.run(
             python_command(source),
             cwd=tmp_path,
-            timeout_seconds=0.2,
+            timeout_seconds=GROUP_TIMEOUT_SECONDS,
         )
 
     child_pid = int(child_pid_path.read_text())
@@ -137,21 +141,22 @@ async def test_timeout_kills_child_that_ignores_term_and_closes_pipes(
         terminate_grace_seconds=0.05,
     )
     child_source = (
-        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "import os, pathlib, signal, time; "
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "pathlib.Path('stubborn.pid').write_text(str(os.getpid())); "
         "time.sleep(30)"
     )
     source = (
-        "import pathlib, subprocess, sys, time; "
-        f"child=subprocess.Popen([sys.executable, '-c', {child_source!r}], "
-        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
-        "pathlib.Path('stubborn.pid').write_text(str(child.pid)); time.sleep(30)"
+        "import subprocess, sys, time; "
+        f"subprocess.Popen([sys.executable, '-c', {child_source!r}], "
+        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(30)"
     )
 
     with pytest.raises(ProcessTimeoutError):
         await supervisor.run(
             python_command(source),
             cwd=tmp_path,
-            timeout_seconds=0.2,
+            timeout_seconds=GROUP_TIMEOUT_SECONDS,
         )
 
     child_pid = int(child_pid_path.read_text())
@@ -271,7 +276,7 @@ async def test_streaming_timeout_reaps_process_group(tmp_path):
         await supervisor.run(
             python_command(source),
             cwd=tmp_path,
-            timeout_seconds=0.2,
+            timeout_seconds=GROUP_TIMEOUT_SECONDS,
             stdout_consumer=lambda chunk: None,
         )
     await wait_until_missing(await wait_for_pid(tmp_path / "child.pid"))
