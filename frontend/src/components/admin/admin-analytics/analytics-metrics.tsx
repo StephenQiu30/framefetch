@@ -23,7 +23,7 @@ export function AnalyticsMetrics({
     >
       {metrics.map((metric) => (
         <Item
-          variant="outline"
+          variant="muted"
           className="min-w-0 items-start"
           key={metric.label}
           role="listitem"

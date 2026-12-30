@@ -40,9 +40,8 @@ import { useT } from '@/lib/i18n/i18n-provider';
 import { DownloadExecutionSummary } from './download-execution-summary';
 import {
   DownloadStatusCode,
+  downloadFailureDetail,
   downloadRecovery,
-  failureDescription,
-  failureTitle,
   isActiveDownloadStatus,
   retryActionLabel,
   statusDescription,
@@ -69,6 +68,10 @@ export default function DownloadState({
   simulated?: boolean;
 }) {
   const t = useT();
+  const failureDetail =
+    job.status === DownloadStatusCode.Failed
+      ? downloadFailureDetail(job)
+      : undefined;
   const active = isActiveDownloadStatus(job.status);
   const complete = job.status === DownloadStatusCode.Succeeded;
   const recovery = downloadRecovery(job);
@@ -125,19 +128,24 @@ export default function DownloadState({
           </ItemContent>
         </Item>
       ) : null}
-      <ItemDescription className="line-clamp-none">
-        {simulated
-          ? t(complete ? 'download.demoLocal' : 'download.demoActive')
-          : statusDescription(job)}
-      </ItemDescription>
       {job.status === DownloadStatusCode.Failed ? (
         <FeedbackNotice
           action={recoveryAction}
-          description={failureDescription(job)}
-          title={failureTitle(job.error_code)}
+          description={
+            <>
+              {failureDetail ? <p>{failureDetail}</p> : null}
+              <p>{statusDescription(job)}</p>
+            </>
+          }
           tone="error"
         />
-      ) : null}
+      ) : (
+        <ItemDescription className="line-clamp-none">
+          {simulated
+            ? t(complete ? 'download.demoLocal' : 'download.demoActive')
+            : statusDescription(job)}
+        </ItemDescription>
+      )}
       {complete && !job.file_available ? (
         <Alert>
           <AlertTitle>文件已经不在存储中</AlertTitle>
@@ -213,7 +221,7 @@ export function DownloadCancelAction({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button disabled={action !== null} variant="outline">
+        <Button disabled={action !== null} variant="ghost">
           {action === 'cancel' ? (
             <Spinner aria-hidden data-icon="inline-start" />
           ) : (

@@ -73,7 +73,7 @@ function SiteHeader() {
   return (
     <header
       data-slot="navbar"
-      className="sticky top-0 z-40 shrink-0 border-b bg-background"
+      className="sticky top-0 z-40 shrink-0 bg-background"
     >
       <div
         className={cn(

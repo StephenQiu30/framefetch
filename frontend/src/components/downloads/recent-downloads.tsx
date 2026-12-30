@@ -52,7 +52,7 @@ export function RecentDownloads() {
       {history.error && !history.data ? (
         <FeedbackNotice
           action={
-            <Button onClick={history.retry} variant="outline">
+            <Button onClick={history.retry} variant="ghost">
               重新加载
             </Button>
           }
@@ -66,7 +66,7 @@ export function RecentDownloads() {
           compact
           description="解析链接或导入视频后，最近四个任务会显示在这里。"
           action={
-            <Button variant="outline" asChild>
+            <Button variant="ghost" asChild>
               <Link href="/guide/">了解如何开始</Link>
             </Button>
           }
@@ -96,7 +96,7 @@ function RecentDownloadItem({
   const sourceLabel = displaySourceLabel(item);
 
   return (
-    <Item asChild className="flex-col items-stretch gap-3">
+    <Item asChild className="flex-col items-stretch gap-3 p-0">
       <Link href={`/downloads/detail?jobId=${encodeURIComponent(item.id)}`}>
         <div
           className="relative w-full overflow-hidden rounded-lg"
@@ -151,7 +151,7 @@ function RecentLoading() {
       </span>
       <div aria-hidden className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
         {['first', 'second', 'third', 'fourth'].map((key) => (
-          <Item className="flex-col items-stretch gap-3" key={key}>
+          <Item className="flex-col items-stretch gap-3 p-0" key={key}>
             <Skeleton className="aspect-video w-full" />
             <ItemContent className="min-w-0 w-full">
               <Skeleton className="aspect-[12/1] w-2/3" />

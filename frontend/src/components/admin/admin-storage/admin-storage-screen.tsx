@@ -73,7 +73,7 @@ export function AdminStorageScreen({
         <AdminPageNavigation current="/admin/files" fallbackHref="/account" />
         <PageHeader
           action={
-            <Button onClick={onOpenCleanup} variant="outline">
+            <Button onClick={onOpenCleanup} variant="ghost">
               <Trash aria-hidden data-icon="inline-start" />
               清理历史文件
             </Button>
@@ -86,7 +86,7 @@ export function AdminStorageScreen({
       {error && items.length > 0 ? (
         <FeedbackNotice
           action={
-            <Button onClick={onRetry} size="default" variant="outline">
+            <Button onClick={onRetry} size="default" variant="ghost">
               <ArrowClockwise aria-hidden data-icon="inline-start" />
               重新加载
             </Button>

@@ -23,7 +23,7 @@ export default function SiteFooter({ className }: { className?: string }) {
       <footer
         id="site-footer"
         data-slot="footer"
-        className={cn('mt-6 shrink-0 border-t', className)}
+        className={cn('mt-6 shrink-0', className)}
       >
         <div className="content-shell flex flex-wrap items-center justify-between gap-3 py-5">
           <Button asChild variant="ghost">
@@ -58,7 +58,7 @@ export default function SiteFooter({ className }: { className?: string }) {
     <footer
       id="site-footer"
       data-slot="footer"
-      className={cn('mt-12 shrink-0 border-t', className)}
+      className={cn('mt-12 shrink-0', className)}
     >
       <div className="content-shell pt-12 sm:pt-20">
         <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-[2fr_1fr_1fr_1fr]">
@@ -109,7 +109,7 @@ export default function SiteFooter({ className }: { className?: string }) {
             </div>
           </nav>
         </div>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 border-t py-4 text-xs text-muted-foreground">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-3 py-4 text-xs text-muted-foreground">
           <span>
             © {new Date().getFullYear()} {t('chrome.footerBrand')}
           </span>

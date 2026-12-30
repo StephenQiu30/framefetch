@@ -176,7 +176,7 @@ export default function DownloadHistoryView() {
       <PageHeader
         action={
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline">
+            <Button asChild variant="ghost">
               <Link href="/history/activity">我的处理记录</Link>
             </Button>
             <Button asChild>
@@ -266,7 +266,7 @@ export default function DownloadHistoryView() {
             disabled={state.refreshing}
             onClick={state.retry}
             type="button"
-            variant="outline"
+            variant="ghost"
           >
             <ArrowClockwise data-icon="inline-start" />
             {state.refreshing ? '更新中…' : '刷新'}
@@ -286,7 +286,7 @@ export default function DownloadHistoryView() {
       {state.error && state.data ? (
         <FeedbackNotice
           action={
-            <Button onClick={state.retry} variant="outline">
+            <Button onClick={state.retry} variant="ghost">
               重新加载
             </Button>
           }
@@ -330,7 +330,7 @@ export default function DownloadHistoryView() {
               >
                 {downloadable.length > 0 || bulkAction === 'download' ? (
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     disabled={actionsBusy || !downloadable.length}
                     onClick={() => void runBulk('download')}
                   >
@@ -342,7 +342,7 @@ export default function DownloadHistoryView() {
                 ) : null}
                 {retryable.length > 0 || bulkAction === 'retry' ? (
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     disabled={actionsBusy || !retryable.length}
                     onClick={() => void runBulk('retry')}
                   >

@@ -92,7 +92,7 @@ export function GuideReference() {
           >
             {t('home.architectureTitle')}
           </h2>
-          <Item variant="outline">
+          <Item variant="muted">
             <ItemContent>
               <ItemTitle>{t('home.architectureItemTitle')}</ItemTitle>
               <ItemDescription className="line-clamp-none">
@@ -125,7 +125,7 @@ export function GuideReference() {
           {t('home.repositoriesTitle')}
         </h2>
         <div>
-          <Button asChild variant="outline">
+          <Button asChild variant="ghost">
             <a href={siteConfig.repositoryUrl} rel="noreferrer" target="_blank">
               <GithubLogoIcon aria-hidden data-icon="inline-start" />
               {t('home.viewSource')}
@@ -135,7 +135,7 @@ export function GuideReference() {
         </div>
         <ItemGroup className="grid gap-4 md:grid-cols-3">
           {sourceRepositories.map(({ name, href, text, english }) => (
-            <Item variant="outline" key={name} role="listitem">
+            <Item variant="muted" key={name} role="listitem">
               <ItemContent>
                 <ItemTitle>
                   <Button asChild variant="link">

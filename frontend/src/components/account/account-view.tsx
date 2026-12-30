@@ -281,7 +281,7 @@ export function AccountView() {
                     disabled={avatarBusy}
                     onClick={() => avatarInput.current?.click()}
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                   >
                     {avatarBusy ? (
                       <Spinner aria-hidden data-icon="inline-start" />

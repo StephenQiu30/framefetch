@@ -71,7 +71,7 @@ export function SourceDiscoveryWorkspace({
             return (
               <Item
                 asChild
-                variant="outline"
+                variant="muted"
                 className="gap-4"
                 key={item.item_ref}
               >
@@ -136,7 +136,7 @@ export function SourceDiscoverySkeleton() {
       </div>
       <div aria-hidden className="flex flex-col gap-3">
         {['first', 'second', 'third'].map((key) => (
-          <Item variant="outline" className="gap-4" key={key}>
+          <Item variant="muted" className="gap-4" key={key}>
             <ItemMedia className="self-start">
               <Skeleton className="size-6" />
             </ItemMedia>

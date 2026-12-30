@@ -397,7 +397,7 @@ export default function DownloadWorkspace() {
                   <Button
                     onClick={() => void intent.refresh()}
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     更新结果
                   </Button>
@@ -405,7 +405,7 @@ export default function DownloadWorkspace() {
                   <Button
                     onClick={() => void intent.retry()}
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     恢复任务
                   </Button>
@@ -415,7 +415,7 @@ export default function DownloadWorkspace() {
                     disabled={intent.cancelling}
                     onClick={() => void intent.cancel()}
                     size="sm"
-                    variant="outline"
+                    variant="ghost"
                   >
                     {intent.cancelling ? '正在取消…' : '取消解析'}
                   </Button>

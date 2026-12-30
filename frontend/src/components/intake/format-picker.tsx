@@ -52,16 +52,17 @@ export default function FormatPicker({
   return (
     <RadioGroup
       aria-label={en ? 'Choose download quality' : '选择下载版本'}
-      className="scrollbar-thin min-h-0 p-1 lg:flex-1 lg:content-start lg:overflow-y-auto"
+      className="scrollbar-thin min-h-0 gap-1 p-1 lg:flex-1 lg:content-start lg:overflow-y-auto"
       onValueChange={onChange}
       value={selectedId}
     >
       {formats.map((format) => {
         const plan = format.plan;
         return (
-          <FieldLabel key={format.id} htmlFor={format.id}>
+          <FieldLabel className="w-full" key={format.id} htmlFor={format.id}>
             <Field orientation="horizontal">
               <RadioGroupItem
+                className="border-muted-foreground"
                 aria-labelledby={`${format.id}-label`}
                 aria-describedby={`${format.id}-description`}
                 id={format.id}

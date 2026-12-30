@@ -156,11 +156,11 @@ function AnalysisDetailContent({
         title={<span className="[overflow-wrap:anywhere]">{record.title}</span>}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline">
+            <Button asChild variant="ghost">
               <Link href={allHref}>查看本素材全部记录</Link>
             </Button>
             {sourceHref && record.source_availability === 'available' ? (
-              <Button asChild variant="outline">
+              <Button asChild variant="ghost">
                 <Link href={sourceHref}>查看源文件 / 新建分析</Link>
               </Button>
             ) : null}
@@ -186,7 +186,7 @@ function AnalysisDetailContent({
           description={state.error}
           tone="error"
           action={
-            <Button onClick={() => void state.retryPoll()} variant="outline">
+            <Button onClick={() => void state.retryPoll()} variant="ghost">
               重新读取
             </Button>
           }
@@ -222,7 +222,7 @@ function AnalysisDetailContent({
                 disabled={
                   Boolean(state.action) || Boolean(record.cancel_requested_at)
                 }
-                variant="outline"
+                variant="ghost"
                 onClick={() => void state.cancel()}
               >
                 取消分析
@@ -236,7 +236,7 @@ function AnalysisDetailContent({
                   record.record_type === 'content_creation' ||
                   record.source_availability !== 'available'
                 }
-                variant="outline"
+                variant="ghost"
                 onClick={() => setConfirmRetry(true)}
               >
                 {job.status === 'succeeded' ? '重新运行' : '重试'}
@@ -249,7 +249,7 @@ function AnalysisDetailContent({
             />
             {job.report?.status === 'available'
               ? (['md', 'docx'] as const).map((format) => (
-                  <Button key={format} asChild variant="outline">
+                  <Button key={format} asChild variant="ghost">
                     <AnalysisReportDownloadLink
                       analysisId={job.id}
                       format={format}

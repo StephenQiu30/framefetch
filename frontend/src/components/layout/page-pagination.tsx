@@ -75,7 +75,7 @@ export function PagePagination({
               onClick={() => onPageChange(page - 1)}
               size="icon"
               type="button"
-              variant="outline"
+              variant="ghost"
             >
               <CaretLeft aria-hidden />
             </Button>
@@ -105,7 +105,7 @@ export function PagePagination({
                       disabled={busy}
                       onClick={() => onPageChange(value)}
                       size="icon"
-                      variant={value === page ? 'outline' : 'ghost'}
+                      variant={value === page ? 'secondary' : 'ghost'}
                     >
                       {value}
                     </Button>
@@ -121,7 +121,7 @@ export function PagePagination({
               onClick={() => onPageChange(page + 1)}
               size="icon"
               type="button"
-              variant="outline"
+              variant="ghost"
             >
               <CaretRight aria-hidden />
             </Button>

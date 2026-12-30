@@ -300,6 +300,7 @@ describe('DownloadJobView', () => {
     expect(
       await screen.findByRole('heading', { name: '文件校验未通过' }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText('文件校验未通过')).toHaveLength(1);
     expect(
       screen.getByText('下载文件内容校验失败，请重新获取下载源。'),
     ).toBeInTheDocument();

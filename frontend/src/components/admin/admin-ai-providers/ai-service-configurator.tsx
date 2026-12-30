@@ -153,7 +153,7 @@ export function AiServiceConfigurator({
             type="single"
             aria-label="接入套餐"
             value={activePreset.id}
-            variant="outline"
+            variant="default"
             className="flex-wrap max-w-full"
             onValueChange={(id) => {
               const preset = service.presets.find((item) => item.id === id);
@@ -206,7 +206,7 @@ export function AiServiceConfigurator({
               <Button
                 size="sm"
                 variant={
-                  draft.model.trim() === candidate.id ? 'secondary' : 'outline'
+                  draft.model.trim() === candidate.id ? 'secondary' : 'ghost'
                 }
                 aria-pressed={draft.model.trim() === candidate.id}
                 key={candidate.id}

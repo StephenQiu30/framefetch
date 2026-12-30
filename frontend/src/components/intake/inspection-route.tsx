@@ -324,7 +324,7 @@ export function InspectionSkeleton() {
         <Skeleton className="aspect-[16/1] w-full" />
       </div>
       <div aria-hidden className="flex flex-col gap-4 lg:contain-size">
-        <Item variant="outline" className="min-h-0 flex-1">
+        <Item variant="muted" className="min-h-0 flex-1">
           <ItemContent className="gap-4">
             {['first', 'second', 'third'].map((key) => (
               <Skeleton className="aspect-[8/1] w-full" key={key} />

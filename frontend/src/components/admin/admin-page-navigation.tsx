@@ -57,7 +57,7 @@ export function AdminPageNavigation({
           </NavigationMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="lg:hidden">
+              <Button variant="ghost" className="lg:hidden">
                 {t('chrome.admin')}
                 <CaretDownIcon aria-hidden data-icon="inline-end" />
               </Button>

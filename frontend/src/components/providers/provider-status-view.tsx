@@ -93,7 +93,7 @@ export function ProviderStatusView() {
             aria-label={state.refreshing ? '正在刷新平台状态' : '刷新状态'}
             disabled={state.refreshing}
             onClick={state.retry}
-            variant="outline"
+            variant="ghost"
           >
             {state.refreshing ? (
               <Spinner aria-hidden data-icon="inline-start" />
@@ -135,7 +135,7 @@ export function ProviderStatusView() {
         {state.error && state.data ? (
           <FeedbackNotice
             action={
-              <Button onClick={state.retry} variant="outline">
+              <Button onClick={state.retry} variant="ghost">
                 <ArrowClockwiseIcon aria-hidden data-icon="inline-start" />
                 重新加载
               </Button>
@@ -246,7 +246,7 @@ export function ProviderStatusView() {
                 }
                 action={
                   providers.length ? (
-                    <Button onClick={reset} variant="outline">
+                    <Button onClick={reset} variant="ghost">
                       清除筛选
                     </Button>
                   ) : undefined

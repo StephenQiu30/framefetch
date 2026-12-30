@@ -128,7 +128,7 @@ export function AdminAnalyticsScreen({
                 disabled={loading}
                 onClick={onRetry}
                 type="button"
-                variant="outline"
+                variant="ghost"
               >
                 {loading ? (
                   <Spinner aria-hidden data-icon="inline-start" />
@@ -182,7 +182,7 @@ export function DownloadAnalyticsContent({
       {error && data ? (
         <FeedbackNotice
           action={
-            <Button onClick={onRetry} size="default" variant="outline">
+            <Button onClick={onRetry} size="default" variant="ghost">
               重新加载
             </Button>
           }

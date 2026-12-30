@@ -374,7 +374,7 @@ export function Editor({
           <span>{t('chrome.editorFailed')}</span>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             onClick={() => setAttempt((current) => current + 1)}
           >
             {t('chrome.retry')}

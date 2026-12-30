@@ -121,7 +121,7 @@ function SelectionProvider({
     >
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="outline" disabled={disabled || !selection.some}>
+          <Button variant="ghost" disabled={disabled || !selection.some}>
             <Trash data-icon="inline-start" />
             批量删除（{selection.selected.length}）
           </Button>

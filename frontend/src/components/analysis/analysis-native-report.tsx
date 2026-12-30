@@ -41,7 +41,7 @@ export default function AnalysisNativeReport({
     <section className="mt-8 space-y-4" aria-label="文件与排版">
       <div className="flex flex-wrap items-center gap-3">
         {hasBundle ? (
-          <Button asChild variant="outline">
+          <Button asChild variant="ghost">
             <AnalysisReportDownloadLink analysisId={analysisId} format="zip">
               下载原生拉片包
             </AnalysisReportDownloadLink>
@@ -49,14 +49,14 @@ export default function AnalysisNativeReport({
         ) : null}
         {hasHtml ? (
           <>
-            <Button asChild variant="outline">
+            <Button asChild variant="ghost">
               <AnalysisReportDownloadLink analysisId={analysisId} format="html">
                 导出公众号 HTML
               </AnalysisReportDownloadLink>
             </Button>
             <Button
               disabled={!html.data}
-              variant="outline"
+              variant="ghost"
               onClick={async () => {
                 if (!html.data) return;
                 try {

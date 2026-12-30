@@ -48,7 +48,7 @@ export function AuthPageFrame({
         <div className="relative isolate hidden lg:grid">
           <SurfaceLight />
           <Item
-            variant="outline"
+            variant="muted"
             className="relative hidden flex-col justify-center lg:flex"
             data-slot="auth-intro-panel"
           >

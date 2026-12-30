@@ -74,7 +74,7 @@ export function ScreenplayCompletedAnalysis({
           <span className="tabular-nums">第 {job.run_no} 次执行</span>
           {reportAvailable ? (
             <>
-              <Button asChild variant="outline">
+              <Button asChild variant="ghost">
                 <AnalysisReportDownloadLink
                   download={`screenplay-analysis-${job.id}.md`}
                   analysisId={job.id}
@@ -103,7 +103,7 @@ export function ScreenplayCompletedAnalysis({
               job.error_code === 'analysis_outcome_unknown'
             }
             onClick={() => void onRetry()}
-            variant="outline"
+            variant="ghost"
           >
             {action === 'retry' ? (
               <Spinner aria-hidden data-icon="inline-start" />
@@ -115,7 +115,7 @@ export function ScreenplayCompletedAnalysis({
           <Button
             disabled={Boolean(action)}
             onClick={onNewAnalysis}
-            variant="outline"
+            variant="ghost"
           >
             使用最新 Skill 新建任务
           </Button>

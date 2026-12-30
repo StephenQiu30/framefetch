@@ -26,7 +26,7 @@ export function ProviderCatalogList({
         <Badge variant={item.system_registered ? 'default' : 'secondary'}>
           {item.system_registered ? '系统已注册' : '仅目录'}
         </Badge>
-        <Badge variant={item.is_visible ? 'secondary' : 'outline'}>
+        <Badge variant={item.is_visible ? 'secondary' : 'ghost'}>
           {item.is_visible ? '公开显示' : '已隐藏'}
         </Badge>
       </span>

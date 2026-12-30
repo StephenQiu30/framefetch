@@ -144,7 +144,7 @@ export function OperationLogsView() {
                 </Button>
               ) : null}
               <Button
-                variant="outline"
+                variant="ghost"
                 disabled={logs.isFetching}
                 onClick={() => {
                   if (page !== 1) setPage(1);
@@ -177,11 +177,11 @@ export function OperationLogsView() {
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="搜索日志"
                 />
-                <Button type="submit" variant="outline">
+                <Button type="submit" variant="ghost">
                   搜索
                 </Button>
                 <CollapsibleTrigger asChild>
-                  <Button variant="outline" className="lg:hidden" type="button">
+                  <Button variant="ghost" className="lg:hidden" type="button">
                     <FunnelSimpleIcon aria-hidden data-icon="inline-start" />
                     筛选{filterCount > 0 ? ` (${filterCount})` : null}
                   </Button>
@@ -269,7 +269,7 @@ export function OperationLogsView() {
           </FieldGroup>
         </Collapsible>
       </Form>
-      <Item variant="outline">
+      <Item variant="muted">
         <ItemContent>
           <ItemDescription className="line-clamp-none">
             展示日志启用后的操作。请求结果与系统任务状态分别记录；“结果未确认”表示请求尚未结束或执行曾中断。
@@ -383,7 +383,7 @@ export function OperationLogsView() {
                           item.outcome === 'failed'
                             ? 'destructive'
                             : item.outcome === 'started'
-                              ? 'outline'
+                              ? 'ghost'
                               : 'secondary'
                         }
                       >

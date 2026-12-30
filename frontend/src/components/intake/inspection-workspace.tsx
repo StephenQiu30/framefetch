@@ -16,7 +16,6 @@ import {
   ItemDescription,
   ItemTitle,
 } from '@/components/ui/item';
-import { Separator } from '@/components/ui/separator';
 import { formatDuration } from '@/lib/format';
 import { useT } from '@/lib/i18n/i18n-provider';
 import { audioCodecLabel } from '@/lib/media-format';
@@ -95,7 +94,6 @@ export default function InspectionWorkspace({
             titleAs={embedded ? 'h2' : 'h1'}
             title={inspection.title}
           />
-          <Separator />
           <dl
             aria-label={t('inspection.specs')}
             className="grid grid-cols-2 gap-4 sm:grid-cols-4"
@@ -145,7 +143,7 @@ export default function InspectionWorkspace({
           className="flex min-h-0 flex-col gap-4 lg:contain-size"
         >
           <Item
-            variant="outline"
+            variant="muted"
             className="relative isolate min-h-0 flex-1 flex-nowrap items-stretch"
           >
             <SurfaceLight />

@@ -36,7 +36,7 @@ export function AiServiceSelector({
             <CardHeader>
               <CardTitle>
                 <Button
-                  variant={selected ? 'secondary' : 'outline'}
+                  variant={selected ? 'secondary' : 'ghost'}
                   aria-pressed={selected}
                   onClick={() => onSelect(item)}
                   type="button"
@@ -63,7 +63,7 @@ export function AiServiceSelector({
                     已配置密钥
                   </Badge>
                 ) : (
-                  <Badge variant="outline">未配置</Badge>
+                  <Badge variant="secondary">未配置</Badge>
                 )}
               </CardDescription>
             </CardHeader>

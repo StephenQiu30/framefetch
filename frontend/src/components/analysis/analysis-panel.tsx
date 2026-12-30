@@ -96,7 +96,7 @@ export default function AnalysisPanel({
             action={
               state.errorKind === 'sync' ? (
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   onClick={() => void state.retryPoll()}
                 >
@@ -126,7 +126,7 @@ export default function AnalysisPanel({
             </span>
             {reportAvailable ? (
               <>
-                <Button asChild variant="outline">
+                <Button asChild variant="ghost">
                   <AnalysisReportDownloadLink
                     download={`analysis-report-${state.job.id}.md`}
                     analysisId={state.job.id}
@@ -155,7 +155,7 @@ export default function AnalysisPanel({
                 state.job.error_code === 'analysis_outcome_unknown'
               }
               onClick={() => void state.retry()}
-              variant="outline"
+              variant="ghost"
             >
               {state.action === 'retry' ? (
                 <Spinner aria-hidden data-icon="inline-start" />
@@ -167,7 +167,7 @@ export default function AnalysisPanel({
             <Button
               disabled={Boolean(state.action)}
               onClick={() => setCreating(!creating)}
-              variant="outline"
+              variant="ghost"
             >
               {creating ? '收起新建任务' : '新建分析'}
             </Button>
@@ -251,7 +251,7 @@ export default function AnalysisPanel({
           action={
             state.errorKind === 'sync' ? (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => void state.retryPoll()}
               >
@@ -286,7 +286,7 @@ export default function AnalysisPanel({
           <Button
             disabled={Boolean(state.action)}
             onClick={() => setCreating(!creating)}
-            variant="outline"
+            variant="ghost"
           >
             {creating ? '收起新建任务' : '新建分析'}
           </Button>
@@ -361,7 +361,7 @@ function AnalysisJobState({
         {cancellable ? (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button disabled={Boolean(state.action)} variant="outline">
+              <Button disabled={Boolean(state.action)} variant="ghost">
                 {state.action === 'cancel' ? (
                   <Spinner aria-hidden data-icon="inline-start" />
                 ) : null}
@@ -429,12 +429,12 @@ function AnalysisJobState({
             </Badge>
             {job.current_report_id ? (
               <>
-                <Button asChild size="sm" variant="outline">
+                <Button asChild size="sm" variant="ghost">
                   <AnalysisReportDownloadLink analysisId={job.id} format="md">
                     下载上一版 Markdown
                   </AnalysisReportDownloadLink>
                 </Button>
-                <Button asChild size="sm" variant="outline">
+                <Button asChild size="sm" variant="ghost">
                   <AnalysisReportDownloadLink analysisId={job.id} format="docx">
                     下载上一版 DOCX
                   </AnalysisReportDownloadLink>

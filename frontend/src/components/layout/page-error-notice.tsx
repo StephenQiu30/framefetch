@@ -50,7 +50,7 @@ export function PageErrorNotice({
       {onRetry || secondaryAction ? (
         <EmptyContent className="flex-row flex-wrap justify-center">
           {onRetry ? (
-            <Button onClick={onRetry} type="button" variant="outline">
+            <Button onClick={onRetry} type="button" variant="ghost">
               <ArrowClockwiseIcon aria-hidden data-icon="inline-start" />
               {retryLabel}
             </Button>

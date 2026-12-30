@@ -74,7 +74,7 @@ export default function WatermarkPanel({ jobId }: { jobId: string }) {
     }
   }
   return (
-    <Item variant="outline">
+    <Item variant="muted">
       <ItemContent>
         <ItemTitle>自动去水印</ItemTitle>
         <p className="text-sm text-muted-foreground" role="status">
@@ -99,7 +99,7 @@ export default function WatermarkPanel({ jobId }: { jobId: string }) {
                 保存处理版
               </a>
             </Button>
-            <Button asChild variant="outline">
+            <Button asChild variant="ghost">
               <a download href={`/api/downloads/${jobId}/file`}>
                 保存原片
               </a>
@@ -110,11 +110,7 @@ export default function WatermarkPanel({ jobId }: { jobId: string }) {
         (task.status === 'failed' || task.status === 'cancelled') &&
         task.error_code !== 'unsupported_media' &&
         state?.available ? (
-          <Button
-            disabled={busy}
-            variant="outline"
-            onClick={() => void retry()}
-          >
+          <Button disabled={busy} variant="ghost" onClick={() => void retry()}>
             {busy ? '正在重试…' : '重试自动处理'}
           </Button>
         ) : null}

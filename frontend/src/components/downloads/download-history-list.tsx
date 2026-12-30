@@ -158,11 +158,11 @@ export default function DownloadHistoryList({
           }
           action={
             onResetFilters ? (
-              <Button variant="outline" onClick={onResetFilters}>
+              <Button variant="ghost" onClick={onResetFilters}>
                 清除筛选
               </Button>
             ) : (
-              <Button asChild variant="outline">
+              <Button asChild variant="ghost">
                 <Link href="/">前往工作台</Link>
               </Button>
             )

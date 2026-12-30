@@ -9,7 +9,7 @@ export function NotFoundActions() {
   return (
     <div className="flex flex-col items-start gap-2 sm:flex-row">
       <BackLink className="ml-0" fallbackHref="/" />
-      <Button asChild variant="outline">
+      <Button asChild variant="ghost">
         <Link href="/">回到首页</Link>
       </Button>
     </div>

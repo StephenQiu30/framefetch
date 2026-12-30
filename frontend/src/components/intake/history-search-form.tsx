@@ -82,7 +82,7 @@ export function HistorySearchForm({
           onChange={setEnd}
         />
         <div className="col-span-2 flex gap-2 lg:col-span-1">
-          <Button type="submit" variant="outline">
+          <Button type="submit" variant="ghost">
             {t('chrome.filter')}
           </Button>
           {hasFilters ? (
@@ -137,7 +137,7 @@ function HistoryDatePicker({
           <Button
             id={id}
             type="button"
-            variant="outline"
+            variant="ghost"
             className="w-full justify-start"
             aria-label={t(
               value ? 'chrome.dateField' : 'chrome.dateFieldEmpty',

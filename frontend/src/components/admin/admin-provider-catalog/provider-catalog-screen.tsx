@@ -77,7 +77,7 @@ export function ProviderCatalogScreen({
         />
       </div>
 
-      <Item variant="outline">
+      <Item variant="muted">
         <ItemContent>
           <ItemDescription className="line-clamp-none">
             “仅目录”条目不会获得真实下载能力。
@@ -96,7 +96,7 @@ export function ProviderCatalogScreen({
       {result.error && result.items.length > 0 ? (
         <FeedbackNotice
           action={
-            <Button onClick={onRetry} size="default" variant="outline">
+            <Button onClick={onRetry} size="default" variant="ghost">
               <ArrowClockwise aria-hidden data-icon="inline-start" />
               重新加载
             </Button>

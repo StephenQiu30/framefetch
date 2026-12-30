@@ -29,7 +29,7 @@ export default function AnalysisDeleteDialog({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button disabled={busy || disabled} variant="outline">
+        <Button disabled={busy || disabled} variant="ghost">
           {busy ? (
             <Spinner aria-hidden data-icon="inline-start" />
           ) : (

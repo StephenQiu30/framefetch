@@ -52,7 +52,7 @@ export function IntakeSurface({
   }
   return (
     <section
-      className="flex min-w-0 flex-col gap-6 lg:gap-8"
+      className="flex min-w-0 flex-col gap-6"
       aria-labelledby="intake-title"
     >
       <PageHeader
@@ -60,7 +60,7 @@ export function IntakeSurface({
         title={t(title)}
         description={t(description)}
         action={
-          <Button asChild variant="outline">
+          <Button asChild variant="ghost">
             <Link href="/history/activity">
               <ClockCounterClockwise aria-hidden data-icon="inline-start" />
               {t('chrome.activity')}
@@ -68,9 +68,9 @@ export function IntakeSurface({
           </Button>
         }
       />
-      <Card className="relative isolate">
+      <Card className="relative isolate bg-muted">
         <SurfaceLight />
-        <CardContent className="relative min-w-0 sm:py-3 lg:px-8">
+        <CardContent className="relative min-w-0 sm:py-2 lg:px-6">
           {children}
         </CardContent>
       </Card>
@@ -107,7 +107,7 @@ export function ContentIntakeHero({
       >
         <TabsList
           aria-label={t('intake.sourceLabel')}
-          className="grid w-full max-w-full grid-cols-2 gap-1 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
+          className="grid w-full max-w-full grid-cols-2 gap-x-1 gap-y-3 group-data-horizontal/tabs:h-auto sm:flex sm:w-fit"
           variant={guest ? 'default' : 'line'}
         >
           <TabsTrigger className="min-w-0" disabled={disabled} value="link">

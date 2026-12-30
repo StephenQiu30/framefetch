@@ -15,7 +15,7 @@ type IntentStatusPresentation = {
   title: string;
   description: (intent: API.IntentResponse) => string;
   historyActionLabel: string;
-  variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  variant: 'default' | 'secondary' | 'destructive' | 'ghost';
   active: boolean;
   terminal: boolean;
 };
@@ -71,7 +71,7 @@ const intentStatusPresentation = {
     title: '解析已取消',
     description: () => '本次解析已取消。',
     historyActionLabel: '查看详情',
-    variant: 'outline',
+    variant: 'ghost',
     active: false,
     terminal: true,
   },
@@ -79,7 +79,7 @@ const intentStatusPresentation = {
     title: '本次解析已超时',
     description: () => '本次解析已超时。',
     historyActionLabel: '查看详情',
-    variant: 'outline',
+    variant: 'ghost',
     active: false,
     terminal: true,
   },

@@ -156,7 +156,7 @@ function DocumentRowColumns(
         const pending = pendingDeleteId === document.id;
         return (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="ghost" size="sm">
               <Link
                 href={`/documents/detail?documentId=${encodeURIComponent(document.id)}`}
               >

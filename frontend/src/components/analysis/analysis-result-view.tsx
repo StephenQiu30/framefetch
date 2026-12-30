@@ -72,7 +72,7 @@ export default function AnalysisResultView({
             <Item
               asChild
               className="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]"
-              variant="outline"
+              variant="muted"
               key={shot.id}
             >
               <li>

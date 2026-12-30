@@ -88,7 +88,7 @@ export default async function RootLayout({
                     <BasicLayout>{children}</BasicLayout>
                   </TooltipProvider>
                   <Toaster
-                    mobileOffset={{ top: 72 }}
+                    mobileOffset={{ top: 72, left: 16, right: 16 }}
                     offset={{ top: 80 }}
                     position="top-center"
                   />

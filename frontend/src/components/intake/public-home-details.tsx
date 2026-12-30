@@ -26,7 +26,7 @@ export function PublicHomeCapabilities({
         <Item
           key={title}
           className="items-start"
-          variant="outline"
+          variant="muted"
           role="listitem"
         >
           <ItemContent>

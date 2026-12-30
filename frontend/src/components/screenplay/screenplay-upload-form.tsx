@@ -75,7 +75,6 @@ export function ScreenplayUploadForm({
       disabled={busy}
       onClick={() => inputRef.current?.click()}
       size={workspace ? 'xl' : undefined}
-      variant={workspace ? 'outline' : undefined}
     >
       <FileText aria-hidden data-icon="inline-start" />
       <span className="min-w-0 truncate" title={file?.name}>

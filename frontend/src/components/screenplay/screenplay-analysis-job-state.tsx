@@ -104,7 +104,7 @@ export function ScreenplayAnalysisJobState({
           <Button
             disabled={Boolean(state.action)}
             onClick={onNewAnalysis}
-            variant="outline"
+            variant="ghost"
           >
             使用最新 Skill 新建任务
           </Button>
@@ -136,7 +136,7 @@ function CancelControl({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button disabled={Boolean(state.action)} variant="outline">
+        <Button disabled={Boolean(state.action)} variant="ghost">
           {state.action === 'cancel' ? (
             <Spinner aria-hidden data-icon="inline-start" />
           ) : null}

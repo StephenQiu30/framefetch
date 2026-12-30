@@ -74,7 +74,7 @@ export default function ScreenplayAnalysisPanel({
               action={
                 state.errorKind === 'sync' ? (
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="default"
                     onClick={() => void state.retryPoll()}
                   >
@@ -112,7 +112,7 @@ export default function ScreenplayAnalysisPanel({
               action={
                 state.errorKind === 'sync' ? (
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="default"
                     onClick={() => void state.retryPoll()}
                   >

@@ -184,7 +184,7 @@ export function HistoryRecordFilters({
           ))}
         </ToggleGroup>
         <CollapsibleTrigger asChild>
-          <Button variant="outline" size="sm" aria-label="筛选条件">
+          <Button variant="ghost" size="sm" aria-label="筛选条件">
             <SlidersHorizontal data-icon="inline-start" aria-hidden />
             <span className="hidden sm:inline">筛选条件</span>
             {filterCount > 0 ? (

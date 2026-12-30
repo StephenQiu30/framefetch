@@ -78,7 +78,6 @@ export function MediaUploadForm({
             disabled={busy}
             onClick={() => inputRef.current?.click()}
             size="xl"
-            variant="outline"
           >
             <FileVideo aria-hidden data-icon="inline-start" />
             <span className="min-w-0 truncate" title={file?.name}>

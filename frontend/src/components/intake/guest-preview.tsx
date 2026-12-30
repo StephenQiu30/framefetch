@@ -17,7 +17,7 @@ export function GuestPreview({ children }: { children: ReactNode }) {
   const t = useT();
   return (
     <Item
-      variant="outline"
+      variant="muted"
       className="relative isolate grid min-w-0 grid-cols-1 items-start lg:grid-cols-[14rem_minmax(0,1fr)]"
     >
       <SurfaceLight />
@@ -56,7 +56,7 @@ export function GuestPreview({ children }: { children: ReactNode }) {
           ))}
         </nav>
       </ItemContent>
-      <Item variant="muted" className="relative min-w-0">
+      <Item variant="default" className="relative min-w-0">
         <ItemContent className="min-w-0 gap-8 sm:py-6 lg:px-8">
           {children}
         </ItemContent>

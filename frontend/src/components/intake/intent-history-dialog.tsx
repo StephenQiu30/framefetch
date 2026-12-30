@@ -190,7 +190,7 @@ export function IntentHistoryDialog({
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">关闭</Button>
+            <Button variant="ghost">关闭</Button>
           </DialogClose>
           {snapshot?.status === IntentStatusCode.Ready &&
           snapshot.inspection_id ? (

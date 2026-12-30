@@ -33,7 +33,7 @@ enum AnalysisStageCode {
 type AnalysisStatusPresentation = {
   label: string;
   active: boolean;
-  variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  variant: 'default' | 'secondary' | 'destructive' | 'ghost';
 };
 
 const analysisStatusPresentation = {
@@ -65,7 +65,7 @@ const analysisStatusPresentation = {
   [AnalysisStatusCode.Cancelled]: {
     label: '分析已取消',
     active: false,
-    variant: 'outline',
+    variant: 'ghost',
   },
 } satisfies Record<API.AnalysisStatus, AnalysisStatusPresentation>;
 

@@ -3,7 +3,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(1.25rem, 3vw, 2.5rem);
   padding-block-start: clamp(2rem, 4vw, 4rem);
-  border-block-start: 1px solid var(--border);
 }
 .heading,
 .chapter > h2 {

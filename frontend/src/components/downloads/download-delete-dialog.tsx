@@ -49,7 +49,7 @@ export function DownloadDeleteDialog({
             disabled={disabled || busy}
             aria-busy={busy}
             size={compact ? 'icon' : 'default'}
-            variant={compact ? 'ghost' : 'outline'}
+            variant="ghost"
           >
             {busy ? (
               <Spinner

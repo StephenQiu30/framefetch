@@ -63,7 +63,7 @@ export default function ScreenplayDocumentsView() {
               disabled={state.refreshing}
               onClick={state.refresh}
               type="button"
-              variant="outline"
+              variant="ghost"
             >
               {state.refreshing ? (
                 <Spinner aria-hidden data-icon="inline-start" />
@@ -89,7 +89,7 @@ export default function ScreenplayDocumentsView() {
         {state.error && state.data ? (
           <FeedbackNotice
             action={
-              <Button onClick={state.refresh} size="default" variant="outline">
+              <Button onClick={state.refresh} size="default" variant="ghost">
                 <ArrowClockwise aria-hidden data-icon="inline-start" />
                 重新加载
               </Button>

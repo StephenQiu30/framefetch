@@ -257,7 +257,7 @@ export function retryActionLabel(
   return retryActionLabels[code] ?? '重新下载';
 }
 
-export function failureDescription(job: API.DownloadResponse): string {
+function failureDetail(job: API.DownloadResponse) {
   const detail = job.error_message?.trim();
   if (
     job.error_code === DownloadErrorCode.MediaValidationFailed &&
@@ -265,16 +265,29 @@ export function failureDescription(job: API.DownloadResponse): string {
     detail.length <= 512
   )
     return detail;
-  if (detail && detail !== job.error_code) {
-    return (
-      failureDetails[detail] ??
-      localizedErrorMessage(job.error_code) ??
-      '下载任务未能完成，请稍后重试。'
-    );
-  }
+  return detail && detail !== job.error_code
+    ? failureDetails[detail]
+    : undefined;
+}
+
+export function failureDescription(job: API.DownloadResponse): string {
   return (
-    localizedErrorMessage(job.error_code) ?? '下载任务未能完成，请稍后重试。'
+    failureDetail(job) ??
+    localizedErrorMessage(job.error_code) ??
+    '下载任务未能完成，请稍后重试。'
   );
+}
+
+export function downloadFailureDetail(job: API.DownloadResponse) {
+  // The recovery guidance already explains validation and login failures.
+  if (
+    job.error_code &&
+    failedStatusDescriptions[job.error_code] &&
+    downloadRecovery(job) !== 'reimport'
+  ) {
+    return failureDetail(job);
+  }
+  return failureDescription(job);
 }
 
 function failedStatusDescription(code: API.DownloadResponse['error_code']) {

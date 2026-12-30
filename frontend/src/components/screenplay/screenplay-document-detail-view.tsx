@@ -111,7 +111,7 @@ export default function ScreenplayDocumentDetailView({
           presentation={state.error ? 'inline' : 'toast'}
           action={
             state.error ? (
-              <Button onClick={state.refresh} size="default" variant="outline">
+              <Button onClick={state.refresh} size="default" variant="ghost">
                 重新加载
               </Button>
             ) : null
@@ -145,7 +145,7 @@ export default function ScreenplayDocumentDetailView({
                   disabled={state.loading}
                   onClick={state.refresh}
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                 >
                   {state.loading ? (
                     <Spinner aria-hidden data-icon="inline-start" />
@@ -174,7 +174,7 @@ export default function ScreenplayDocumentDetailView({
                   <a href="#document-analysis">前往文档分析</a>
                 </Button>
               ) : null}
-              <Button asChild variant="outline">
+              <Button asChild variant="ghost">
                 <Link
                   href={`/history/activity?document_id=${encodeURIComponent(documentId)}`}
                 >

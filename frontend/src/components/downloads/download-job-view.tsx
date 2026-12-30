@@ -151,7 +151,7 @@ export default function DownloadJobView({
           titleAs="h1"
           description="请返回下载记录查看其他任务。"
           action={
-            <Button asChild variant="outline">
+            <Button asChild variant="ghost">
               <Link href="/history">返回下载记录</Link>
             </Button>
           }
@@ -296,7 +296,7 @@ export default function DownloadJobView({
               className="flex min-h-0 flex-col"
             >
               <Item
-                variant="outline"
+                variant="muted"
                 className="min-h-0 flex-1 flex-nowrap items-stretch"
               >
                 <ItemContent
@@ -309,7 +309,7 @@ export default function DownloadJobView({
                       description="重新下载的进度和结果会保存在新任务中。"
                       tone="info"
                       action={
-                        <Button asChild variant="outline">
+                        <Button asChild variant="ghost">
                           <Link
                             href={`/downloads/detail?jobId=${encodeURIComponent(state.retryTarget)}`}
                           >
@@ -323,7 +323,7 @@ export default function DownloadJobView({
                     <FeedbackNotice
                       action={
                         state.errorKind === 'sync' ? (
-                          <Button variant="outline" onClick={state.refresh}>
+                          <Button variant="ghost" onClick={state.refresh}>
                             恢复下载状态
                           </Button>
                         ) : undefined
@@ -403,14 +403,14 @@ export default function DownloadJobView({
                     {!gallery && !collection ? (
                       state.job.status === DownloadStatusCode.Succeeded &&
                       state.job.file_available ? (
-                        <Button asChild variant="outline">
+                        <Button asChild variant="ghost">
                           <a href="#download-analysis">
                             <Robot aria-hidden data-icon="inline-start" />
                             AI 拉片分析
                           </a>
                         </Button>
                       ) : (
-                        <Button disabled variant="outline">
+                        <Button disabled variant="ghost">
                           <Robot aria-hidden data-icon="inline-start" />
                           AI 拉片分析
                         </Button>

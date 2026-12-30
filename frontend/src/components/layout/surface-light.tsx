@@ -29,7 +29,7 @@ export function SurfaceLight({ wordmark = false }: { wordmark?: boolean }) {
       spotlightSize={wordmark ? 215 : 340}
       smoothing={0.38}
       softness={0.92}
-      borderGlow={wordmark ? 0 : 0.18}
+      borderGlow={0}
       proximity={48}
       flare={false}
     />

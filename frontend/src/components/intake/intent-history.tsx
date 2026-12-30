@@ -151,7 +151,7 @@ export function IntentHistory({
             <h2>解析任务</h2>
           </ItemTitle>
           <Button
-            variant="outline"
+            variant="ghost"
             disabled={history.isFetching}
             onClick={() => {
               if (filters.page > 1) filters.first();
@@ -245,7 +245,7 @@ export function IntentHistory({
                   onClear={() => selection.toggleAll(false)}
                 >
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     disabled={
                       bulk.busy || history.isFetching || !selection.some
                     }

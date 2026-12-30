@@ -32,7 +32,7 @@ export function RouteErrorView({
         onRetry={reset}
         retryLabel="重新尝试"
         secondaryAction={
-          <Button asChild variant="outline">
+          <Button asChild variant="ghost">
             <Link href="/">回到首页</Link>
           </Button>
         }

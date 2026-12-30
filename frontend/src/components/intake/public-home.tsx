@@ -33,7 +33,7 @@ export function PublicHome() {
           </Button>
           <Button
             asChild
-            variant="outline"
+            variant="ghost"
             className="ml-auto hidden sm:inline-flex"
           >
             <a href="#preview">

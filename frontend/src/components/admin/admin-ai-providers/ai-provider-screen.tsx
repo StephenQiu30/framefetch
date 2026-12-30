@@ -120,7 +120,7 @@ export function AiProviderScreen({
         </div>
       ) : items.length > 0 ? (
         <>
-          <Item variant="outline">
+          <Item variant="muted">
             <ItemContent>
               <ItemDescription className="line-clamp-none flex flex-wrap items-center gap-2 text-foreground">
                 {agentAvailable ? (

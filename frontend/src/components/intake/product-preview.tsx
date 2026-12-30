@@ -101,7 +101,7 @@ export function ProductPreview() {
       aria-label={en ? 'Workspace preview' : '工作台预览'}
       id="preview"
       tabIndex={-1}
-      className="scroll-mt-4 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+      className="scroll-mt-4 overflow-hidden rounded-xl bg-muted"
     >
       <Tabs
         ref={panel}
@@ -112,11 +112,11 @@ export function ProductPreview() {
         }}
         className="gap-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b bg-muted/50 px-3 pt-3 sm:px-6 sm:py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-muted/50 px-3 pt-3 sm:px-6 sm:py-3">
           <div className="flex items-center gap-2 text-sm font-medium">
             <FilmSlateIcon aria-hidden className="size-5" />
             {en ? 'Workspace' : '工作台'}
-            <Badge variant="outline">{en ? 'Demo' : '模拟数据'}</Badge>
+            <Badge variant="secondary">{en ? 'Demo' : '模拟数据'}</Badge>
           </div>
           <TabsList
             variant="line"
@@ -226,7 +226,7 @@ export function ProductPreview() {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="mr-auto text-lg font-medium">{title}</h2>
                 <Badge variant="secondary">MP4</Badge>
-                <Badge variant="outline">{format.display_name}</Badge>
+                <Badge variant="secondary">{format.display_name}</Badge>
                 <span className="font-mono text-xs text-muted-foreground">
                   00:12
                 </span>
