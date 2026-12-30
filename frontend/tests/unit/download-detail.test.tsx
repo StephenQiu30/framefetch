@@ -133,6 +133,8 @@ describe('DownloadJobView', () => {
       screen.getByRole('heading', { level: 1, name: inspection.title }),
     ).toBeInTheDocument();
     expect(screen.getByText('已通过最终文件校验')).toBeInTheDocument();
+    // The preview supplies the filename after its dynamic import has mounted.
+    await vi.dynamicImportSettled();
     expect(await screen.findByText('Owned video.mp4')).toBeInTheDocument();
     expect(
       screen.getByRole('region', {
