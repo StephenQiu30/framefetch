@@ -15,6 +15,7 @@ from app.api.deps import (
     get_runtime_settings,
 )
 from app.api.responses import ApiResponseRoute
+from app.api.thumbnails import thumbnail_response, thumbnail_validator
 from app.api.upload_signing import use_browser_download_proxy
 from app.core.runtime import DownloadUseCases
 from app.schemas.downloads import DownloadRequest, DownloadResponse, DownloadUrlResponse
@@ -106,6 +107,7 @@ async def get_download_history(
     operation_id="getDownloadThumbnail",
     response_class=Response,
     responses={
+        304: {"description": "Private thumbnail unchanged"},
         200: {
             "description": "Private persisted download thumbnail",
             "content": {
@@ -114,26 +116,21 @@ async def get_download_history(
                 "image/png": {"schema": {"type": "string", "format": "binary"}},
                 "image/webp": {"schema": {"type": "string", "format": "binary"}},
             },
-        }
+        },
     },
     summary="读取下载任务封面",
 )
 async def get_download_thumbnail(
+    request: Request,
     job_id: UUID,
     user: User,
     use_cases: UseCases,
 ) -> Response:
     """读取当前用户本地导入视频生成的私有首帧封面。"""
-    thumbnail = await use_cases.get_download_thumbnail(job_id, user.owner_hash)
-    return Response(
-        content=thumbnail.content,
-        media_type=thumbnail.content_type,
-        headers={
-            "Cache-Control": "private, max-age=3600",
-            "ETag": f'"{thumbnail.sha256}"',
-            "X-Content-Type-Options": "nosniff",
-        },
+    thumbnail = await use_cases.get_download_thumbnail(
+        job_id, user.owner_hash, matches=thumbnail_validator(request)
     )
+    return thumbnail_response(thumbnail)
 
 
 async def _owned_download_file(

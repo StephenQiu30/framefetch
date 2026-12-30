@@ -45,6 +45,20 @@ class MinioThumbnailStorage:
             size_bytes=len(content),
         )
 
+    async def verify(self, thumbnail: ThumbnailObject) -> None:
+        if thumbnail.bucket != self._storage.bucket:
+            raise ThumbnailStorageError("thumbnail bucket is not configured")
+        try:
+            info = await self._storage.stat(thumbnail.object_key)
+        except Exception as exc:
+            raise ThumbnailStorageError("thumbnail metadata unavailable") from exc
+        if (
+            info is None
+            or info.size_bytes != thumbnail.size_bytes
+            or info.sha256 != thumbnail.sha256
+        ):
+            raise ThumbnailStorageError("thumbnail integrity check failed")
+
     async def read(self, thumbnail: ThumbnailObject) -> bytes:
         if thumbnail.bucket != self._storage.bucket:
             raise ThumbnailStorageError("thumbnail bucket is not configured")

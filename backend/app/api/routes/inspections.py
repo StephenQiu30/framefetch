@@ -3,11 +3,12 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.api.admission import RateLimitAdmission
 from app.api.deps import IdempotencyKey, get_current_user, get_download_use_cases
 from app.api.responses import ApiResponseRoute
+from app.api.thumbnails import thumbnail_response, thumbnail_validator
 from app.core.runtime import DownloadUseCases
 from app.schemas.inspections import (
     InspectionRequest,
@@ -61,6 +62,7 @@ async def inspect_media(
     operation_id="getInspectionThumbnail",
     response_class=Response,
     responses={
+        304: {"description": "Private thumbnail unchanged"},
         200: {
             "description": "Private persisted media thumbnail",
             "content": {
@@ -69,26 +71,21 @@ async def inspect_media(
                 "image/png": {"schema": {"type": "string", "format": "binary"}},
                 "image/webp": {"schema": {"type": "string", "format": "binary"}},
             },
-        }
+        },
     },
     summary="读取持久化媒体封面",
 )
 async def get_inspection_thumbnail(
+    request: Request,
     inspection_id: UUID,
     user: User,
     use_cases: UseCases,
 ) -> Response:
     """读取当前用户拥有且存储在私有对象存储中的媒体封面。"""
-    thumbnail = await use_cases.get_thumbnail(inspection_id, user.owner_hash)
-    return Response(
-        content=thumbnail.content,
-        media_type=thumbnail.content_type,
-        headers={
-            "Cache-Control": "private, max-age=3600",
-            "ETag": f'"{thumbnail.sha256}"',
-            "X-Content-Type-Options": "nosniff",
-        },
+    thumbnail = await use_cases.get_thumbnail(
+        inspection_id, user.owner_hash, matches=thumbnail_validator(request)
     )
+    return thumbnail_response(thumbnail)
 
 
 @router.get(

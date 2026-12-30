@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from app.api.deps import get_current_user
@@ -11,6 +12,15 @@ from app.main import create_app
 from app.services.auth.models import CurrentUser, UserRole
 from app.services.downloads.errors import ApplicationError, ApplicationErrorCode
 from app.services.downloads.rules.enums import DownloadStatus
+from app.services.downloads.thumbnail import (
+    DownloadThumbnailSource,
+    ThumbnailObject,
+    ThumbnailSource,
+)
+from app.services.downloads.thumbnail_use_cases import (
+    GetDownloadThumbnail,
+    GetThumbnail,
+)
 from fastapi.testclient import TestClient
 from tests.integration.api.fakes import (
     DISCOVERY_ID,
@@ -197,6 +207,52 @@ def test_download_thumbnail_route_returns_generated_first_frame(
     assert response.headers["content-type"] == "image/jpeg"
     assert response.headers["etag"] == f'"{"b" * 64}"'
     assert stubs["get_download_thumbnail"].calls[0][0][0] == JOB_ID
+
+
+@pytest.mark.parametrize("kind", ["inspections", "downloads"])
+def test_private_thumbnail_revalidation_requires_current_ownership(tmp_path, kind):
+    api, _ = client(tmp_path)
+    cases = api.app.state.services.download_use_cases
+    repo, storage = AsyncMock(), AsyncMock()
+    digest = "b" * 64
+    image = ThumbnailObject("framefetch", "cover", "image/jpeg", digest, 5)
+    if kind == "downloads":
+        identity = JOB_ID
+        source = repo.get_download_thumbnail_source
+        source.return_value = DownloadThumbnailSource(
+            identity, TEST_USER.owner_hash, image
+        )
+        cases = replace(
+            cases, get_download_thumbnail=GetDownloadThumbnail(repo, storage)
+        )
+    else:
+        identity = INSPECTION_ID
+        source = repo.get_thumbnail_source
+        source.return_value = ThumbnailSource(
+            identity, TEST_USER.owner_hash, image, None
+        )
+        cases = replace(cases, get_thumbnail=GetThumbnail(repo, storage, AsyncMock()))
+    api.app.state.services.download_use_cases = cases
+    storage.read.return_value = b"image"
+    path = f"/api/{kind}/{identity}/thumbnail"
+    with api:
+        for tag in (f'"{digest}"', f'"other", W/"{digest}"', "*"):
+            response = api.get(path, headers={"If-None-Match": tag})
+            assert response.status_code == 304
+            assert response.content == b""
+            assert response.headers["etag"] == f'"{digest}"'
+            assert "private" in response.headers["cache-control"]
+            assert "cookie" in response.headers["vary"].lower()
+            assert "authorization" in response.headers["vary"].lower()
+        storage.read.assert_not_awaited()
+        assert storage.verify.await_count == 3
+        for tag in (digest, '"different"', f'"{digest}" invalid'):
+            fresh = api.get(path, headers={"If-None-Match": tag})
+            assert fresh.status_code == 200 and fresh.content == b"image"
+        source.return_value = None
+        assert api.get(path, headers={"If-None-Match": "*"}).status_code == 404
+        source.assert_awaited_with(identity, TEST_USER.owner_hash)
+        assert storage.verify.await_count == 3
 
 
 def test_download_routes_delegate_with_session_owner(tmp_path: Path) -> None:

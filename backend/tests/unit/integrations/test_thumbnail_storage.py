@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -88,6 +90,24 @@ async def test_thumbnail_read_rejects_corrupted_object() -> None:
 
     with pytest.raises(ThumbnailStorageError, match="integrity"):
         await storage.read(stored)
+
+
+async def test_thumbnail_revalidation_checks_object_without_reading_its_body():
+    minio = AsyncMock(bucket="framefetch")
+    storage = MinioThumbnailStorage(minio)
+    obj = await storage.store(INSPECTION_ID, DATA_URL)
+    minio.stat.return_value = SimpleNamespace(size_bytes=len(PNG), sha256=obj.sha256)
+    await storage.verify(obj)
+    minio.stat.assert_awaited_once_with(obj.object_key)
+    for invalid in (
+        None,
+        SimpleNamespace(size_bytes=0, sha256=obj.sha256),
+        SimpleNamespace(size_bytes=len(PNG), sha256="0" * 64),
+    ):
+        minio.stat.return_value = invalid
+        with pytest.raises(ThumbnailStorageError):
+            await storage.verify(obj)
+    minio.read.assert_not_awaited()
 
 
 @pytest.mark.asyncio

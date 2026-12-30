@@ -52,7 +52,7 @@ class DownloadThumbnailSource:
 
 @dataclass(frozen=True, slots=True)
 class ThumbnailContent:
-    content: bytes
+    content: bytes | None
     content_type: str
     sha256: str
 
