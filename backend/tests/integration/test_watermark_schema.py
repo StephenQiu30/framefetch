@@ -1,8 +1,7 @@
 from pathlib import Path
 
 from sqlalchemy import text
-from tests.integration.test_execution_context_schema import apply_schema
-from tests.postgres import isolated_postgres_engine
+from tests.postgres import apply_schema, isolated_postgres_engine
 
 
 async def test_watermark_schema_is_idempotent_and_preserves_existing_rows():

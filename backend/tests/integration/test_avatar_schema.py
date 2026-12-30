@@ -1,19 +1,12 @@
 from pathlib import Path
 
-from sqlalchemy import text
-from tests.postgres import isolated_postgres_engine
+from tests.postgres import isolated_postgres_engine, schema_connection
 
 
 async def test_avatar_columns_converge_on_existing_schema() -> None:
     sql = (Path(__file__).resolve().parents[2] / "sql/schema.sql").read_text()
     async with isolated_postgres_engine() as engine:
-        async with engine.connect() as connection:
-            schema = await connection.scalar(text("SELECT current_schema()"))
-            assert schema and schema.startswith("test_")
-            await connection.execute(text(f'SET search_path TO "{schema}", public'))
-            await connection.commit()
-            raw = await connection.get_raw_connection()
-            driver = raw.driver_connection
+        async with schema_connection(engine) as (driver, schema):
             await driver.execute(sql)
             await driver.execute(
                 "ALTER TABLE users DROP COLUMN avatar_data, DROP COLUMN avatar_version"

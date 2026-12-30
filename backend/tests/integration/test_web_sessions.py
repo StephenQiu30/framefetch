@@ -144,18 +144,11 @@ async def test_web_session_schema_can_bootstrap_and_repeat_without_reviving():
     from pathlib import Path
     from uuid import uuid4
 
-    from sqlalchemy import text
-    from tests.postgres import isolated_postgres_engine
+    from tests.postgres import isolated_postgres_engine, schema_connection
 
     sql = (Path(__file__).resolve().parents[2] / "sql/schema.sql").read_text()
     async with isolated_postgres_engine() as engine:
-        async with engine.connect() as db:
-            schema = await db.scalar(text("SELECT current_schema()"))
-            assert schema.startswith("test_") and schema.replace("_", "").isalnum()
-            await db.execute(text(f'SET search_path TO "{schema}", public'))
-            await db.commit()
-            raw = await db.get_raw_connection()
-            driver = raw.driver_connection
+        async with schema_connection(engine) as (driver, _):
             await driver.execute(sql)
             user_id = await driver.fetchval(
                 "INSERT INTO users(id, username, normalized_username, email, "

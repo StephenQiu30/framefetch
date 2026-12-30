@@ -6,8 +6,7 @@ from pathlib import Path
 from app.repositories.analysis.repository import SqlAlchemyAnalysisRepository
 from app.services.analysis_execution.models import AnalysisStepStatus
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from tests.integration.test_execution_context_schema import apply_schema
-from tests.postgres import isolated_postgres_engine
+from tests.postgres import apply_schema, isolated_postgres_engine
 from tests.unit.repositories.analysis.factories import (
     analysis_command,
     seed_artifact,

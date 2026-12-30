@@ -6,7 +6,13 @@
 
 BEGIN;
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- A missing legacy object must never resolve to another installation.
+-- SET LOCAL restores the caller's search path on both commit and rollback.
+DO $target$
+BEGIN
+    EXECUTE pg_catalog.format('SET LOCAL search_path TO %I', pg_catalog.current_schema());
+END
+$target$;
 
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY,
@@ -928,7 +934,7 @@ WHERE skill_id IS NULL OR skill_instructions IS NULL;
 ALTER TABLE analysis_jobs ALTER COLUMN skill_id SET NOT NULL;
 ALTER TABLE analysis_jobs ALTER COLUMN skill_instructions SET NOT NULL;
 UPDATE analysis_jobs SET skill_instructions_sha256 = encode(
-    digest(skill_instructions, 'sha256'), 'hex'
+    sha256(convert_to(skill_instructions, 'UTF8')), 'hex'
 ) WHERE skill_instructions_sha256 IS NULL;
 ALTER TABLE analysis_jobs ALTER COLUMN skill_instructions_sha256 SET NOT NULL;
 ALTER TABLE analysis_jobs

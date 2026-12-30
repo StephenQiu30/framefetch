@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from asyncpg import Connection
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -12,6 +14,28 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 DEFAULT_TEST_DATABASE_URL = "postgresql+asyncpg://video:video@127.0.0.1:5432/video"
 ROOT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+@asynccontextmanager
+async def schema_connection(
+    engine: AsyncEngine,
+) -> AsyncIterator[tuple[Connection, str]]:
+    """Run the SQL script's own transaction only inside a fresh test schema."""
+    async with engine.connect() as connection:
+        driver = (await connection.get_raw_connection()).driver_connection
+        schemas = await driver.fetchval("SELECT current_schemas(false)")
+        if len(schemas) != 1 or not re.fullmatch(r"test_[0-9a-f]{32}", schemas[0]):
+            raise RuntimeError("isolated schema required")
+        try:
+            yield driver, schemas[0]
+        finally:
+            if driver.is_in_transaction():
+                await driver.execute("ROLLBACK")
+
+
+async def apply_schema(engine: AsyncEngine, sql: str) -> None:
+    async with schema_connection(engine) as (driver, _):
+        await driver.execute(sql)
 
 
 class TestDatabaseSettings(BaseSettings):

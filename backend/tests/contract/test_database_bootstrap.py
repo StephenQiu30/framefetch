@@ -187,9 +187,9 @@ def test_current_schema_can_be_applied_repeatedly() -> None:
     assert "result_json ? 'kind'" in schema
     assert schema.count("'video_article'") >= 2
     assert "to_jsonb('video_visual_analysis'::text)" in schema
-    assert "CREATE EXTENSION IF NOT EXISTS pgcrypto" in schema
+    assert "CREATE EXTENSION" not in schema
     assert "skill_instructions_sha256" in schema
-    assert "digest(skill_instructions, 'sha256')" in schema
+    assert "sha256(convert_to(skill_instructions, 'UTF8'))" in schema
     assert "ck_analysis_jobs_skill_instructions_sha256" in schema
     assert "ALTER TABLE artifacts DROP COLUMN IF EXISTS expires_at" in schema
     assert "ALTER TABLE documents DROP COLUMN IF EXISTS expires_at" in schema

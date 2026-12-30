@@ -16,8 +16,8 @@ from app.schemas.operation_logs import OperationLogResponse
 from app.services.auth.models import CurrentUser, UserRole
 from fastapi import APIRouter, FastAPI, Request
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text
-from tests.postgres import isolated_postgres_engine
+from sqlalchemy import select
+from tests.postgres import isolated_postgres_engine, schema_connection
 
 
 def account(role=UserRole.ADMIN):
@@ -167,13 +167,7 @@ async def test_unavailable_audit_store_prevents_mutation():
 async def test_schema_repeat_and_task_events_survive_delete():
     sql = (Path(__file__).resolve().parents[2] / "sql/schema.sql").read_text()
     async with isolated_postgres_engine() as engine:
-        async with engine.connect() as connection:
-            schema = await connection.scalar(text("SELECT current_schema()"))
-            assert schema.startswith("test_") and schema.replace("_", "").isalnum()
-            await connection.execute(text(f'SET search_path TO "{schema}", public'))
-            await connection.commit()
-            raw = await connection.get_raw_connection()
-            driver = raw.driver_connection
+        async with schema_connection(engine) as (driver, schema):
             await driver.execute(sql)
             # Exercise the same trigger on a minimal temporary fixture table.
             await driver.execute(

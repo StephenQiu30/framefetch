@@ -40,8 +40,7 @@ async def test_persisted_failure_message_reaches_download_response(
 async def test_validation_evidence_is_atomic_with_terminal_event():
     from pathlib import Path
 
-    from tests.integration.test_execution_context_schema import apply_schema
-    from tests.postgres import isolated_postgres_engine
+    from tests.postgres import apply_schema, isolated_postgres_engine
 
     sql = (Path(__file__).resolve().parents[3] / "sql/schema.sql").read_text()
     async with isolated_postgres_engine() as postgres_engine:

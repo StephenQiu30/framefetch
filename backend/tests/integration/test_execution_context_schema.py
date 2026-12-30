@@ -15,17 +15,36 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from tests.integration.test_download_intents import NOW, OWNER
 from tests.integration.test_intent_handoff import ready
-from tests.postgres import isolated_postgres_engine
+from tests.postgres import apply_schema, isolated_postgres_engine, schema_connection
 
 
-async def apply_schema(engine, sql):
-    async with engine.connect() as connection:
-        schema = await connection.scalar(text("SELECT current_schema()"))
-        assert schema.startswith("test_") and schema.replace("_", "").isalnum()
-        await connection.execute(text(f'SET search_path TO "{schema}", public'))
-        await connection.commit()
-        raw = await connection.get_raw_connection()
-        await raw.driver_connection.execute(sql)
+async def test_schema_does_not_require_public_or_clean_other_schemas():
+    sql = Path("sql/schema.sql").read_text(encoding="utf-8")
+    async with (
+        isolated_postgres_engine() as other,
+        schema_connection(other) as (owner, fallback),
+    ):
+        await owner.execute("CREATE TABLE resolution_attempts (id integer)")
+        await owner.execute("INSERT INTO resolution_attempts VALUES (1)")
+        async with (
+            isolated_postgres_engine() as target,
+            schema_connection(target) as (driver, current),
+        ):
+            assert current != fallback
+            await driver.execute(f'SET search_path TO "{current}", "{fallback}"')
+            for _ in range(2):
+                await driver.execute(sql)
+                assert await driver.fetchval("SELECT current_schemas(false)") == [
+                    current,
+                    fallback,
+                ]
+                assert (
+                    await driver.fetchval(
+                        f'SELECT id FROM "{fallback}".resolution_attempts'
+                    )
+                    == 1
+                )
+                assert await driver.fetchval("SELECT count(*) FROM users") == 0
 
 
 async def test_schema_restores_generation_for_existing_intents():

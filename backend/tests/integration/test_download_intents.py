@@ -24,7 +24,7 @@ from app.services.downloads.intent_models import IntentCreate, IntentSnapshot
 from app.services.provider_types import ExecutionContext
 from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
-from tests.postgres import isolated_postgres_engine
+from tests.postgres import apply_schema, isolated_postgres_engine
 
 NOW = datetime(2026, 10, 1, tzinfo=UTC)
 OWNER = "a" * 64
@@ -167,20 +167,10 @@ async def test_queue_and_late_result_respect_120_second_deadline(postgres_engine
 async def test_sql_bootstrap_repeat_matches_orm_and_preserves_current_intent():
     sql = (Path(__file__).resolve().parents[2] / "sql/schema.sql").read_text()
     async with isolated_postgres_engine() as engine:
-
-        async def apply():
-            async with engine.connect() as connection:
-                schema = await connection.scalar(text("SELECT current_schema()"))
-                assert schema.startswith("test_") and schema.replace("_", "").isalnum()
-                await connection.execute(text(f'SET search_path TO "{schema}", public'))
-                await connection.commit()
-                raw = await connection.get_raw_connection()
-                await raw.driver_connection.execute(sql)
-
-        await apply()
+        await apply_schema(engine, sql)
         repo = repository(engine)
         accepted = await repo.accept(command(), now=NOW)
-        await apply()
+        await apply_schema(engine, sql)
         assert await repo.get(accepted.id, OWNER) == accepted
         async with engine.connect() as connection:
             columns = set(
