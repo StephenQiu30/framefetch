@@ -4,7 +4,6 @@ export const translations = {
   'Ask AI(AI chat button)': '询问 AI',
   'Back to Home(404 not found page)': '返回首页',
   'Choose a language(language switcher)': '选择语言',
-  'Choose a language(language switcher)(aria-label)': '选择语言',
   'Close Banner(banner)(aria-label)': '关闭横幅',
   'Close Search(search dialog)(aria-label)': '关闭搜索',
   'Close Sidebar(aria-label)': '关闭侧栏',
@@ -28,7 +27,6 @@ export const translations = {
   'Last updated on(page footer)': '最后更新于',
   'Layout Tab(layout tab trigger)': '切换标签',
   'Light(theme switcher)(aria-label)': '浅色',
-  'Next Image(image zoom)(aria-label)': '下一张图片',
   'Next Page(pagination)': '下一篇',
   'No Headings(table of contents)': '没有章节',
   'No results found(search dialog)': '没有找到相关内容',
@@ -45,7 +43,6 @@ export const translations = {
   'Options(aria-label)': '更多选项',
   'Page Not Found(404 not found page)': '找不到此页面',
   'Parameters(type table)': '参数',
-  'Previous Image(image zoom)(aria-label)': '上一张图片',
   'Previous Page(pagination)': '上一篇',
   'Prop(type table)': '属性',
   'Read {url}, I want to ask questions about it.(page actions)':
@@ -68,4 +65,4 @@ export const translations = {
   'Type(type table)': '类型',
   'View as Markdown(page actions)': '查看 Markdown 原文',
   displayName: '简体中文',
-} satisfies Translations;
+} satisfies Partial<Translations>;

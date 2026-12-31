@@ -4,17 +4,9 @@ export const revalidate = false;
 // other paths are 404s, never cached responses
 export const dynamicParams = false;
 
-export async function GET(
-  _req: Request,
-  { params }: RouteContext<'/llms.mdx/[...path]'>,
-) {
+export async function GET(_req: Request, { params }: RouteContext<'/llms.mdx/[...path]'>) {
   const { path } = await params;
-  const markdown = await docsLlms.serve(`/${path.join('/')}`);
-  if (!markdown) return new Response(null, { status: 404 });
-  // A prerendered App Route can override the proxy's response headers.
-  // This same body is served at the HTML URL via Accept negotiation.
-  markdown.headers.set('Cache-Control', 'private, no-store');
-  return markdown;
+  return (await docsLlms.serve(`/${path.join('/')}`)) ?? new Response(null, { status: 404 });
 }
 
 export async function generateStaticParams() {

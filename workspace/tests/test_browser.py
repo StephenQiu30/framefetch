@@ -76,20 +76,13 @@ def check_reader(page: Page, width: int, theme: str) -> None:
     page.get_by_role("button", name="复制 Markdown", exact=True).click()
     page.wait_for_function("() => typeof window.copied === 'string'")
     copied = page.evaluate("() => window.copied")
-    assert copied == (ROOT / "content/index.mdx").read_text(encoding="utf8")
+    assert copied == page.request.get(SITE + "/docs.md").text()
     page.get_by_role("button", name="打开", exact=True).click()
     expect(page.locator("a[href='/docs.md']:visible")).to_have_count(1)
     source_link = page.locator(
-        "a[href*='blob/main/workspace/content/index.mdx']:visible"
+        "a[href*='blob/main/workspace/content/docs/index.mdx']:visible"
     )
     expect(source_link).to_have_count(1)
-    actions = page.locator(
-        "a[href^='https://chatgpt.com/'],a[href^='https://claude.ai/']"
-    )
-    expect(actions).to_have_count(2)
-    for link in actions.all():
-        target = unquote(link.get_attribute("href") or "")
-        assert "127.0.0.1" not in target and "workspace/content/index.mdx" in target
     page.keyboard.press("Escape")
 
     if width == 390:
@@ -112,42 +105,9 @@ def check_reader(page: Page, width: int, theme: str) -> None:
     check_width(page)
 
 
-def check_diagram(page: Page, width: int, theme: str) -> None:
-    page.goto(SITE + "/docs/architecture", wait_until="networkidle")
-    diagram = page.locator(".diagram")
-    expect(diagram.locator("svg")).to_be_visible()
-    expect(diagram).to_have_attribute("data-zoomed", "false")
-    assert diagram.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
-    page.get_by_role("button", name="放大图表").press("Enter")
-    expect(diagram).to_have_attribute("data-zoomed", "true")
-    assert diagram.evaluate("e => e.scrollWidth > e.clientWidth")
-    page.keyboard.press("Tab")
-    expect(diagram).to_be_focused()
-    page.keyboard.press("ArrowRight")
-    page.wait_for_function("() => document.querySelector('.diagram').scrollLeft > 0")
-    check_width(page)
-    page.get_by_role("button", name="适应宽度").click()
-    expect(diagram).to_have_attribute("data-zoomed", "false")
-    if width == 390:
-        page.locator("#nd-subnav").get_by_role("button", name="打开侧栏").click()
-        page.get_by_role("button", name="切换主题").click()
-    else:
-        page.get_by_role("button", name="更多选项").click()
-        label = "深色" if theme == "light" else "浅色"
-        page.get_by_label(label, exact=True).click()
-    expect(page.locator("html." + theme)).to_have_count(0)
-    page.keyboard.press("Escape")
-    expect(diagram.locator("svg")).to_be_visible()
-    check_width(page)
-
-
 def check_articles(page: Page, theme: str) -> int:
-    content = ROOT / "content"
-    articles = {
-        "": content / "index.mdx",
-        "/architecture": ROOT / "ARCHITECTURE.md",
-        "/project": ROOT / "PROJECT.md",
-    }
+    content = ROOT / "content/docs"
+    articles = {"": content / "index.mdx"}
     for path in sorted(content.rglob("*.md")):
         articles["/" + path.relative_to(content).with_suffix("").as_posix()] = path
     for slug, path in articles.items():
@@ -155,12 +115,10 @@ def check_articles(page: Page, theme: str) -> int:
         assert response and response.ok, path
         expect(page.locator("article h1")).to_have_count(1)
         expect(page.locator("html." + theme)).to_have_count(1)
-        count = path.read_text(encoding="utf8").count("```mermaid")
-        if count:
-            expect(page.locator(".diagram svg[aria-roledescription]")).to_have_count(
-                count
-            )
-            expect(page.get_by_role("button", name="放大图表")).to_have_count(count)
+        title = path.read_text(encoding="utf8").split("title: ", 1)[1].splitlines()[0]
+        expect(page.locator("article h1")).to_have_text(title)
+        for href in page.locator("article a[href]").evaluate_all("els => els.map(el => el.getAttribute('href'))"):
+            assert href.startswith(("/docs", "#", "https://", "/platform-acceptance.csv")), href
         page.evaluate("() => document.fonts.ready.then(() => true)")
         check_width(page)
     return len(articles)
@@ -187,7 +145,6 @@ def test_browser() -> None:
                 try:
                     check_reader(page, width, theme)
                     count = check_articles(page, theme)
-                    check_diagram(page, width, theme)
                     assert not errors, errors
                     print(width, theme, count, "pages OK", flush=True)
                 finally:

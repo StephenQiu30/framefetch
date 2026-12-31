@@ -1,48 +1,17 @@
 # 帧取知识库
 
-[领域索引](content/index.mdx)按中文业务领域组织业务需求、产品设计和验收场景。先读[产品全景](ARCHITECTURE.md)和[评审指南](PROJECT.md)，再按[维护规则](AGENTS.md)更新正文。
+基于 [Fumadocs](https://fumadocs.dev/docs) 官方 Next.js + MDX 脚手架。阅读从[领域索引](content/docs/index.mdx)开始，另见[产品全景](content/docs/architecture.md)与[评审指南](content/docs/project.md)。
 
-## 本地阅读
+## 本地运行
 
-在本目录使用 Node 24 和项目指定的 pnpm，执行 `pnpm install --frozen-lockfile` 和 `pnpm dev`，打开[本机知识站](http://127.0.0.1:8130/docs)。
+使用 Node.js 24 和 package.json 指定的 pnpm。在 workspace 目录执行 `pnpm install --frozen-lockfile` 和 `pnpm dev`，打开[本机知识站](http://127.0.0.1:8130/docs)。
 
 ## 本地检查
 
-本机验证生产版本时，在本目录执行 `pnpm build` 和 `pnpm start`。本地服务直接读取构建目录，重新构建前请先停止该服务。独立服务测试会在临时目录中验证镜像所需的资源。
+- `pnpm test` 检查文档链接、目录和验收覆盖。
+- `pnpm check` 另做类型检查与生产构建。构建后可用 `pnpm start` 预览，先停止占用同一端口的开发服务。
+- 本机有 Chrome 时，在预览运行期间执行 `uv run --with playwright --with pytest pytest tests/test_browser.py`。使用其他端口时设置 `FRAMEFETCH_WORKSPACE_TEST_PORT`。
 
-在本目录执行以下命令。文档链接检查已包含在 `pnpm test` 中。
+## 编写文档
 
-```sh
-pnpm install --frozen-lockfile
-pnpm lint
-pnpm format:check
-pnpm types:check
-pnpm test
-pnpm build
-node --test tests/markdown-standalone.test.mjs
-```
-
-安装后的整组检查也可用 `pnpm check` 运行。内容测试核对编号、导航、设计归属、锚点和验收覆盖。构建后测试按镜像布局准备静态资源，在临时端口启动独立 Node 进程，核对样式、下载、HTML、搜索、协商、原文与模型索引。
-
-要验证本机已启动的容器，可将 `FRAMEFETCH_WORKSPACE_TEST_PORT` 环境变量设为 `8130`，再运行 `pnpm test:standalone`。该模式只读取回环地址，不启动或停止已有服务。使用与镜像对应的检出版本做逐字节比较。验证结束后清除该变量。
-
-## 浏览器检查
-
-在已有 Chrome 的机器上启动当前版本的知识站，然后从仓库根目录执行下列命令。脚本使用 Playwright 和独立浏览上下文，不读取个人浏览器资料。
-
-如果默认端口正在提供旧版本，可在另一工作目录构建待验版本，通过 `pnpm exec next start --hostname 127.0.0.1 --port 18130` 启动临时副本。将本次测试的 `FRAMEFETCH_WORKSPACE_TEST_PORT` 设为 `18130`，原文测试与浏览器检查就会读取同一副本。正式入口仍使用 8130。
-
-```sh
-uv run --with playwright --with pytest pytest workspace/tests/test_browser.py
-```
-
-[浏览器测试](tests/test_browser.py)在 1440px 和 390px 下分别使用明暗主题，逐页检查主标题、图表、正文裁切和页面溢出。另检查键盘焦点、中文检索、跳转、侧栏、原文和图表缩放。复制检查在浏览器内拦截写入，并与当前索引文件比较。第三方阅读动作只核对目标链接，不发出外部请求。
-
-## 读取约定
-
-- `/docs/architecture`、`/docs/project` 对应本目录产品全景和评审指南。`/docs.md` 返回领域索引原件，任一正文 URL 加 `.md` 返回相应原文。
-- `/api/search?query=解析引擎` 检索当前正文。`/llms.txt` 提供按领域分组的链接，`/llms-full.txt` 提供全文。单篇处理结果用 `Accept: text/markdown` 或 `/llms.mdx/docs/architecture.md` 读取。
-- 原文保留 Git 相对路径。网页和模型正文中的知识库链接指向 `/docs` 下的阅读地址，其他仓库文件指向 GitHub。代码块内的示例保持原样。
-- 阅读站点只发布明确列出的文件，不需要业务登录或模型 Key。维护规则和知识站说明指向 GitHub。原文与模型输出都必须可公开审阅。
-
-站点实现参考 [Glowloom Workspace 16adf54](https://github.com/StephenQiu30/glowloom/tree/16adf54a21e6e5ea1b44427b7fdb1ccc736873ee/workspace)，使用同一作者的 MIT 许可。帧取的业务规则、实现映射、验收与检查单独维护。
+正文放在 `content/docs`，通过页头的 `title` 和 `description` 定义标题与描述。用 `meta.json` 排序。同级或下级文档链接以 `./` 开头，上级使用 `../`。搜索、目录和 Markdown 阅读由 Fumadocs 生成。

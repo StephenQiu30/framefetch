@@ -1,0 +1,5 @@
+{
+  "title": "产品与接口",
+  "icon": "Boxes",
+  "pages": ["requirement", "design", "prd"]
+}

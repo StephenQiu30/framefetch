@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
-  mkdtempDisposableSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -12,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
 import test from 'node:test';
-import { snapshot, read, repo } from './documents.mjs';
+import { read, workspace } from './documents.mjs';
 
 function linkErrors(root) {
   const paths = new Set(
@@ -29,8 +28,7 @@ function linkErrors(root) {
       .filter(Boolean),
   );
   const documents = [...paths].filter(
-    (file) =>
-      /^workspace\/.+\.mdx?$/.test(file) && existsSync(join(root, file)),
+    (file) => /^.+\.mdx?$/.test(file) && existsSync(join(root, file)),
   );
   const errors = [];
   const cache = new Map();
@@ -99,7 +97,7 @@ function linkErrors(root) {
       const dest = !raw
         ? file
         : raw.startsWith('/')
-          ? posix.join('workspace/public', raw)
+          ? posix.join('public', raw)
           : posix.join(posix.dirname(file), raw);
       // Git spelling is authoritative even on a case-insensitive filesystem.
       if (!paths.has(dest) || !existsSync(join(root, dest))) {
@@ -122,19 +120,19 @@ function linkErrors(root) {
 test('workspace collaboration rules and documentation links are reachable', () => {
   assert.match(read('CLAUDE.md'), /^@AGENTS\.md$/m);
   assert.ok(read('AGENTS.md').includes('content/'));
-  assert.deepEqual(linkErrors(repo), []);
+  assert.deepEqual(linkErrors(workspace), []);
 });
 
 test('link checks use Git spelling, handle encoded anchors, and ignore code examples', (t) => {
   const checkout = mkdtempSync(resolve(tmpdir(), 'framefetch-links-'));
   t.after(() => rmSync(checkout, { recursive: true, force: true }));
   execFileSync('git', ['init', '--quiet'], { cwd: checkout });
-  mkdirSync(resolve(checkout, 'workspace/content'), { recursive: true });
+  mkdirSync(resolve(checkout, 'content/docs'), { recursive: true });
   writeFileSync(
     resolve(checkout, 'README.md'),
     '# 运行\n\n## 读取 文件\n\n## 读取 文件\n\n<a id="custom"></a>\n',
   );
-  const doc = resolve(checkout, 'workspace/content/index.mdx');
+  const doc = resolve(checkout, 'content/docs/index.mdx');
   const validate = (contents) => {
     writeFileSync(doc, contents);
     return linkErrors(checkout);
@@ -165,43 +163,10 @@ test('link checks use Git spelling, handle encoded anchors, and ignore code exam
   for (let line = 1; line <= 6; line++)
     assert.ok(
       broken.some((error) =>
-        error.startsWith('workspace/content/index.mdx:' + line + ' '),
+        error.startsWith('content/docs/index.mdx:' + line + ' '),
       ),
       broken.join('\n'),
     );
-});
-
-test('a rebuild cannot remove files from the running knowledge service', () => {
-  const source = mkdtempDisposableSync(
-    resolve(tmpdir(), 'framefetch-fixture-'),
-  );
-  try {
-    for (const dir of ['.next/standalone/.next', '.next/static', 'public'])
-      mkdirSync(resolve(source.path, dir), { recursive: true });
-    for (const path of ['.next/BUILD_ID', '.next/standalone/.next/BUILD_ID'])
-      writeFileSync(resolve(source.path, path), 'first');
-    const assets = [
-      ['.next/standalone/server.js', 'server.js'],
-      ['.next/static/site.css', '.next/static/site.css'],
-      ['public/logo.svg', 'public/logo.svg'],
-    ];
-    for (const [file] of assets)
-      writeFileSync(resolve(source.path, file), 'old');
-    const app = snapshot(source.path);
-    try {
-      for (const [file, published] of assets) {
-        writeFileSync(resolve(source.path, file), 'new');
-        assert.equal(readFileSync(resolve(app.path, published), 'utf8'), 'old');
-      }
-    } finally {
-      app.remove();
-    }
-    assert.equal(existsSync(app.path), false);
-    writeFileSync(resolve(source.path, '.next/BUILD_ID'), 'second');
-    assert.throws(() => snapshot(source.path), /build/i);
-  } finally {
-    source.remove();
-  }
 });
 
 test('the knowledge service uses one loopback port and a non-root container user', () => {
@@ -212,6 +177,5 @@ test('the knowledge service uses one loopback port and a non-root container user
       pkg.scripts[command].includes('--hostname 127.0.0.1 --port ' + port),
     );
   }
-  assert.ok(read('app/layout.tsx').includes('http://127.0.0.1:' + port));
   assert.match(read('Dockerfile'), /^USER node$/m);
 });

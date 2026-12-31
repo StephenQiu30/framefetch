@@ -1,0 +1,5 @@
+{
+  "title": "账户与资源",
+  "icon": "UserRound",
+  "pages": ["requirement", "design", "prd"]
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Web体验",
+  "icon": "PanelsTopLeft",
+  "pages": ["requirement", "design", "prd"]
+}

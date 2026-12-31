@@ -1,0 +1,5 @@
+{
+  "title": "工作流编排",
+  "icon": "Workflow",
+  "pages": ["requirement", "design", "prd"]
+}

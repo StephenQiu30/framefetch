@@ -1,9 +1,4 @@
-import {
-  documentTitle,
-  pageSourceUrl,
-  resolvePageLink,
-  source,
-} from '@/lib/source';
+import { source } from '@/lib/source';
 import {
   DocsBody,
   DocsDescription,
@@ -13,49 +8,37 @@ import {
   ViewOptionsPopover,
 } from 'fumadocs-ui/layouts/spacious/page';
 import { notFound } from 'next/navigation';
-import ArticleLink from 'fumadocs-core/link';
 import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
-import { getPageImageUrl } from '@/lib/shared';
-
-export const dynamicParams = false;
+import { createRelativeLink } from 'fumadocs-ui/mdx';
+import { repository } from '@/lib/shared';
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const params = await props.params;
   const page = source.getPage(params.slug);
   if (!page) notFound();
 
-  const MDX = page.data.body;
+  const { body: MDX, toc } = await page.data.load();
   const markdownUrl = `${page.url}.md`;
-  const githubUrl = pageSourceUrl(page);
 
   return (
-    <DocsPage
-      toc={page.data.toc.filter((item) => item.depth > 1)}
-      full={page.data.full}
-    >
-      <DocsTitle>{documentTitle(page)}</DocsTitle>
-      <DocsDescription className="mb-0">
+    <DocsPage toc={toc} full={page.data.full}>
+      <DocsTitle>{page.data.title}</DocsTitle>
+      <DocsDescription className="mb-2">
         {page.data.description}
       </DocsDescription>
-      <div className="docs-actions flex flex-row gap-2 items-center border-b pb-6">
+      <div className="flex flex-row flex-wrap gap-2 items-center border-b pb-6 mb-4">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover
           markdownUrl={markdownUrl}
-          githubUrl={githubUrl}
-          pageUrl={githubUrl}
+          githubUrl={`${repository}/blob/main/workspace/content/docs/${encodeURI(page.path)}`}
         />
       </div>
-      <DocsBody>
+      <DocsBody className="text-fd-foreground/90">
         <MDX
           components={getMDXComponents({
-            h1: ({ id }) => (id ? <span id={id} /> : null),
-            a: ({ href, ...props }) => (
-              <ArticleLink
-                {...props}
-                href={href && resolvePageLink(page, href)}
-              />
-            ),
+            // this allows you to link to other pages with relative file paths
+            a: createRelativeLink(source, page),
           })}
         />
       </DocsBody>
@@ -65,8 +48,8 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
 
 export async function generateStaticParams() {
   return source
-    .generateParams()
-    .map(({ slug }) => ({ slug: slug.map(decodeURI) }));
+    .getPages()
+    .map(({ slugs }) => ({ slug: slugs.map(decodeURIComponent) }));
 }
 
 export async function generateMetadata(
@@ -77,10 +60,7 @@ export async function generateMetadata(
   if (!page) notFound();
 
   return {
-    title: documentTitle(page),
+    title: page.data.title,
     description: page.data.description,
-    openGraph: {
-      images: getPageImageUrl(page).url,
-    },
   };
 }

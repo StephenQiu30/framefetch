@@ -1,74 +1,29 @@
 @import 'tailwindcss';
-@import 'fumadocs-ui/css/shadcn.css';
+@import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/generated/spacious.css';
 @import 'fumadocs-ui/css/preset.css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/jetbrains-mono';
 
-@theme inline {
-  --font-sans:
-    var(--font-geist-sans), 'PingFang SC', 'Microsoft YaHei',
-    'Noto Sans CJK SC', sans-serif;
-  --font-mono: var(--font-geist-mono);
+@theme {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', monospace;
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --color-fd-primary: hsl(41 100% 40%);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --ring: oklch(0.556 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --color-fd-primary: #fff383;
+}
+
+body {
+  background-color: var(--color-fd-background);
 }
 
 html {
   scrollbar-gutter: stable;
-  font-family:
-    var(--font-geist-sans), 'PingFang SC', 'Microsoft YaHei',
-    'Noto Sans CJK SC', sans-serif;
 }
 
 html > body[data-scroll-locked] {
@@ -76,82 +31,7 @@ html > body[data-scroll-locked] {
   --removed-body-scroll-bar-size: 0px !important;
 }
 
-/* Long identifiers and formulas should wrap without changing preformatted code. */
-.prose :not(pre) > code {
-  overflow-wrap: anywhere;
-}
-
-.prose a {
-  overflow-wrap: anywhere;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
-}
-
-.prose p > a {
-  text-wrap: pretty;
-  word-break: keep-all;
-}
-
-.diagram {
-  max-width: 100%;
-  overflow: auto;
-  overscroll-behavior-inline: contain;
-}
-
-.diagram > svg {
-  margin-inline: auto;
-  height: auto;
-}
-
-.diagram[data-zoomed='true'] {
-  max-height: 70dvh;
-}
-
-.diagram[data-zoomed='true'] > svg {
-  min-width: max(56rem, 160%);
-}
-
-:focus-visible {
-  outline: 2px solid var(--foreground);
-  outline-offset: 3px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  #nd-page > .prose {
-    transition: opacity 180ms ease-out;
-
-    @starting-style {
-      opacity: 0.9;
-    }
-  }
-
-  .docs-actions button > svg {
-    transition:
-      scale 150ms ease-out,
-      rotate 180ms ease-out;
-  }
-
-  .docs-actions [aria-expanded='true'] > .lucide-chevron-down {
-    rotate: 180deg;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .docs-actions button:enabled:is(:hover, :focus-visible) > .lucide-copy {
-      scale: 1.08;
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #fd-spacious-layout,
-  #fd-spacious-layout *,
-  [data-base-ui-portal] * {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
-  }
-
-  #nd-page > nav a svg {
-    translate: none;
-  }
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }

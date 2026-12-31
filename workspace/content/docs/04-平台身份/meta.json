@@ -1,0 +1,5 @@
+{
+  "title": "平台身份",
+  "icon": "ShieldCheck",
+  "pages": ["requirement", "design", "prd"]
+}

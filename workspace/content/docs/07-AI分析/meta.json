@@ -1,0 +1,5 @@
+{
+  "title": "AI分析",
+  "icon": "Sparkles",
+  "pages": ["requirement", "design", "prd"]
+}

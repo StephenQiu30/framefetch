@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { posix } from 'node:path';
 import test from 'node:test';
-import { resolveMarkdownLinks } from '../lib/markdown-links.ts';
 import { documents, entries, read } from './documents.mjs';
 
 const pages = documents();
@@ -12,31 +11,8 @@ const suffix = {
   design: '设计',
   prd: '',
 };
-const index = files.get('content/index.mdx');
+const index = files.get('content/docs/index.mdx');
 const groups = [...index.body.matchAll(/^## (\d{2}) · (.+)$/gm)];
-
-test('model links preserve Markdown titles, labels, code and reference syntax', () => {
-  const sample = [
-    '[a.md](a.md "a.md") | [![图](b.svg)](c.md#图)',
-    '`[a.md](a.md)`',
-    '',
-    '[ref]: <d.md> "d.md"',
-    '',
-    '```markdown',
-    '[a.md](a.md)',
-    '```',
-  ];
-  assert.equal(
-    resolveMarkdownLinks(sample.join('\r\n'), (url) => '/docs/' + url),
-    [
-      '[a.md](/docs/a.md "a.md") | [![图](/docs/b.svg)](/docs/c.md#图)',
-      sample[1],
-      '',
-      '[ref]: </docs/d.md> "d.md"',
-      ...sample.slice(4),
-    ].join('\r\n'),
-  );
-});
 
 function metadata(dir) {
   const meta = JSON.parse(read(dir + '/meta.json'));
@@ -58,7 +34,7 @@ function checkDirectory(dir) {
     );
     const name = entry.name.replace(/\.mdx?$/, '');
     names.push(name);
-    if (file !== index.file && !stages.includes(name)) {
+    if (dir !== 'content/docs' && !stages.includes(name)) {
       const no = /^(\d{2})-[^/]+$/.exec(name)?.[1];
       assert.ok(
         no && !numbers.has(no),
@@ -79,54 +55,37 @@ function checkDirectory(dir) {
 }
 
 test('all folders and numbered files have explicit navigation', () => {
-  assert.deepEqual(metadata('.'), [
-    './content/index',
-    'ARCHITECTURE',
-    'PROJECT',
-    '...content',
+  assert.deepEqual(metadata('content/docs').slice(0, 3), [
+    'index',
+    'architecture',
+    'project',
   ]);
-  checkDirectory('content');
-  const modules = metadata('content').filter((n) => n !== 'index');
+  checkDirectory('content/docs');
+  const modules = metadata('content/docs').slice(3);
   assert.ok(modules.length > 0);
   assert.deepEqual(
     groups.map(([, id, name]) => id + '-' + name),
     modules,
   );
-  assert.equal(new Set(pages.map((p) => p.url)).size, pages.length);
 });
 
 test('every current document is discoverable under its own domain', () => {
   for (const [i, heading] of groups.entries()) {
-    const dir = 'content/' + heading[1] + '-' + heading[2] + '/';
+    const dir = 'content/docs/' + heading[1] + '-' + heading[2] + '/';
     const section = index.body.slice(heading.index, groups[i + 1]?.index);
     const links = [...section.matchAll(/\]\(([^)#]+\.md)(?:#[^)]*)?\)/g)].map(
-      ([, path]) => 'content/' + path,
+      ([, path]) => posix.join('content/docs', path),
     );
     const wanted = pages
-      .filter((p) => !p.archived && p.file.startsWith(dir))
+      .filter((p) => p.file.startsWith(dir))
       .map((p) => p.file);
     assert.ok(wanted.length, dir);
     assert.deepEqual(links.sort(), wanted.sort(), dir + ' index coverage');
   }
   for (const page of pages) {
-    assert.equal(
-      (page.body.match(/^# /gm) ?? []).length,
-      1,
-      page.file + ' needs one H1',
-    );
+    assert.match(page.header, /^title: \S.+$/m, page.file);
     assert.match(page.header, /^description: \S.+$/m, page.file);
-    assert.match(
-      page.body.trimStart(),
-      /^# /,
-      page.file + ' must start with its title',
-    );
-    const metaTitle = /^title: (.+)$/m.exec(page.header)?.[1];
-    if (metaTitle) assert.equal(metaTitle, page.title, page.file + ' title');
-    if (page.archived)
-      assert.ok(
-        !index.body.includes('](' + page.file.slice(8) + ')'),
-        page.file,
-      );
+    assert.doesNotMatch(page.body, /^# /m, page.file);
   }
 });
 
@@ -142,7 +101,7 @@ function verifyDesign(page) {
     page.file + ' status',
   );
   assert.equal(
-    page.archived,
+    Boolean(page.archived),
     /^status: archived$/m.test(page.header),
     page.file + ' archival state',
   );
@@ -220,7 +179,7 @@ function verifyTopic({ requirement, design, prd }) {
 function topics() {
   const grouped = new Map();
   for (const page of pages) {
-    const parts = page.file.split('/');
+    const parts = page.file.slice('content/'.length).split('/');
     if (parts.length !== 4) continue;
     const [root, domain, stage, base] = parts;
     assert.ok(stages.includes(stage), page.file);

@@ -1,0 +1,5 @@
+{
+  "title": "链接解析",
+  "icon": "Link",
+  "pages": ["requirement", "design", "prd"]
+}
