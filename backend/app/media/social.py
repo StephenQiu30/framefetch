@@ -25,7 +25,7 @@ X_HOSTS = (
 )
 _X_POST = re.compile(
     r"/(?:[A-Za-z0-9_]{1,15}|i/web)/status/([1-9][0-9]{0,19})"
-    r"(/video/[1-9][0-9]{0,2})?/?"
+    r"(?:/video/([1-9][0-9]{0,2}))?/?"
 )
 
 
@@ -107,14 +107,21 @@ def douyin_url(url: str) -> str:
     return "https://www.douyin.com/video/" + match[1]
 
 
-def x_post(url: str) -> str:
-    """Keep the post and attachment position, never an account or share token."""
+def x_target(url: str) -> tuple[str, int | None]:
+    """Read the original post ID and optional one-based attachment position."""
     parts = urlsplit(url)
     _share_query(parts, "s", "t", "ref_src", "source", "lang")
     match = _X_POST.fullmatch(parts.path)
     if (parts.hostname or "").rstrip(".") not in X_HOSTS or not match:
         raise Rejected("ambiguous_source")
-    return f"https://x.com/i/web/status/{match[1]}{match[2] or ''}"
+    return match[1], int(match[2]) if match[2] else None
+
+
+def x_post(url: str) -> str:
+    """Keep the post and attachment position, never an account or share token."""
+    post, position = x_target(url)
+    suffix = f"/video/{position}" if position else ""
+    return f"https://x.com/i/web/status/{post}{suffix}"
 
 
 PEERTUBE_UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"

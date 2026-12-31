@@ -28,6 +28,7 @@ class MediaFormat(TypedDict, total=False):
     filesize: int
     has_drm: bool
     fragments: bool
+    possibly_damaged: bool
 
 
 @dataclass(frozen=True)

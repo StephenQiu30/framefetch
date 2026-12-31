@@ -114,5 +114,13 @@ class YouTube:
         if str(info.get("id")) != url.partition("?v=")[2]:
             raise Rejected("context_changed")
         if info.get("formats"):
-            info = {**info, "formats": _original_audio(info["formats"])}
+            formats = _original_audio(info["formats"])
+            # yt-dlp demotes streams much shorter than the work. Keep that
+            # signal when the local selector reorders by height and frame rate.
+            for item in formats:
+                if item.get("preference") == -10 and "DAMAGED" in str(
+                    item.get("format_note", "")
+                ).split(", "):
+                    item["possibly_damaged"] = True
+            info = {**info, "formats": formats}
         return describe_public(info)

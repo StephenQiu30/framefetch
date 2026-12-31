@@ -103,6 +103,25 @@ class DouyinIE(UpstreamDouyinIE):
         result = super()._parse_aweme_video_app(
             {**aweme_detail, "video": permitted}
         )
+        # Only this one download item can attest that different hosts serve
+        # one file. Preserve its group before yt-dlp numbers duplicate labels.
+        uri = download.get("uri")
+        size = download.get("data_size")
+        if (
+            len(urls) > 1
+            and isinstance(uri, str)
+            and re.fullmatch(r"[A-Za-z0-9_-]+(?:/[A-Za-z0-9._-]+)*", uri)
+            and type(size) is int
+            and size > 0
+        ):
+            mirrors = set(urls)
+            for item in result.get("formats") or ():
+                if (
+                    item.get("url") in mirrors
+                    and item.get("filesize") == size
+                    and item.get("vcodec") != "none"
+                ):
+                    item["download_group"] = item.get("format_id")
         result["original_video_seconds"] = seconds
         return result
 
@@ -181,6 +200,11 @@ class Douyin:
             raise Rejected("context_changed")
         if not info.get("original_video_seconds"):
             raise Rejected("duration_unverified")
+        for item in info.get("formats") or ():
+            if group := item.pop("download_group", None):
+                # Scoped to this resolution. The common selector still checks
+                # the bound work, duration, track properties and exact size.
+                item["format_id"] = group
         return describe(
             info,
             work=f"douyin:{actual}",

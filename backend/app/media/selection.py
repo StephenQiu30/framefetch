@@ -28,20 +28,20 @@ def choose(
     ]
     audio = [
         f
-        for f in valid
+        for f in reversed(valid)
         if f.get("vcodec") == "none"
         and f.get("ext") in ("mp4", "m4a")
         and str(f.get("acodec", "")).startswith(("mp4a", "aac"))
     ]
+    # Prefer intact audio within the same selection and byte budget.
+    audio.sort(key=lambda track: bool(track.get("possibly_damaged")))
     choices = []
     oversized = False
     for index, video in enumerate(valid):
         if video.get("ext") != "mp4" or video.get("vcodec") == "none":
             continue
         split = video.get("acodec") == "none"
-        candidates = (
-            ([video, a] for a in reversed(audio)) if split else [[video]]
-        )
+        candidates = ([video, a] for a in audio) if split else [[video]]
         for tracks in candidates:
             if matches is not None and not matches(tracks):
                 continue
@@ -49,6 +49,7 @@ def choose(
                 oversized = True
                 continue
             rank = (
+                not any(t.get("possibly_damaged") for t in tracks),
                 video.get("height") or 0,
                 round(video.get("fps") or 0),
                 not split,

@@ -198,15 +198,21 @@ def test_youtube_upstream_selection_vs_local_filter(
             "formats": [dict(item) for item in formats],
         }
     )
+    describe = Mock(wraps=youtube.describe_public)
     choose = Mock(wraps=pipeline.choose)
     fetch = Mock(side_effect=AssertionError("network access"))
     monkeypatch.setattr(YoutubeIE, "_real_extract", extract)
     monkeypatch.setattr(YoutubeDL, "urlopen", fetch)
+    monkeypatch.setattr(youtube, "describe_public", describe)
     monkeypatch.setattr(pipeline, "choose", choose)
     result = pipeline.process(YT, tmp_path / "unused", 4096)
     extract.assert_called_once_with(YT)
     fetch.assert_not_called()
-    assert choose.call_count == local_calls
+    # Both upstream rejection and local elimination report format_unavailable.
+    assert describe.call_count == choose.call_count == local_calls
+    if local_calls:
+        assert len(describe.call_args.args[0]["formats"]) == len(formats)
+        assert len(choose.call_args.args[0]) == len(formats)
     if tracks:
         assert len(result["tracks"]) == tracks
     else:
