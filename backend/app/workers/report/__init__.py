@@ -1,1 +1,0 @@
-"""Independent report publication worker."""
