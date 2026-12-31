@@ -1,0 +1,72 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Transport fixture", "version": "1.0.0" },
+  "paths": {
+    "/api/examples": {
+      "post": {
+        "operationId": "createExample",
+        "tags": ["examples"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ExampleInput" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Example" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/examples/{id}": {
+      "get": {
+        "operationId": "getExample",
+        "tags": ["examples"],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          { "in": "query", "name": "details", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Example" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ExampleInput": {
+        "type": "object",
+        "required": ["label"],
+        "properties": { "label": { "type": "string" } }
+      },
+      "Example": {
+        "type": "object",
+        "required": ["id", "note"],
+        "properties": {
+          "id": { "type": "string" },
+          "note": { "type": "string", "nullable": true }
+        }
+      }
+    }
+  }
+}
