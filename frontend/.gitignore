@@ -10,9 +10,6 @@
 !.yarn/releases
 !.yarn/versions
 
-# testing
-/coverage
-
 # next.js
 /.next/
 /out/
@@ -40,6 +37,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Playwright
-/playwright-report/
-/test-results/
+# Local OpenAPI inputs and test output
+/openapi/*.json
+/tests/generated/

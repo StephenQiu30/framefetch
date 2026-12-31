@@ -4,3 +4,8 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+*.py[cod]
+.mypy_cache/
+.coverage*
+htmlcov/
+/tests/*-results.md

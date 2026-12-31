@@ -33,7 +33,7 @@ API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动
 
 根目录 `.env` 中的 `MEDIA_IMAGE_TARGET` 默认是 `standard`。标准镜像不带 Deno 和 EJS，YouTube 请求在本地返回 `runtime_unavailable`。需要验证匿名 YouTube 解析时，设置为 `youtube`，按上方步骤重新构建共享镜像并启动。恢复默认值后同样需要重新构建。切换前先等现有任务结束。
 
-候选镜像锁定 Deno 与本地 EJS，禁止按请求下载脚本。Worker 仅向媒体进程传递 `PATH`、`ALLOW_FAKE_DNS` 以及指向任务临时目录的 `XDG_CACHE_HOME`。解析前校验提取器识别结果、组件匹配与离线执行。依赖就绪后仍可能收到平台验证要求，详见[恢复对照记录](tests/recovery-results.md)。
+候选镜像锁定 Deno 与本地 EJS，禁止按请求下载脚本。Worker 仅向媒体进程传递 `PATH`、`ALLOW_FAKE_DNS` 以及指向任务临时目录的 `XDG_CACHE_HOME`。解析前校验提取器识别结果、组件匹配与离线执行。依赖就绪后仍可能收到平台验证要求。
 
 ## 复用已有环境
 
@@ -52,7 +52,7 @@ docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES
 
 ## 浏览器配对
 
-本机试点只允许本人保存 Framatube 的公开许可作品。默认 `PAIRING_ENABLED=0`，粘贴链接不依赖扩展。Chrome 配对不会取得任何平台账号权限。参见[设计与替代方案](../workspace/content/docs/04-平台身份/design/01-Chrome身份与配对设计.md)和[验收记录](tests/pairing-results.md)。
+本机试点只允许本人保存 Framatube 的公开许可作品。默认 `PAIRING_ENABLED=0`，粘贴链接不依赖扩展。Chrome 配对不会取得任何平台账号权限。参见[设计与替代方案](../workspace/content/docs/04-平台身份/design/01-Chrome身份与配对设计.md)。
 
 1. 在结构已核对的开发环境里，把根目录 `.env` 的 `PAIRING_ENABLED` 设为 `1`。按上方流程构建并启动完整 Compose 项目，API 和 Worker 必须使用相同开关和主机端口。只支持单个 API 进程。禁止配置公网入口、代理或跨设备转发。
 2. 在普通 Chrome 的 `chrome://extensions` 中启用开发者模式，选择「加载已解压的扩展程序」，指向仓库根目录的 [extension](../extension)。无需构建。只从自己信任的源码加载，核对扩展标识 `dmedgnnffgkbljdjmhaiacdihglgcghb`。清单中的公钥固定开发标识，不能用于验证源码签名。
@@ -116,9 +116,9 @@ ffmpeg -v error -xerror -i "$id.mp4" -f null -
 - PeerTube 首轮限 framatube.org 本地发布的公开许可作品。接受 `/w/短标识` 和 `/videos/watch/作品编号`。使用作品详情明确提供的完整 MP4 下载项，不解析分片。
 - 提交已知访问令牌、签名或 X 媒体直链会在入库前返回 422。该检查不能识别所有站点的私密参数，仍应只提交公开作品页。临时媒体下载地址不受提交规则影响。
 
-各入口的样本数、证据和未验证项见[跨平台验收](tests/social-results.md)。
-
 ## 验证与限制
+
+测试结果只输出到终端或仓库外的临时目录。仓库保留测试用例，不提交运行报告和工具缓存。
 
 在隔离的开发环境启动后执行。需要 FFmpeg 和 FFprobe。数据库测试使用外层回滚事务。测试库端口可通过 POSTGRES_PORT 指定，真实领取脚本通过 API_PORT 选择本机接口。
 

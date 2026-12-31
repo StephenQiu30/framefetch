@@ -19,7 +19,6 @@ export default defineConfig([
     'build/**',
     'next-env.d.ts',
     'src/api/generated/**',
-    'tests/generated/**',
     'test-results/**',
     'playwright-report/**',
   ]),

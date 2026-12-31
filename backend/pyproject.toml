@@ -26,3 +26,4 @@ extend-select = ["I", "B", "UP"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+addopts = "-p no:cacheprovider"

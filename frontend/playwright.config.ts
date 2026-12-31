@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
 const baseURL = 'http://127.0.0.1:32109';
@@ -6,6 +8,7 @@ process.env.FRAMEFETCH_TEST_KEY ??= randomBytes(24).toString('hex');
 
 export default defineConfig({
   testDir: './tests/browser',
+  outputDir: join(tmpdir(), 'framefetch-playwright-' + process.pid),
   workers: 2,
   use: {
     baseURL,

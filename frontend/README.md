@@ -25,19 +25,10 @@
 
 - `src/features/` 按访问、首页展示和下载流程划分职责。手写 TypeScript 遵循 Google 风格，依赖方向和工程检查见[前端工程设计](../workspace/content/docs/09-Web体验/design/02-前端工程设计.md)。
 - `src/components/ui/` 从 shadcn/ui 官方 Radix 注册表添加。光影、景深、入场和状态反馈来自 [React Bits 注册表](https://reactbits.dev/r/registry.json) 的 TS + Tailwind 版本，保留[原许可](src/components/react-bits/LICENSE.md)。首页使用 Threads 和 Gradient Waves 的静帧。工作台只用 Status Mark 反馈请求和任务状态，图形加载失败或减少动态效果时仍有文字提示。
-- `pnpm openapi:generate` 默认只从 `tests/fixtures/openapi.json` 生成测试客户端。传入已审查的本地 `OPENAPI_SCHEMA_PATH` 才更新 `src/api/generated/`。默认的 `pnpm openapi:check` 比对测试和业务两套产物。
-- 通过 Umi OpenAPI 生成提交与查询函数，使用 Axios 传输 JSON。Next.js 仅转发下载服务的提交、状态查询、文件领取。MP4 用浏览器原生下载和流式响应，页面不把发起领取当成保存成功。
-
-更新后端公开契约时，从仓库根目录使用已准备好的后端环境导出下列快照。先审阅接口、字段和媒体类型，再生成客户端。不要手工改生成目录。
-
-```sh
-(cd backend && .venv/bin/python -c 'import json; from app.main import app; print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))') > frontend/openapi/downloads.json
-cd frontend
-pnpm exec prettier --write openapi/downloads.json
-OPENAPI_SCHEMA_PATH=openapi/downloads.json pnpm openapi:generate
-pnpm openapi:check
-```
+- 在 `frontend` 运行 `pnpm exec openapi2ts`。参考 [Umi OpenAPI 官方说明](https://github.com/chenshuai2144/openapi2typescript)，CLI 自动加载 `openapi2ts.config.ts`，默认读取 `http://127.0.0.1:18111/openapi.json`。可通过环境变量 `FRAMEFETCH_API_ORIGIN` 指定已启动的下载服务，或用 `OPENAPI_SCHEMA_PATH` 指向受信任的临时 JSON 绝对路径。
+- 生成结果保留在 `src/api/generated/`，供应用和测试共用。核对生成日志和 Git 差异后执行 `pnpm check`。提交和查询通过 Axios 传输 JSON，MP4 由浏览器原生下载。缺少响应字段或文件媒体类型时先核对运行中的后端版本，禁止手改生成代码。
+- 契约快照、测试报告和缓存不进仓库。测试使用本机临时 HTTP 服务，不调用日常下载队列。
 
 ## 本地检查
 
-在本目录执行 `pnpm check` 检查 ESLint、类型、格式、生成差异、单元测试与生产构建。构建后执行 `PLAYWRIGHT_CHANNEL=chrome pnpm test:browser`。浏览器测试使用本机临时站点和隔离响应，不连接日常下载队列。assistant-ui 的 Thread 只在隔离测试中挂载，不接入模型。下载服务联调、外部平台抓取和实际文件验收各自记录证据。
+在本目录执行 `pnpm check` 检查 ESLint、类型、格式、单元测试与生产构建。构建后执行 `PLAYWRIGHT_CHANNEL=chrome pnpm test:browser`。浏览器测试使用本机临时站点和隔离响应，不连接日常下载队列。assistant-ui 的 Thread 只在隔离测试中挂载，不接入模型。下载服务联调、外部平台抓取和实际文件验收各自记录证据。
