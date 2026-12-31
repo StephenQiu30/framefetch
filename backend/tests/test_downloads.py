@@ -112,7 +112,9 @@ def test_storage_failure_has_bounded_retries(session, monkeypatch):
         raise storage.StorageError
 
     monkeypatch.setattr(
-        worker.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="{}")
+        worker.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(stdout='{"fingerprint":"fake"}'),
     )
     monkeypatch.setattr(storage, "store", unavailable)
     job = tasks.submit(LINK)
@@ -140,3 +142,51 @@ def test_unsupported_media(info):
         media.resolve(
             SimpleNamespace(extract_info=lambda *_args, **_kwargs: info), LINK
         )
+
+
+def test_retry_cannot_replace_work(session):
+    job = tasks.submit(LINK)
+    first = tasks.lookup(job).event_id
+    tasks.claim(job, first)
+    assert tasks.bind(job, first, "digest")
+    tasks.finish(
+        job, first, error="transient", stage="download", retryable=True
+    )
+    second = tasks.lookup(job).event_id
+    tasks.claim(job, second)
+    assert not tasks.bind(job, first, "stale")
+    assert not tasks.bind(job, second, "different")
+    assert tasks.lookup(job).error == "context_changed"
+
+
+def test_expiry_refresh_only_once(session):
+    job = tasks.submit(LINK)
+    for _ in range(2):
+        event = tasks.lookup(job).event_id
+        tasks.claim(job, event)
+        assert tasks.bind(job, event, "same")
+        tasks.finish(
+            job,
+            event,
+            error="address_expired",
+            stage="download",
+            retryable=True,
+        )
+    final = tasks.lookup(job)
+    assert final.status == "failed" and final.retries == 1
+    assert len(final.failures) == 2
+
+
+def test_no_retry_past_deadline(session):
+    job = tasks.submit(LINK)
+    event = tasks.lookup(job).event_id
+    tasks.claim(job, event)
+    tasks.finish(
+        job,
+        event,
+        error="rate_limited",
+        stage="resolve",
+        retryable=True,
+        delay=99999,
+    )
+    assert tasks.lookup(job).status == "failed"

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from uuid import UUID
 
@@ -23,34 +24,49 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
     """Keep temporary URLs, media bytes and tools out of the task module."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "video.mp4"
-        try:
-            child = subprocess.run(
-                [sys.executable, "-m", "app.media"],
-                input=json.dumps([url, str(path), settings.max_bytes]),
-                text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                env={
-                    "PATH": os.environ["PATH"],
-                    "ALLOW_FAKE_DNS": str(int(settings.allow_fake_dns)),
-                },
-                timeout=settings.timeout_seconds,
-                check=True,
-            )
-            evidence = json.loads(child.stdout)
-        except (subprocess.SubprocessError, ValueError, OSError):
-            tasks.finish(
-                job_id, event_id, error="media_interrupted", retryable=True
-            )
-            return
-        if "error" in evidence:
-            tasks.finish(job_id, event_id, **evidence)
-            return
+        deadline = time.monotonic() + settings.timeout_seconds
+        source = url
+        for stage in ("resolve", "download"):
+            try:
+                child = subprocess.run(
+                    [sys.executable, "-m", "app.media"],
+                    input=json.dumps([source, str(path), settings.max_bytes]),
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    env={
+                        "PATH": os.environ["PATH"],
+                        "ALLOW_FAKE_DNS": str(int(settings.allow_fake_dns)),
+                    },
+                    timeout=max(0, deadline - time.monotonic()),
+                    check=True,
+                )
+                evidence = json.loads(child.stdout)
+            except (subprocess.SubprocessError, ValueError, OSError):
+                tasks.finish(
+                    job_id,
+                    event_id,
+                    error="media_interrupted",
+                    retryable=True,
+                    stage=stage,
+                )
+                return
+            if "error" in evidence:
+                tasks.finish(job_id, event_id, **evidence)
+                return
+            if stage == "resolve":
+                if not tasks.bind(job_id, event_id, evidence["fingerprint"]):
+                    return
+                source = evidence
         try:
             receipt = storage.store(path, f"videos/{job_id}/{event_id}.mp4")
         except storage.StorageError:
             tasks.finish(
-                job_id, event_id, error="storage_failed", retryable=True
+                job_id,
+                event_id,
+                error="storage_failed",
+                retryable=True,
+                stage="storage",
             )
             return
         tasks.finish(job_id, event_id, result={**evidence, **receipt})

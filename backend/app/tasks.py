@@ -9,7 +9,7 @@ from app.config import settings
 from app.db import Event, Job, Session
 
 
-def _enqueue(db, job: Job) -> None:
+def _enqueue(db, job: Job, wait: int = 0) -> None:
     job.status = "queued"
     job.event_id = uuid4()
     job.deadline = None
@@ -19,7 +19,7 @@ def _enqueue(db, job: Job) -> None:
         Event(
             id=job.event_id,
             job_id=job.id,
-            available=func.now() + timedelta(seconds=delay),
+            available=func.now() + timedelta(seconds=max(wait, delay)),
         )
     )
 
@@ -53,12 +53,55 @@ def claim(job_id: UUID, event_id: UUID) -> str | None:
         return job.url
 
 
-def _fail(db, job: Job, reason: str, retryable: bool) -> None:
+def _active(db, job_id: UUID, event_id: UUID) -> Job | None:
+    job = db.get(Job, job_id, with_for_update=True)
+    if (
+        job
+        and job.status == "running"
+        and job.event_id == event_id
+        and job.deadline > db.scalar(select(func.clock_timestamp()))
+    ):
+        return job
+    return None
+
+
+def bind(job_id: UUID, event_id: UUID, selection: str) -> bool:
+    """Pin a non-secret selection digest before any media transfer."""
+    with Session.begin() as db:
+        job = _active(db, job_id, event_id)
+        if not job:
+            return False
+        if job.selection and job.selection != selection:
+            _fail(db, job, "context_changed", False, "select")
+            return False
+        job.selection = selection
+        return True
+
+
+def _fail(
+    db, job: Job, reason: str, retryable: bool, stage: str, delay: int = 0
+) -> None:
+    previous = job.failures or []
+    if reason == "address_expired" and any(
+        f["reason"] == reason for f in previous
+    ):
+        retryable = False
+    wait = max(delay, 2 ** (job.retries + 1))
+    if (
+        job.deadline
+        and reason != "expired"
+        and (
+            db.scalar(select(func.clock_timestamp())) + timedelta(seconds=wait)
+            >= job.deadline
+        )
+    ):
+        retryable = False
+    job.failures = [*previous, {"stage": stage, "reason": reason}]
     job.error = reason
     job.deadline = None
     if retryable and job.retries < settings.max_retries:
         job.retries += 1
-        _enqueue(db, job)
+        _enqueue(db, job, wait)
     else:
         job.status = "failed"
 
@@ -72,7 +115,7 @@ def recover() -> None:
             .with_for_update(skip_locked=True)
         )
         for job in db.scalars(expired):
-            _fail(db, job, "expired", True)
+            _fail(db, job, "expired", True, "execution")
 
 
 def finish(
@@ -82,19 +125,16 @@ def finish(
     result: dict | None = None,
     error: str | None = None,
     retryable: bool = False,
+    stage: str = "execution",
+    delay: int = 0,
 ) -> None:
     """Reject stale results and authorize only verified object receipts."""
     with Session.begin() as db:
-        job = db.get(Job, job_id, with_for_update=True)
-        if (
-            not job
-            or job.status != "running"
-            or job.event_id != event_id
-            or job.deadline <= db.scalar(select(func.clock_timestamp()))
-        ):
+        job = _active(db, job_id, event_id)
+        if not job:
             return
         if error:
-            _fail(db, job, error, retryable)
+            _fail(db, job, error, retryable, stage, delay)
         elif (
             not result
             or not result.get("key")
@@ -102,7 +142,7 @@ def finish(
             or result["sha256"] != result.get("stored_sha256")
             or result["size"] != result["stored_size"]
         ):
-            _fail(db, job, "object_mismatch", False)
+            _fail(db, job, "object_mismatch", False, "storage")
         else:
             job.result = result
             job.deadline = None

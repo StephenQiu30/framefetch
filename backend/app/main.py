@@ -50,6 +50,9 @@ def status(job_id: UUID) -> dict:
         "status": job.status,
         "retries": job.retries,
         "error": job.error,
+        "failures": job.failures or [],
+        "delivery": result.get("delivery"),
+        "fps": result.get("fps"),
         "result": {
             k: result[k]
             for k in ("size", "duration", "width", "height", "sha256")

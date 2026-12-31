@@ -1,65 +1,123 @@
-"""Single-file media pipeline executed without infrastructure credentials."""
+"""Resolve, transfer and verify media without infrastructure credentials."""
 
 import hashlib
 import json
 import math
 import subprocess
 import sys
+import time
+from email.utils import parsedate_to_datetime
+from fractions import Fraction
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import yt_dlp
 from yt_dlp.networking import Request
+from yt_dlp.networking.exceptions import HTTPError, TransportError
 
+from app.platforms import Rejected, canonical, evidence
+from app.selection import choose, fingerprint
 from app.sources import check_url, guard
 
 
-class Rejected(ValueError):
-    """A permanent rejection with a public reason code."""
+def expired(url: str) -> bool:
+    """Only trust explicit expiration times, never an HTTP status alone."""
+    query = parse_qs(urlsplit(url).query)
+    return any(
+        value.isascii()
+        and value.isdecimal()
+        and len(value) == 10
+        and int(value) <= time.time()
+        for key in ("expires", "expire", "deadline")
+        for value in query.get(key, [])
+    )
 
 
-def resolve(ydl: yt_dlp.YoutubeDL, url: str) -> dict:
-    """Require public metadata independent of probing the downloaded file."""
-    check_url(url)
+def resolve(
+    ydl: yt_dlp.YoutubeDL, url: str, limit: int = 512 * 1024**2
+) -> dict:
+    """Extract once, then choose a transferable specification."""
+    url = canonical(url)
     info = ydl.extract_info(url, download=False)
-    if (
-        not info
-        or info.get("entries") is not None
-        or info.get("is_live")
-        or info.get("has_drm")
-    ):
-        raise Rejected("unsupported_source")
-    if info.get("availability") not in (None, "public"):
-        raise Rejected("restricted")
-    if not info.get("duration"):
+    work, duration = evidence(ydl, info, url)
+    if not math.isfinite(duration) or duration <= 0:
         raise Rejected("duration_unverified")
-    if (
-        info.get("availability") != "public"
-        and info.get("extractor") != "archive.org"
-    ):
-        raise Rejected("visibility_unverified")
-    if (
-        info.get("protocol") not in ("http", "https")
-        or info.get("ext") != "mp4"
-    ):
-        raise Rejected("unsupported_format")
-    check_url(info["url"])
-    return info
+    formats = info.get("formats") or [info]
+    tracks = choose(formats, limit)
+    if not tracks:
+        raise Rejected("format_unavailable")
+    if any(expired(t["url"]) for t in tracks):
+        remaining = [
+            f for f in formats if f.get("url") and not expired(f["url"])
+        ]
+        alternative = choose(remaining, limit)
+        # Keep the original selection when no equivalent resource exists.
+        # The worker pins it before download() requests a refresh.
+        if alternative and fingerprint(
+            work, duration, alternative
+        ) == fingerprint(work, duration, tracks):
+            tracks = alternative
+    fields = ("url", "http_headers", "filesize", "height", "width", "fps")
+    return {
+        "fingerprint": fingerprint(work, duration, tracks),
+        "duration": duration,
+        "tracks": [{k: t.get(k) for k in fields} for t in tracks],
+    }
 
 
-def download(ydl: yt_dlp.YoutubeDL, info: dict, path: Path, limit: int) -> None:
-    """Stream exactly one selected resource within the configured limit."""
-    if (info.get("filesize") or 0) > limit:
-        raise Rejected("too_large")
-    request = Request(info["url"], headers=info.get("http_headers", {}))
-    with ydl.urlopen(request) as response, path.open("xb") as dest:
-        length = response.headers.get("Content-Length")
+def download(ydl, track: dict, path: Path, limit: int) -> int:
+    """Read one progressive HTTP resource without exceeding the shared limit."""
+    check_url(track["url"])
+    if expired(track["url"]):
+        raise Rejected("address_expired")
+    request = Request(track["url"], headers=track.get("http_headers") or {})
+    with ydl.urlopen(request) as response, path.open("xb") as out:
+        if response.status != 200:
+            raise Rejected("incomplete")
+        length = int(response.headers.get("Content-Length") or 0)
+        if max(length, track.get("filesize") or 0) > limit:
+            raise Rejected("too_large")
         while chunk := response.read(1024**2):
-            if dest.tell() + len(chunk) > limit:
+            if out.tell() + len(chunk) > limit:
                 raise Rejected("too_large")
-            dest.write(chunk)
-        for expected in (length, info.get("filesize")):
-            if expected and int(expected) != dest.tell():
-                raise Rejected("incomplete")
+            out.write(chunk)
+        if not out.tell() or any(
+            n and int(n) != out.tell() for n in (length, track.get("filesize"))
+        ):
+            raise Rejected("incomplete")
+        return out.tell()
+
+
+def combine(parts: list[Path], path: Path) -> None:
+    """Remux independent local tracks, preserving full length and codecs."""
+    if len(parts) == 1:
+        parts[0].rename(path)
+        return
+    inputs = []
+    for part in parts:
+        inputs.extend(
+            ["-protocol_whitelist", "file", "-f", "mov", "-i", str(part)]
+        )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-nostdin",
+            "-xerror",
+            *inputs,
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-c",
+            "copy",
+            "-movflags",
+            "+faststart",
+            str(path),
+        ],
+        check=True,
+    )
 
 
 def verify(path: Path, expected_duration: float) -> dict:
@@ -99,6 +157,16 @@ def verify(path: Path, expected_duration: float) -> dict:
             or abs(actual - expected_duration) > tolerance
         ):
             raise Rejected("duration_mismatch")
+    fps = float(Fraction(tracks["video"].get("avg_frame_rate", "0")))
+    if (
+        fps <= 0
+        or abs(
+            float(tracks["audio"].get("start_time", 0))
+            - float(tracks["video"].get("start_time", 0))
+        )
+        > 0.5
+    ):
+        raise Rejected("timeline_mismatch")
     subprocess.run(
         [
             "ffmpeg",
@@ -109,6 +177,10 @@ def verify(path: Path, expected_duration: float) -> dict:
             "0:v:0",
             "-map",
             "0:a:0",
+            "-fps_mode",
+            "passthrough",
+            "-enc_time_base:v",
+            "1:90000",
             "-f",
             "null",
             "-",
@@ -119,6 +191,7 @@ def verify(path: Path, expected_duration: float) -> dict:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     return {
         "duration": duration,
+        "fps": fps,
         "source_duration": expected_duration,
         "size": path.stat().st_size,
         "sha256": digest,
@@ -127,40 +200,130 @@ def verify(path: Path, expected_duration: float) -> dict:
     }
 
 
-def process(url: str, path: Path, limit: int) -> dict:
-    """Return only safe measurements and failure codes to the parent."""
+def classify(exc: Exception) -> dict:
+    """Translate upstream errors into safe reasons without emitting raw text."""
+    if isinstance(exc, Rejected):
+        return {"error": str(exc)}
+    cause = exc
+    if isinstance(exc, yt_dlp.utils.DownloadError) and exc.exc_info:
+        cause = getattr(exc.exc_info[1], "cause", None) or exc.exc_info[1]
+    if isinstance(cause, HTTPError):
+        if cause.status == 429:
+            delay = cause.response.headers.get("Retry-After", "")
+            if delay and not delay.isdecimal():
+                try:
+                    delay = str(
+                        max(
+                            0,
+                            math.ceil(
+                                parsedate_to_datetime(delay).timestamp()
+                                - time.time()
+                            ),
+                        )
+                    )
+                except (ValueError, TypeError, OverflowError):
+                    delay = ""
+            if delay.isdecimal() and len(delay) < 8:
+                return {
+                    "error": "rate_limited",
+                    "retryable": True,
+                    "delay": int(delay),
+                }
+            return {"error": "rate_limited"}
+        if cause.status >= 500 or cause.status == 408:
+            return {"error": "transient", "retryable": True}
+        if cause.status == 410:
+            return {"error": "content_unavailable"}
+    message = str(exc).lower()
+    for code, markers in (
+        ("challenge", ("not a bot", "captcha", "fresh cookies", "verify you")),
+        ("content_protected", ("drm", "supporter-only", "members-only")),
+        ("login_required", ("login required", "sign in to", "need to log in")),
+        ("runtime_unavailable", ("javascript runtime", "js runtime")),
+        ("format_unavailable", ("requested format", "no video formats")),
+        (
+            "content_unavailable",
+            ("video unavailable", "removed", "not available in your country"),
+        ),
+    ):
+        if any(m in message for m in markers):
+            return {"error": code}
+    if isinstance(cause, HTTPError):
+        return {
+            "error": "network_blocked"
+            if cause.status == 403
+            else "content_unavailable"
+        }
+    if isinstance(cause, (TransportError, TimeoutError, ConnectionError)):
+        return {"error": "transient", "retryable": True}
+    if isinstance(exc, subprocess.CalledProcessError):
+        return {"error": "invalid_media"}
+    if isinstance(exc, (PermissionError, ValueError)):
+        return {"error": "invalid_source"}
+    return {"error": "extractor_broken"}
+
+
+def process(source: str | dict, path: Path, limit: int) -> dict:
+    """Run one bounded operation. The coordinator owns persistence and retries."""
+    stage = "resolve" if isinstance(source, str) else "download"
     options = {
         "quiet": True,
         "no_warnings": True,
         "proxy": "",
-        "socket_timeout": 15,
+        "socket_timeout": 25,
         "cachedir": False,
         "playlistend": 2,
         "extract_flat": "in_playlist",
-        "format": "best[ext=mp4][protocol=https]/best[ext=mp4][protocol=http]",
+        "retries": 0,
+        "extractor_retries": 0,
+        "format": "bestvideo+bestaudio/best",
     }
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            info = resolve(ydl, url)
-            download(ydl, info, path, limit)
-        return verify(path, float(info["duration"]))
-    except Rejected as exc:
-        return {"error": str(exc)}
-    except subprocess.CalledProcessError:
-        return {"error": "invalid_media"}
-    except (ValueError, KeyError, PermissionError):
-        return {"error": "invalid_source"}
-    except yt_dlp.utils.DownloadError as exc:
-        cause = exc.exc_info[1] if exc.exc_info else None
-        return {
-            "error": "resolve_failed",
-            "retryable": isinstance(
-                getattr(cause, "cause", None),
-                yt_dlp.networking.exceptions.TransportError,
-            ),
-        }
-    except OSError:
-        return {"error": "transfer_failed", "retryable": True}
+            if isinstance(source, str):
+                return resolve(ydl, source, limit)
+            parts = []
+            for i, track in enumerate(source["tracks"]):
+                part = path.with_name(f"input{i}")
+                limit -= download(ydl, track, part, limit)
+                parts.append(part)
+        stage = "merge"
+        combine(parts, path)
+        stage = "verify"
+        result = verify(path, source["duration"])
+        video = source["tracks"][0]
+        if any(
+            video.get(k) and video[k] != result[k] for k in ("width", "height")
+        ):
+            raise Rejected("context_changed")
+        # Extractors may report nominal instead of average frame rates.
+        if video.get("fps") and not math.isclose(
+            video["fps"], result["fps"], rel_tol=0.05
+        ):
+            raise Rejected("context_changed")
+        return {**result, "delivery": "single" if len(parts) == 1 else "merged"}
+    except (
+        Rejected,
+        yt_dlp.utils.DownloadError,
+        yt_dlp.networking.exceptions.RequestError,
+        OSError,
+        KeyError,
+        ValueError,
+        subprocess.CalledProcessError,
+    ) as exc:
+        failure = classify(exc)
+        if failure["error"] == "address_expired":
+            failure["retryable"] = True
+        elif (
+            stage == "download"
+            and isinstance(exc, HTTPError)
+            and exc.status in (403, 410)
+            and expired(exc.response.url)
+        ):
+            failure = {"error": "address_expired", "retryable": True}
+        if failure["error"] == "format_unavailable":
+            stage = "select"
+        return {**failure, "stage": stage}
 
 
 if __name__ == "__main__":

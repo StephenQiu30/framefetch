@@ -43,6 +43,8 @@ class Job(Base):
     event_id: Mapped[UUID]
     deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retries: Mapped[int] = mapped_column(default=0)
+    selection: Mapped[str | None]
+    failures: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
     error: Mapped[str | None]
     result: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
 
