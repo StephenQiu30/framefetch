@@ -14,14 +14,16 @@ from uuid import UUID
 
 from confluent_kafka import Consumer
 
-from app import storage, tasks
-from app.config import TOPIC, settings
+from app.config import BrokerSettings, limits
+from app.db.session import check_database
+from app.services import storage, tasks
 
 logger = logging.getLogger(__name__)
 
 
 def execute(job_id: UUID, event_id: UUID, url: str) -> None:
     """Keep temporary URLs, media bytes and tools out of the task module."""
+    settings = limits()
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "video.mp4"
         deadline = time.monotonic() + settings.timeout_seconds
@@ -29,7 +31,7 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
         for stage in ("resolve", "download"):
             try:
                 child = subprocess.run(
-                    [sys.executable, "-m", "app.media"],
+                    [sys.executable, "-m", "app.media.pipeline"],
                     input=json.dumps([source, str(path), settings.max_bytes]),
                     text=True,
                     stdout=subprocess.PIPE,
@@ -74,18 +76,22 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
 
 def run() -> None:
     """Commit offsets only after the transactional claim."""
+    broker = BrokerSettings()
+    settings = limits()
+    storage.settings()
+    check_database()
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     consumer = Consumer(
         {
-            "bootstrap.servers": settings.kafka,
-            "group.id": TOPIC,
+            "bootstrap.servers": broker.kafka,
+            "group.id": broker.kafka_topic,
             "auto.offset.reset": "earliest",
             "enable.auto.commit": False,
             "max.poll.interval.ms": (settings.timeout_seconds + 180) * 1000,
         }
     )
-    consumer.subscribe([TOPIC])
+    consumer.subscribe([broker.kafka_topic])
     try:
         while not stop.is_set():
             tasks.recover()

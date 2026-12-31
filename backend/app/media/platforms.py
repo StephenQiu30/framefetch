@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from app.sources import check_url
+from app.media.sources import check_url
 
 
 class Rejected(ValueError):

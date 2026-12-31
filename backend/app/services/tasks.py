@@ -4,12 +4,14 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
-from app.config import settings
-from app.db import Event, Job, Session
+from app.config import limits
+from app.db.models import Event, Job
+from app.db.session import sessions
 
 
-def _enqueue(db, job: Job, wait: int = 0) -> None:
+def _enqueue(db: Session, job: Job, wait: int = 0) -> None:
     job.status = "queued"
     job.event_id = uuid4()
     job.deadline = None
@@ -26,7 +28,7 @@ def _enqueue(db, job: Job, wait: int = 0) -> None:
 
 def submit(url: str) -> UUID:
     """Persist the job and its notification together."""
-    with Session.begin() as db:
+    with sessions().begin() as db:
         job = Job(id=uuid4(), url=url, retries=0)
         db.add(job)
         _enqueue(db, job)
@@ -35,25 +37,25 @@ def submit(url: str) -> UUID:
 
 def lookup(job_id: UUID) -> Job | None:
     """Read a detached snapshot."""
-    with Session() as db:
+    with sessions().begin() as db:
         return db.get(Job, job_id)
 
 
 def claim(job_id: UUID, event_id: UUID) -> str | None:
     """Return the input only once for a given execution."""
-    with Session.begin() as db:
+    with sessions().begin() as db:
         job = db.get(Job, job_id, with_for_update=True)
         if not job or job.status != "queued" or job.event_id != event_id:
             return None
         job.status = "running"
         job.error = None
         job.deadline = func.clock_timestamp() + timedelta(
-            seconds=settings.timeout_seconds + 120
+            seconds=limits().timeout_seconds + 120
         )
         return job.url
 
 
-def _active(db, job_id: UUID, event_id: UUID) -> Job | None:
+def _active(db: Session, job_id: UUID, event_id: UUID) -> Job | None:
     job = db.get(Job, job_id, with_for_update=True)
     if (
         job
@@ -67,7 +69,7 @@ def _active(db, job_id: UUID, event_id: UUID) -> Job | None:
 
 def bind(job_id: UUID, event_id: UUID, selection: str) -> bool:
     """Pin a non-secret selection digest before any media transfer."""
-    with Session.begin() as db:
+    with sessions().begin() as db:
         job = _active(db, job_id, event_id)
         if not job:
             return False
@@ -79,7 +81,12 @@ def bind(job_id: UUID, event_id: UUID, selection: str) -> bool:
 
 
 def _fail(
-    db, job: Job, reason: str, retryable: bool, stage: str, delay: int = 0
+    db: Session,
+    job: Job,
+    reason: str,
+    retryable: bool,
+    stage: str,
+    delay: int = 0,
 ) -> None:
     previous = job.failures or []
     if reason == "address_expired" and any(
@@ -99,7 +106,7 @@ def _fail(
     job.failures = [*previous, {"stage": stage, "reason": reason}]
     job.error = reason
     job.deadline = None
-    if retryable and job.retries < settings.max_retries:
+    if retryable and job.retries < limits().max_retries:
         job.retries += 1
         _enqueue(db, job, wait)
     else:
@@ -108,7 +115,7 @@ def _fail(
 
 def recover() -> None:
     """Expire abandoned attempts even when Kafka offsets have advanced."""
-    with Session.begin() as db:
+    with sessions().begin() as db:
         expired = (
             select(Job)
             .where(Job.deadline < func.now())
@@ -129,7 +136,7 @@ def finish(
     delay: int = 0,
 ) -> None:
     """Reject stale results and authorize only verified object receipts."""
-    with Session.begin() as db:
+    with sessions().begin() as db:
         job = _active(db, job_id, event_id)
         if not job:
             return

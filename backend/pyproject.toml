@@ -3,8 +3,8 @@ name = "framefetch"
 dynamic = ["version"]
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi", "uvicorn", "pydantic-settings", "sqlalchemy", "psycopg[binary]",
-    "alembic", "confluent-kafka", "boto3", "yt-dlp",
+    "fastapi", "uvicorn", "pydantic-settings", "python-dotenv", "sqlalchemy", "psycopg[binary]",
+    "confluent-kafka", "boto3", "yt-dlp",
 ]
 
 [dependency-groups]

@@ -9,9 +9,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
-from app import media, sources, storage, tasks, worker
-from app.db import Event, Job, engine
+from app.config import Limits
+from app.db.models import Event, Job
+from app.db.session import engine
 from app.main import app
+from app.media import pipeline as media
+from app.media import sources
+from app.services import storage, tasks
+from app.workers import worker
 
 LINK = "https://example.org/video"
 
@@ -19,14 +24,14 @@ LINK = "https://example.org/video"
 @pytest.fixture
 def session(monkeypatch):
     """Never expose fixture messages to a running relay."""
-    with engine.connect() as conn:
+    with engine().connect() as conn:
         tx = conn.begin()
         sessions = sessionmaker(
             conn,
             expire_on_commit=False,
             join_transaction_mode="create_savepoint",
         )
-        monkeypatch.setattr(tasks, "Session", sessions)
+        monkeypatch.setattr(tasks, "sessions", lambda: sessions)
         try:
             yield sessions
         finally:
@@ -118,7 +123,7 @@ def test_storage_failure_has_bounded_retries(session, monkeypatch):
     )
     monkeypatch.setattr(storage, "store", unavailable)
     job = tasks.submit(LINK)
-    for _ in range(tasks.settings.max_retries + 1):
+    for _ in range(Limits().max_retries + 1):
         event = tasks.lookup(job).event_id
         assert tasks.claim(job, event) == LINK
         worker.execute(job, event, LINK)
@@ -190,3 +195,60 @@ def test_no_retry_past_deadline(session):
         delay=99999,
     )
     assert tasks.lookup(job).status == "failed"
+
+
+def test_file_receipt_and_unavailable_object(session, monkeypatch):
+    """Serving errors never revoke a committed result or expose private keys."""
+    from io import BytesIO
+    from uuid import UUID, uuid4
+
+    from botocore.response import StreamingBody
+
+    async def request():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as api:
+            path = "/api/downloads"
+            assert (await api.get(f"{path}/{uuid4()}")).status_code == 404
+            response = await api.post(path, json={"url": LINK})
+            assert response.status_code == 202
+            job = UUID(response.json()["id"])
+            path = f"{path}/{job}"
+            file = path + "/file"
+            assert (await api.get(file)).status_code == 409
+            event = tasks.lookup(job).event_id
+            assert tasks.claim(job, event) == LINK
+            tasks.finish(
+                job,
+                event,
+                result={
+                    "key": "private-key",
+                    "size": 3,
+                    "stored_size": 3,
+                    "duration": 5.0,
+                    "height": 360,
+                    "width": 640,
+                    "sha256": "digest",
+                    "stored_sha256": "digest",
+                },
+            )
+            monkeypatch.setattr(
+                storage, "read", lambda _: StreamingBody(BytesIO(b"abc"), 3)
+            )
+            received = await api.get(file)
+            assert received.content == b"abc"
+            assert received.headers["content-type"] == "video/mp4"
+
+            def unavailable(_):
+                raise storage.StorageError
+
+            monkeypatch.setattr(storage, "read", unavailable)
+            assert (await api.get(file)).status_code == 503
+            current = await api.get(path)
+            assert current.json()["status"] == "completed"
+            assert current.json()["delivery"] is None
+            assert (
+                "private-key" not in current.text and LINK not in current.text
+            )
+
+    asyncio.run(request())

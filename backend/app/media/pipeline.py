@@ -15,9 +15,9 @@ import yt_dlp
 from yt_dlp.networking import Request
 from yt_dlp.networking.exceptions import HTTPError, TransportError
 
-from app.platforms import Rejected, canonical, evidence
-from app.selection import choose, fingerprint
-from app.sources import check_url, guard
+from app.media.platforms import Rejected, canonical, evidence
+from app.media.selection import choose, fingerprint
+from app.media.sources import check_url, guard
 
 
 def expired(url: str) -> bool:

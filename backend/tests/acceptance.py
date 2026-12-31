@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -115,7 +116,13 @@ if __name__ == "__main__":
     parser.add_argument("id", type=UUID)
     parser.add_argument("duration", type=float)
     args = parser.parse_args()
+    from dotenv import dotenv_values
+
+    env = dotenv_values(Path(__file__).resolve().parents[2] / ".env")
+    port = int(os.environ.get("API_PORT") or env["API_PORT"])
     with httpx.Client(
-        base_url="http://127.0.0.1:18111/api/downloads/", timeout=90
+        base_url=f"http://127.0.0.1:{port}/api/downloads/",
+        timeout=90,
+        trust_env=False,
     ) as client:
         print(json.dumps(check(client, args.id, args.duration)))

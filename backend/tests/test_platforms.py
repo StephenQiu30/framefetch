@@ -7,7 +7,8 @@ import pytest
 from yt_dlp.networking import Response
 from yt_dlp.networking.exceptions import HTTPError
 
-from app import media, platforms, selection
+from app.media import pipeline as media
+from app.media import platforms, selection
 
 BV = "BV1Nx411v76c"
 VIDEO = {

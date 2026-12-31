@@ -7,12 +7,18 @@ from pathlib import Path
 
 import boto3
 from boto3.exceptions import S3UploadFailedError
+from botocore.client import BaseClient
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
+from botocore.response import StreamingBody
 
-from app.config import settings
+from app.config import StorageSettings
 
-BUCKET = "framefetch"
+
+@lru_cache
+def settings() -> StorageSettings:
+    """Validate storage credentials before starting the API or worker."""
+    return StorageSettings()
 
 
 class StorageError(Exception):
@@ -20,29 +26,36 @@ class StorageError(Exception):
 
 
 @lru_cache
-def client():
+def client() -> BaseClient:
     """Connect to the local S3-compatible store."""
-    s3 = boto3.client(
+    return boto3.client(
         "s3",
-        endpoint_url=settings.s3_url,
-        aws_access_key_id="framefetch",
-        aws_secret_access_key=settings.minio_root_password,
+        endpoint_url=str(settings().s3_url),
+        aws_access_key_id=settings().minio_root_user,
+        aws_secret_access_key=settings().minio_root_password.get_secret_value(),
         region_name="us-east-1",
         config=Config(
             connect_timeout=3, read_timeout=12, retries={"max_attempts": 1}
         ),
     )
+
+
+@lru_cache
+def _ensure_bucket() -> None:
+    """Only the writer provisions the private destination."""
+    s3 = client()
     try:
-        s3.create_bucket(Bucket=BUCKET)
+        s3.create_bucket(Bucket=settings().minio_bucket)
     except s3.exceptions.BucketAlreadyOwnedByYou:
         pass
-    return s3
 
 
-def read(key: str):
+def read(key: str) -> StreamingBody:
     """Stream an object without exposing credentials."""
     try:
-        return client().get_object(Bucket=BUCKET, Key=key)["Body"]
+        return client().get_object(Bucket=settings().minio_bucket, Key=key)[
+            "Body"
+        ]
     except (BotoCoreError, ClientError, OSError) as exc:
         raise StorageError from exc
 
@@ -50,8 +63,12 @@ def read(key: str):
 def store(path: Path, key: str) -> dict:
     """Report independent measurements from an actual object read."""
     try:
+        _ensure_bucket()
         client().upload_file(
-            str(path), BUCKET, key, ExtraArgs={"ContentType": "video/mp4"}
+            str(path),
+            settings().minio_bucket,
+            key,
+            ExtraArgs={"ContentType": "video/mp4"},
         )
         digest = hashlib.sha256()
         size = 0

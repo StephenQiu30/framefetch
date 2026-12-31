@@ -2,22 +2,47 @@
 
 面向可信本机的开发环境。只提交本人有权保存的公开单视频。服务无鉴权，原始链接保存在 PostgreSQL，请勿提交含私人信息或凭据的地址，也不要将端口转发到公网。
 
-## 启动
+## 工程边界
 
-从 backend 目录执行。需要 Docker Compose 和 OpenSSL。首次生成凭据后保留 .env，避免与持久卷中的口令不一致。
+- `app/main.py` 只装配 FastAPI 和启动检查，`app/routers/downloads.py` 提供提交、查询和领取。`app/schemas.py` 统一定义 HTTP 请求、回执、状态和错误模型。
+- `schema.sql` 是唯一建库定义。`app/db/` 提供连接与映射，`app/services/tasks.py` 独占任务状态写入。PostgreSQL 中已提交的记录决定能否领取，Kafka 消息和 MinIO 对象不能单独证明成功。
+- `app/workers/` 包含 Relay 和 Worker。媒体处理在 `app.media.pipeline` 子进程执行，保留现有站点规则、选流和网络检查。`app/services/storage.py` 负责对象存取与回读。
+- `app/config.py` 按进程校验配置。容器只接收所需变量，Relay 不接收对象凭据。媒体子进程只继承可执行文件路径与网络检查开关。
+
+## 从仓库根目录启动
+
+使用 Docker Compose、uv 和 Python。新环境先在根目录准备配置，已有环境先阅读下方切换步骤。所有命令从仓库根目录执行。
 
 ```sh
-test -f .env || sh init-env.sh
-docker compose build migrate
+test -f .env || (umask 077 && cp .env.example .env)
+```
+
+在根目录 `.env` 填写不同的强随机密码 `POSTGRES_PASSWORD` 和 `MINIO_ROOT_PASSWORD`。不要提交真实配置。宿主机连接使用 DB_HOST 和 POSTGRES_PORT，容器内部固定使用 postgres:5432。模板里的 Kafka 和 MinIO 地址用于 Compose 网络。本机已有同名环境变量会影响 Compose，先解决冲突再启动。
+
+```sh
+(cd backend && uv sync --frozen --python 3.12 && uv run --frozen python -m app.config)
+docker compose config --quiet
+docker compose build api
 docker compose up -d
 docker compose ps -a
 ```
 
-migrate 一次性执行 Alembic，正常完成后退出。API、relay、worker 共用构建产物。PostgreSQL 映射到本机 15439，Kafka 和 MinIO 仅供容器网络访问。用 docker compose stop 停止。源码变更后重复构建与启动步骤。
+API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动。默认只向本机开放 API 和 PostgreSQL，停止使用 `docker compose stop`。启动时若数据库结构不兼容，三个进程会拒绝工作。只查看必要的脱敏错误，避免输出完整环境变量。
+
+## 复用已有环境
+
+1. 保留原配置和可恢复备份。旧的 `backend/.env` 不再自动加载，将原凭据和必要开关填入根目录 `.env`。不要覆盖已有值或生成新口令替代原口令。确认默认项目名 `framefetch-mvp` 和卷 `framefetch-mvp_pg`、`framefetch-mvp_broker`、`framefetch-mvp_objects` 与实际环境一致。核实数据库、桶、Kafka 主题与同名消费组。
+2. PostgreSQL 仅在全新数据目录中加载只读挂载的 `backend/schema.sql`。旧卷不会自动补表。切换前，在独立项目和端口启动全新 PostgreSQL 作为参考，对两个实例分别执行下面的只读导出，将输出保存到不同文件并比较。只忽略导出工具生成的随机会话标识。表、列、默认值、约束或索引存在差异时停止切换。原迁移工具的元数据表可以保留。
+
+```sh
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges -t downloads -t outbox'
+```
+
+3. 结构相符后再停止原应用进程，避免两套消费者同时运行。按根目录入口启动，核对待发事件、任务和已完成文件。若上一次初始化中断或目标卷、记录、摘要不符，停止新入口并复核原配置和备份。禁止删卷或自动改表。应用启动检查覆盖所需列、类型、空值与必要约束名称，完整定义以切换前的结构对照为准。
 
 ## 使用
 
-访问 [本机接口文档](http://127.0.0.1:18111/docs)。下例使用 Internet Archive 的公开预告片，会创建真实任务、占用带宽并保留文件。
+以下命令使用模板默认端口。访问 [本机接口文档](http://127.0.0.1:18111/docs)。下例使用 Internet Archive 的公开预告片，会创建真实任务、占用带宽并保留文件。
 
 ```sh
 api=http://127.0.0.1:18111/api/downloads
@@ -38,24 +63,20 @@ ffmpeg -v error -xerror -i "$id.mp4" -f null -
 - 选流优先清晰度和帧率，同规格优先已有音画的 MP4。也接受可直接下载的独立 MP4 视频与 AAC 音轨，以 FFmpeg 无损封装。只处理 HTTP(S) 完整资源，不处理分片清单、登录或平台挑战。
 - 任务在传输前记录作品与规格摘要。可恢复错误仍走原 Outbox，禁止跨重试换作品或降级。明确过期允许一次刷新，普通 403 不触发刷新。有效限流等待不超过剩余预算才重试。
 - 查询结果中的 delivery 表示 single 或 merged，fps 是实测平均帧率。failures 只含执行阶段和失败码。challenge 表示平台要求额外交互，content_protected 表示不可交付，context_changed 表示来源或规格改变。不能仅凭错误码推定平台已支持。
-- 迁移在 downloads 上新增可空 selection 与 failures，兼容已有成功任务。临时下载地址和请求头只在本次处理进程的内存与管道内传递。不要将原始任务链接作为日志或验收报告内容。
+- downloads 保留可空的 selection 与 failures，兼容已有成功任务。临时下载地址和请求头只在本次处理进程的内存与管道内传递。不要将原始任务链接作为日志或验收报告内容。
 
 ## 验证与限制
 
-在本地 Compose 启动后执行。测试需要 uv 和 Python，数据库测试使用外层回滚事务。
+在隔离的开发环境启动后执行。需要 FFmpeg 和 FFprobe。数据库测试使用外层回滚事务。测试库端口可通过 POSTGRES_PORT 指定，真实领取脚本通过 API_PORT 选择本机接口。
 
 ```sh
-uv sync --frozen --python 3.12
-uv run ruff check
-uv run ruff format --check
-uv run pytest -q
-uv run alembic check
+(cd backend && uv run --frozen ruff check && uv run --frozen ruff format --check && uv run --frozen pytest -q)
 ```
 
 对已受理的任务执行下列验收。第二个参数为独立原长（秒），此处仅适用于上方预告片。脚本重新领取文件，核对字节数、SHA-256、音画轨、时长、分辨率，并执行全片解码与首中尾定位。它无法代替真实设备播放或人工核对作品内容。
 
 ```sh
-uv run python tests/acceptance.py "$id" 32.54
+(cd backend && uv run --frozen python tests/acceptance.py "$id" 32.54)
 ```
 
 - 单个任务的输入字节上限由所有音画轨共享。独立音画合并时需要额外的临时磁盘空间，建议按输入总量的两倍以上预留。来源访问权由自用者核实。
