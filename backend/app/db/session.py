@@ -6,7 +6,7 @@ from sqlalchemy import URL, Engine, create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 from app.config import DatabaseSettings
-from app.db.models import Event, Job
+from app.db.models import BrowserAction, BrowserPair, Event, Job
 
 
 @cache
@@ -42,7 +42,7 @@ def check_database() -> None:
     """
     with engine().connect() as conn:
         inspector = inspect(conn)
-        for model in (Job, Event):
+        for model in (Job, Event, BrowserPair, BrowserAction):
             table = model.__table__
             columns = {c["name"]: c for c in inspector.get_columns(table.name)}
             for column in table.columns:
@@ -65,14 +65,26 @@ def check_database() -> None:
             "downloads_status_check",
             "outbox_pkey",
             "outbox_job_id_fkey",
+            "browser_pairs_pkey",
+            "browser_pairs_digest_key",
+            "browser_actions_pkey",
+            "browser_actions_pair_id_fkey",
+            "browser_actions_job_id_key",
+            "browser_actions_job_id_fkey",
         }
         present = conn.scalars(
             text("""
             SELECT conname FROM pg_constraint
-            WHERE conrelid IN ('downloads'::regclass, 'outbox'::regclass)
+            WHERE conrelid IN ('downloads'::regclass, 'outbox'::regclass,
+                 'browser_pairs'::regclass, 'browser_actions'::regclass)
               AND convalidated
         """)
         )
         missing = required.difference(present)
         if missing:
             raise RuntimeError(f"Missing constraints: {sorted(missing)}")
+        if not any(
+            index["name"] == "browser_actions_pending" and index["unique"]
+            for index in inspector.get_indexes("browser_actions")
+        ):
+            raise RuntimeError("Missing unique pending confirmation index")

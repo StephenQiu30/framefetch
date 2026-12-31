@@ -69,6 +69,7 @@ class HostSettings(Settings):
     """Local port exposed by Compose."""
 
     api_port: int = Field(ge=1, le=65535)
+    pairing_enabled: bool = False
     media_image_target: Literal["standard", "youtube"] = "standard"
 
 

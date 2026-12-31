@@ -9,10 +9,9 @@ from urllib.parse import urlsplit
 from yt_dlp import YoutubeDL
 
 from app.media.contracts import MediaFormat, MediaInfo, Rejected
+from app.media.social import PEERTUBE_ID, PEERTUBE_UUID
 
 HOSTS = ("framatube.org",)
-_UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
-_SHORT = r"[a-km-zA-HJ-NP-Z1-9]{22}"
 
 
 def _id(video: dict, key: str) -> int | None:
@@ -78,10 +77,12 @@ class PeerTube:
     def resolve(self, url: str) -> MediaInfo:
         entry = urlsplit(url)
         host = (entry.hostname or "").rstrip(".")
-        match = re.fullmatch(
-            rf"/(?:w|videos/watch)/({_SHORT}|{_UUID})/?", entry.path
-        )
-        if not match or host not in HOSTS:
+        match = re.fullmatch(r"/(?:w|videos/watch)/([^/]+)/?", entry.path)
+        if (
+            not match
+            or host not in HOSTS
+            or not re.fullmatch(PEERTUBE_ID, match[1])
+        ):
             raise Rejected("ambiguous_source")
         origin = f"https://{host}"
         endpoint = f"{origin}/api/v1/videos/{match[1]}"
@@ -93,11 +94,13 @@ class PeerTube:
             raise Rejected("resolve_failed")
         uid = video.get("uuid")
         expected = (
-            uid if re.fullmatch(_UUID, match[1]) else video.get("shortUUID")
+            uid
+            if re.fullmatch(PEERTUBE_UUID, match[1])
+            else video.get("shortUUID")
         )
         if (
             not isinstance(uid, str)
-            or not re.fullmatch(_UUID, uid)
+            or not re.fullmatch(PEERTUBE_UUID, uid)
             or match[1] != expected
             or video.get("url") != f"{origin}/videos/watch/{uid}"
         ):

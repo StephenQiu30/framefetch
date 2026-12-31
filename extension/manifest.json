@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "帧取 · 本机配对",
+  "version": "0.1",
+  "description": "仅在你确认后，将当前 Framatube 作品标识交给本机帧取服务。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtuXbqM8LDkge76JysYhChjXYiXrK6cAlClR5DEPuGGaEZEKpZQfQQqM9B6S2y/Kf18wpklQLT71iYgbhDFqE6bGm1iU8dYKsVS7dFznaYkrMs3MIy6jecyxjFJ5hDzLFTAWTFxMXwHhq8kZ0XaniX4y7Lutf+0vCcYTd8qRN6m0izmWt5/n/rLH0bmSuMvg0IMPGxQv71hjJ4NIKy1tQLCwL/255wKUuJEETcpKBpFYDoUAjMBYLin18af2dQ1AAM7su1T1aP37L3WDlrer7aUZxQjJLrryDIyfUuTro6+/uA/D8BFB1UXroStPrMgqzBsPGsnQ/2PwxowgZnp8TsQIDAQAB",
+  "permissions": ["activeTab", "storage"],
+  "optional_host_permissions": ["http://127.0.0.1/*"],
+  "incognito": "not_allowed",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "帧取 · 确认当前作品",
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

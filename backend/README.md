@@ -1,6 +1,6 @@
 # Framefetch 单视频下载服务
 
-面向可信本机的开发环境。只提交本人有权保存的公开单视频。服务无鉴权，原始链接保存在 PostgreSQL，请勿提交含私人信息或凭据的地址，也不要将端口转发到公网。
+面向可信本机的开发环境。只提交本人有权保存的公开单视频。普通下载接口无鉴权，原始链接保存在 PostgreSQL，请勿提交含私人信息或凭据的地址，也不要将端口转发到公网。可选的[浏览器配对](#浏览器配对)有独立鉴权。
 
 ## 工程边界
 
@@ -27,7 +27,7 @@ docker compose up -d
 docker compose ps -a
 ```
 
-API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动。默认只向本机开放 API 和 PostgreSQL，停止使用 `docker compose stop`。启动时若数据库结构不兼容，三个进程会拒绝工作。只查看必要的脱敏错误，避免输出完整环境变量。
+API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动。默认只向本机开放 API 和 PostgreSQL，停止使用 `docker compose stop`。Relay 和 Worker 等待 Kafka 能列出主题后启动。启动时若数据库结构不兼容，三个进程会拒绝工作。只查看必要的脱敏错误，避免输出完整环境变量。Compose 关闭 API 访问日志与代理头解析，避免记录带有私人参数的错误请求。
 
 ### 可选的 YouTube 执行环境
 
@@ -41,10 +41,37 @@ API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动
 2. PostgreSQL 仅在全新数据目录中加载只读挂载的 `backend/schema.sql`。旧卷不会自动补表。切换前，在独立项目和端口启动全新 PostgreSQL 作为参考，对两个实例分别执行下面的只读导出，将输出保存到不同文件并比较。只忽略导出工具生成的随机会话标识。表、列、默认值、约束或索引存在差异时停止切换。原迁移工具的元数据表可以保留。
 
 ```sh
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges -t downloads -t outbox'
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges -t downloads -t outbox -t browser_pairs -t browser_actions'
 ```
 
 3. 结构相符后再停止原应用进程，避免两套消费者同时运行。按根目录入口启动，核对待发事件、任务和已完成文件。若上一次初始化中断或目标卷、记录、摘要不符，停止新入口并复核原配置和备份。禁止删卷或自动改表。应用启动检查覆盖所需列、类型、空值与必要约束名称，完整定义以切换前的结构对照为准。
+
+当前 `schema.sql` 新增 `browser_pairs` 和 `browser_actions`。旧卷中只有 downloads 和 outbox 时，不能直接更换镜像。即使关闭扩展，Worker 也必须能判断任务是否曾经绑定授权。请使用全新独立项目及端口试用，原卷保留。已有数据的结构变更需要单独审查和授权。
+
+若原项目仍在运行，可在单独的本机签出目录按模板填写根目录 `.env`，选择两个空闲的宿主机端口，并在其中设置独立的 `COMPOSE_PROJECT_NAME`，例如 `framefetch-pairing`。启用前运行 `docker compose config --quiet`，用 `docker compose ps -a` 检查项目确实独立。不要复用原项目名、外部数据库或外部消息主题。在同一目录执行下方签发和撤销命令。
+
+## 浏览器配对
+
+本机试点只允许本人保存 Framatube 的公开许可作品。默认 `PAIRING_ENABLED=0`，粘贴链接不依赖扩展。Chrome 配对不会取得任何平台账号权限。参见[设计与替代方案](../workspace/content/docs/04-平台身份/design/01-Chrome身份与配对设计.md)和[验收记录](tests/pairing-results.md)。
+
+1. 在结构已核对的开发环境里，把根目录 `.env` 的 `PAIRING_ENABLED` 设为 `1`。按上方流程构建并启动完整 Compose 项目，API 和 Worker 必须使用相同开关和主机端口。只支持单个 API 进程。禁止配置公网入口、代理或跨设备转发。
+2. 在普通 Chrome 的 `chrome://extensions` 中启用开发者模式，选择「加载已解压的扩展程序」，指向仓库根目录的 [extension](../extension)。无需构建。只从自己信任的源码加载，核对扩展标识 `dmedgnnffgkbljdjmhaiacdihglgcghb`。清单中的公钥固定开发标识，不能用于验证源码签名。
+3. 打开一部作品，点击帧取图标，按需允许访问 `127.0.0.1`。授权关闭弹窗时再点一次图标。拒绝访问不会提交配对码。使用下方本机管理命令生成配对码，粘贴进扩展，核对端口与当前实例一致后连接。不要将终端输出发到聊天、工单或日志。
+
+```sh
+docker compose exec api python -m app.pairing issue
+```
+
+4. 在作品页点击「准备保存当前作品」。核对当前编号、用途和期限后选择「确认保存这部作品」或「取消」。确认前不会创建下载。重新打开弹窗会复核连接并丢弃未提交的请求。请求中断时先看「最近一次任务」，不要直接再次提交。可保留任务编号，刷新结果后点击「领取 MP4」。文件走原下载接口。
+5. 点击「断开连接」撤销当前连接。浏览器退出、扩展停用或重载会清除本机的会话材料，服务端仍可能在截止前继续已确认的操作。断网时本地断开不能保证服务端收到撤销。需要立即停用、关闭开关或无法找回浏览器时，先在本机执行以下命令撤销**所有**连接和未兑换配对码。关闭开关后重新创建 API 和 Worker。
+
+```sh
+docker compose exec api python -m app.pairing revoke
+```
+
+邀请两分钟有效，五次错误兑换后作废。连接十五分钟，确认一分钟，均不续期。只使用回环上的固定 POST 入口，拒绝未知字段、转发目标、重定向和超过 1 KiB 的请求。只有本机管理命令能签发配对码。不得将 `/api/pairing` 转发到工作台或添加到公开客户端。扩展仅保存会话内连接材料，不读取登录凭据。
+
+下载与 Outbox 在同一事务内创建，重放确认只能取原回执。Worker 在认领、选流、入库前复核连接，文件通过检查后再次核实平台许可和规格。撤销不能中断已经发出的网络请求。撤销先提交时不会登记文件，尚未关联成功任务的私有对象不能领取。成品先登记后断开仍可通过原任务编号领取。
 
 ## 使用
 
@@ -97,6 +124,7 @@ ffmpeg -v error -xerror -i "$id.mp4" -f null -
 
 ```sh
 (cd backend && uv run --frozen ruff check && uv run --frozen ruff format --check && uv run --frozen pytest -q)
+node --test backend/tests/extension.test.mjs
 ```
 
 对已受理的任务执行下列验收。第二个参数为独立原长（秒），此处仅适用于上方预告片。脚本重新领取文件，核对字节数、SHA-256、音画轨、时长、分辨率，并执行全片解码与首中尾定位。它无法代替真实设备播放或人工核对作品内容。

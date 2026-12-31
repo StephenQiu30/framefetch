@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>帧取 · 本机配对</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icon48.png" width="27" height="27" alt="" />
+      <strong>帧取</strong><span id="version"></span>
+      <span id="state">正在检查</span>
+    </header>
+    <main>
+      <section id="access" hidden>
+        <h1>允许连接本机</h1>
+        <p>
+          帧取需要访问 127.0.0.1
+          才能配对。只在你确认后，将当前作品编号交给指定的本机服务。
+        </p>
+        <p>如果授权后弹窗关闭，请再次点击帧取图标，再输入配对码。</p>
+        <button id="grant">允许访问本机</button>
+      </section>
+      <section id="setup" hidden>
+        <h1>连接本机服务</h1>
+        <p>在项目根目录运行命令。配对码两分钟内有效。</p>
+        <pre>docker compose exec api python -m app.pairing issue</pre>
+        <label for="invitation">一次性配对码</label>
+        <input
+          id="invitation"
+          type="password"
+          maxlength="90"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="粘贴终端中的完整配对码"
+        />
+        <p id="destination">仅连接 127.0.0.1，端口由配对码指定。</p>
+        <button id="connect" disabled>连接此服务</button>
+        <button id="remove" class="link">撤回本机访问权限</button>
+      </section>
+      <section id="paired" hidden>
+        <div class="line">
+          <div>
+            <strong id="address"></strong>
+            <p id="expires"></p>
+          </div>
+          <button id="disconnect" class="link">断开连接</button>
+        </div>
+        <div id="current">
+          <h1 id="heading">当前作品</h1>
+          <p id="hint"></p>
+          <div id="eligible" hidden>
+            <code id="work"></code>
+            <p>
+              仅提交作品编号。服务将核对公开许可和下载开关，再保存 MP4 到本机。
+            </p>
+            <button id="prepare">准备保存当前作品</button>
+            <div id="prompt" hidden>
+              <p id="countdown"></p>
+              <div class="line">
+                <button id="cancel" class="secondary">取消</button>
+                <button id="confirm">确认保存这部作品</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <section id="receipt" hidden>
+          <div class="line">
+            <strong>最近一次任务</strong>
+            <button id="refresh" class="link">刷新结果</button>
+          </div>
+          <p id="lastWork"></p>
+          <p id="result" role="status"></p>
+          <details>
+            <summary>查看任务编号</summary>
+            <code id="jobId"></code>
+          </details>
+          <a hidden id="file" target="_blank" rel="noopener noreferrer"
+            >领取 MP4</a
+          >
+        </section>
+      </section>
+      <p id="notice" role="alert"></p>
+    </main>
+    <footer>仅限 Framatube 公开作品 · 未授权任何平台账号</footer>
+  </body>
+</html>

@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.db.session import check_database
-from app.routers import downloads
+from app.routers import downloads, pairing
 from app.services import storage
 
 
@@ -22,6 +22,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Framefetch", lifespan=lifespan)
 app.include_router(downloads.router)
+app.include_router(pairing.router)
 
 
 @app.exception_handler(RequestValidationError)

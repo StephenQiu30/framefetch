@@ -7,11 +7,9 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
 
 from app.config import Limits
 from app.db.models import Event, Job
-from app.db.session import engine
 from app.main import app
 from app.media import pipeline as media
 from app.media import sources
@@ -19,23 +17,6 @@ from app.services import storage, tasks
 from app.workers import worker
 
 LINK = "https://example.org/video"
-
-
-@pytest.fixture
-def session(monkeypatch):
-    """Never expose fixture messages to a running relay."""
-    with engine().connect() as conn:
-        tx = conn.begin()
-        sessions = sessionmaker(
-            conn,
-            expire_on_commit=False,
-            join_transaction_mode="create_savepoint",
-        )
-        monkeypatch.setattr(tasks, "sessions", lambda: sessions)
-        try:
-            yield sessions
-        finally:
-            tx.rollback()
 
 
 @pytest.mark.parametrize(

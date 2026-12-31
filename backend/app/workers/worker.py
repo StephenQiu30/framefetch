@@ -28,7 +28,7 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
         path = Path(folder) / "video.mp4"
         deadline = time.monotonic() + settings.timeout_seconds
         source = url
-        for stage in ("resolve", "download"):
+        for stage in ("resolve", "download", "review"):
             try:
                 child = subprocess.run(
                     [sys.executable, "-m", "app.media.pipeline"],
@@ -57,7 +57,17 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
             if "error" in evidence:
                 tasks.finish(job_id, event_id, **evidence)
                 return
-            if stage == "resolve":
+            if stage == "download":
+                media = evidence
+                review = tasks.review_required(job_id, event_id)
+                if review is None:
+                    return
+                if not review:
+                    break
+                # Resolve the same public work again to detect a withdrawn
+                # download grant or changed selection before registration.
+                source = url
+            else:
                 if not tasks.bind(job_id, event_id, evidence["fingerprint"]):
                     return
                 source = evidence
@@ -72,7 +82,7 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
                 stage="storage",
             )
             return
-        tasks.finish(job_id, event_id, result={**evidence, **receipt})
+        tasks.finish(job_id, event_id, result={**media, **receipt})
 
 
 def run() -> None:

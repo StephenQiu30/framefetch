@@ -27,3 +27,15 @@ def x_post(url: str) -> str:
     if (parts.hostname or "").rstrip(".") not in X_HOSTS or not match:
         raise Rejected("ambiguous_source")
     return f"https://x.com/i/web/status/{match[1]}{match[2] or ''}"
+
+
+PEERTUBE_UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+_PEERTUBE_SHORT = r"[a-km-zA-HJ-NP-Z1-9]{22}"
+PEERTUBE_ID = rf"^(?:{_PEERTUBE_SHORT}|{PEERTUBE_UUID})$"
+
+
+def framatube_url(work: str) -> str:
+    """Construct a fixed public work locator without accepting a target URL."""
+    if not re.fullmatch(PEERTUBE_ID, work):
+        raise Rejected("ambiguous_source")
+    return f"https://framatube.org/w/{work}"

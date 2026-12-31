@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import limits
 from app.db.models import Event, Job
 from app.db.session import sessions
+from app.services import pairing
 
 
 def _enqueue(db: Session, job: Job, wait: int = 0) -> None:
@@ -26,13 +27,18 @@ def _enqueue(db: Session, job: Job, wait: int = 0) -> None:
     )
 
 
+def create(db: Session, url: str) -> UUID:
+    """Create a job and its first event within the caller's transaction."""
+    job = Job(id=uuid4(), url=url, retries=0)
+    db.add(job)
+    _enqueue(db, job)
+    return job.id
+
+
 def submit(url: str) -> UUID:
-    """Persist the job and its notification together."""
+    """Persist the public job and its notification together."""
     with sessions().begin() as db:
-        job = Job(id=uuid4(), url=url, retries=0)
-        db.add(job)
-        _enqueue(db, job)
-        return job.id
+        return create(db, url)
 
 
 def lookup(job_id: UUID) -> Job | None:
@@ -47,12 +53,22 @@ def claim(job_id: UUID, event_id: UUID) -> str | None:
         job = db.get(Job, job_id, with_for_update=True)
         if not job or job.status != "queued" or job.event_id != event_id:
             return None
+        now = db.scalar(select(func.clock_timestamp()))
         job.status = "running"
         job.error = None
-        job.deadline = func.clock_timestamp() + timedelta(
-            seconds=limits().timeout_seconds + 120
-        )
-        return job.url
+        job.deadline = now + timedelta(seconds=limits().timeout_seconds + 120)
+        return job.url if _permitted(db, job) else None
+
+
+def _permitted(db: Session, job: Job) -> bool:
+    try:
+        expiry = pairing.operation_deadline(db, job.id, job.url)
+    except PermissionError:
+        _fail(db, job, "identity_unavailable", False, "authorization")
+        return False
+    if expiry:
+        job.deadline = min(job.deadline, expiry)
+    return True
 
 
 def _active(db: Session, job_id: UUID, event_id: UUID) -> Job | None:
@@ -61,10 +77,19 @@ def _active(db: Session, job_id: UUID, event_id: UUID) -> Job | None:
         job
         and job.status == "running"
         and job.event_id == event_id
+        and _permitted(db, job)
         and job.deadline > db.scalar(select(func.clock_timestamp()))
     ):
         return job
     return None
+
+
+def review_required(job_id: UUID, event_id: UUID) -> bool | None:
+    """Return None when this attempt must stop before uploading."""
+    with sessions().begin() as db:
+        if not _active(db, job_id, event_id):
+            return None
+        return pairing.needs_review(db, job_id)
 
 
 def bind(job_id: UUID, event_id: UUID, selection: str) -> bool:
@@ -122,7 +147,8 @@ def recover() -> None:
             .with_for_update(skip_locked=True)
         )
         for job in db.scalars(expired):
-            _fail(db, job, "expired", True, "execution")
+            if _permitted(db, job):
+                _fail(db, job, "expired", True, "execution")
 
 
 def finish(
