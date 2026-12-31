@@ -6,15 +6,20 @@ import { fileURLToPath } from 'node:url';
 
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const paths = new Set(
-  execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-  }).split('\0').filter(Boolean),
+  execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    },
+  )
+    .split('\0')
+    .filter(Boolean),
 );
-const documents = [...paths].filter((file) =>
-  /^(?:[^/]+|(?:agent|backend|frontend|workspace|extension|infrastructure(?:\/identity)?)\/[^/]+|workspace\/content\/.+)\.mdx?$/.test(file)
-  && existsSync(join(root, file)),
+const documents = [...paths].filter(
+  (file) => /^workspace\/.+\.mdx?$/.test(file) && existsSync(join(root, file)),
 );
 const errors = [];
 const cache = new Map();
@@ -37,16 +42,23 @@ function inspect(file) {
     }
     const heading = line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/);
     if (heading) {
-      const base = heading[1].replace(/<[^>]+>/g, '')
-        .replace(/\[([^\]]*)\]\([^)]+\)/g, '$1').trim().toLowerCase()
-        .replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+      const base = heading[1]
+        .replace(/<[^>]+>/g, '')
+        .replace(/\[([^\]]*)\]\([^)]+\)/g, '$1')
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+        .replace(/\s/g, '-');
       let slug = base;
       for (let count = 1; anchors.has(slug); count++) slug = `${base}-${count}`;
       anchors.add(slug);
     }
     const prose = line.replace(/(`+).*?\1/g, '');
-    for (const [, id] of prose.matchAll(/<[^>]*\bid=["']([^"']+)["']/g)) anchors.add(id);
-    for (const [, href, reference] of prose.matchAll(/\]\(<?([^\s)>]+)>?(?:\s+["'][^"']*["'])?\)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)>?/g)) {
+    for (const [, id] of prose.matchAll(/<[^>]*\bid=["']([^"']+)["']/g))
+      anchors.add(id);
+    for (const [, href, reference] of prose.matchAll(
+      /\]\(<?([^\s)>]+)>?(?:\s+["'][^"']*["'])?\)|^\s*\[[^\]]+\]:\s*<?([^\s>]+)>?/g,
+    )) {
       links.push([index + 1, href ?? reference]);
     }
   }
@@ -72,9 +84,11 @@ for (const file of documents) {
       fail('无效的 URL 编码');
       continue;
     }
-    const dest = !raw ? file : raw.startsWith('/')
-      ? posix.join('workspace/public', raw)
-      : posix.join(posix.dirname(file), raw);
+    const dest = !raw
+      ? file
+      : raw.startsWith('/')
+        ? posix.join('workspace/public', raw)
+        : posix.join(posix.dirname(file), raw);
     // Git spelling is authoritative even on a case-insensitive filesystem.
     if (!paths.has(dest) || !existsSync(join(root, dest))) {
       fail('目标不在当前仓库，或文件名大小写不匹配');
@@ -87,5 +101,9 @@ for (const file of documents) {
 }
 
 for (const error of errors) console.error(error);
-console.log(errors.length ? `文档检查失败，共 ${errors.length} 项` : `文档检查通过，共 ${documents.length} 份`);
+console.log(
+  errors.length
+    ? `文档检查失败，共 ${errors.length} 项`
+    : `文档检查通过，共 ${documents.length} 份`,
+);
 process.exitCode = errors.length ? 1 : 0;

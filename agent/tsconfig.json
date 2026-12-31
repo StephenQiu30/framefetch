@@ -1,9 +1,0 @@
-{
-  "compilerOptions": {
-    "module": "NodeNext", "target": "ES2023", "strict": true,
-    "experimentalDecorators": true, "emitDecoratorMetadata": true,
-    "skipLibCheck": true, "rootDir": "src", "outDir": "dist",
-    "noUncheckedIndexedAccess": true
-  },
-  "include": ["src/**/*.ts"]
-}

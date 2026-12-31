@@ -198,7 +198,7 @@ test('production standalone reading and model interfaces', async (t) => {
       );
       assert.ok(
         home.includes(
-          'https://github.com/StephenQiu30/framefetch/blob/main/BACKLOG.md',
+          'https://github.com/StephenQiu30/framefetch/blob/main/workspace/README.md',
         ),
       );
       const og = await get('/og/docs/architecture/image.png');
@@ -253,7 +253,7 @@ test('production standalone reading and model interfaces', async (t) => {
           assert.ok(body.includes('[领域索引](/docs)'));
           assert.ok(
             body.includes(
-              '[AGENTS](https://github.com/StephenQiu30/framefetch/blob/main/AGENTS.md)',
+              '[AGENTS](https://github.com/StephenQiu30/framefetch/blob/main/workspace/AGENTS.md)',
             ),
           );
         }

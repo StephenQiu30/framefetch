@@ -14,10 +14,10 @@ description: 从方法快照和工具响应入手，验证失去租约、模型�
 
 | 任务 | 执行 | 通过条件 |
 | --- | --- | --- |
-| T-RUN-01 | 运行 [Skill 资源测试](../../../../backend/tests/unit/services/analysis/skills/test_upstream_catalog.py)，改变文件、依赖和路径。 | AC-RUN-01，固定包逐文件一致，异常输入被拒。 |
-| T-RUN-02 | 对 [Chat 协议](../../../../backend/tests/unit/integrations/ai_api/test_chat.py) 和 [工具循环](../../../../backend/tests/unit/integrations/ai_api/test_tool_loop.py) 运行有效、截断、重复、超限及修复用例。 | AC-RUN-02，拒绝错误批次，保留合法多调用和图像配对。 |
-| T-RUN-03 | 执行 [Worker 安全测试](../../../../backend/tests/unit/workers/analysis/test_skill_runtime_safety.py)，分别在等待、领取、续租时中断。 | AC-RUN-03，旧写入失效，释放已取得的槽。 |
-| T-RUN-04 | 在隔离库执行 [步骤日志](../../../../backend/tests/integration/test_analysis_journal_schema.py) 与 [原始任务恢复](../../../../backend/tests/integration/test_original_skill_execution.py) 测试。 | AC-RUN-04，对比同键摘要和执行次数，确认无重复生效。 |
+| T-RUN-01 | 运行 Skill 资源测试，改变文件、依赖和路径。 | AC-RUN-01，固定包逐文件一致，异常输入被拒。 |
+| T-RUN-02 | 对 Chat 协议 和 工具循环 运行有效、截断、重复、超限及修复用例。 | AC-RUN-02，拒绝错误批次，保留合法多调用和图像配对。 |
+| T-RUN-03 | 执行 Worker 安全测试，分别在等待、领取、续租时中断。 | AC-RUN-03，旧写入失效，释放已取得的槽。 |
+| T-RUN-04 | 在隔离库执行 步骤日志 与 原始任务恢复 测试。 | AC-RUN-04，对比同键摘要和执行次数，确认无重复生效。 |
 
 ## 非功能验证
 

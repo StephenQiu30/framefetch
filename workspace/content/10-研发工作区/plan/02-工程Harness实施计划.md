@@ -9,9 +9,9 @@ description: 复现断链、遗漏验收与代码契约漂移，验证失败会�
 ## 执行顺序
 
 1. T-ENG-01 覆盖 AC-ENG-01。从[导航契约](../../../tests/content-navigation.test.mjs)核对目录、标题、元数据、层级对应与稳定编号。对照领域索引检查归属和链接。
-2. T-ENG-02 覆盖 AC-ENG-02。按[工程契约](../../../tests/engineering-contract.test.mjs)对照执行上下文、失败类别、内置能力与规则入口。对协议变化追加生产代码的正反行为用例。
-3. T-ENG-03 覆盖 AC-ENG-03。在根执行 `node backend/scripts/check_docs.mjs`，按[本地检查](../../../README.md#本地检查)从冻结安装运行到[独立服务测试](../../../tests/markdown-standalone.test.mjs)。以临时测试输入验证失败路径，不修改真实凭据或生产服务。
-4. T-ENG-04 覆盖 AC-ENG-04。比较执行前后状态和有范围的差异。按[贡献指南](../../../../CONTRIBUTING.md)记录提交、验证和剩余工作，授权推送时核对同一提交上的所有必跑项。
+2. T-ENG-02 覆盖 AC-ENG-02。按[工程契约](../../../tests/engineering-contract.test.mjs)核对规则入口、链接校验、构建隔离和本地端口。业务协议需在具备对应实现的环境中单独验收。
+3. T-ENG-03 覆盖 AC-ENG-03。在 `workspace/` 执行 `node scripts/check_docs.mjs`，按[本地检查](../../../README.md#本地检查)从冻结安装运行到[独立服务测试](../../../tests/markdown-standalone.test.mjs)。以临时测试输入验证失败路径，不修改真实凭据或生产服务。
+4. T-ENG-04 覆盖 AC-ENG-04。比较执行前后状态和有范围的差异。记录提交、验证和剩余工作，授权推送时核对同一提交上的所有必跑项。
 
 ## 非功能验证
 
