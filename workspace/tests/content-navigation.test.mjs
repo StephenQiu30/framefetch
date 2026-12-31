@@ -5,11 +5,13 @@ import { documents, entries, read } from './documents.mjs';
 
 const pages = documents();
 const files = new Map(pages.map((p) => [p.file, p]));
-const stages = ['requirement', 'design', 'prd'];
+const requiredStages = ['requirement', 'design', 'prd'];
+const stages = [...requiredStages, 'plan'];
 const suffix = {
   requirement: '需求',
   design: '设计',
   prd: '',
+  plan: '计划',
 };
 const index = files.get('content/docs/index.mdx');
 const groups = [...index.body.matchAll(/^## (\d{2}) · (.+)$/gm)];
@@ -51,7 +53,11 @@ function checkDirectory(dir) {
     dir + ' entries must match meta.json exactly',
   );
   if (ordered.some((n) => stages.includes(n)))
-    assert.deepEqual(ordered, stages, dir);
+    assert.deepEqual(
+      ordered,
+      ordered.includes('plan') ? stages : requiredStages,
+      dir,
+    );
 }
 
 test('all folders and numbered files have explicit navigation', () => {
@@ -138,11 +144,16 @@ function primary(page, ...expected) {
   );
 }
 
-function verifyTopic({ requirement, design, prd }) {
+function verifyTopic({ requirement, design, prd, plan }) {
   verifyDesign(design);
   primary(requirement, design);
   primary(design, requirement, prd);
   primary(prd, design);
+  if (plan) {
+    primary(plan, requirement, design, prd);
+    assert.match(plan.body, /^## 单一职责$/m, plan.file);
+    assert.match(plan.body, /\bAC-[A-Z]+-\d+\b/, plan.file);
+  }
   assert.match(prd.body, /^> 主设计见\[/m, prd.file);
   const code = /\bFR-([A-Z]+)-\d{2,}\b/.exec(requirement.body)?.[1];
   assert.ok(code, requirement.file);
@@ -155,7 +166,7 @@ function verifyTopic({ requirement, design, prd }) {
       ...items.keys(),
     ]),
   );
-  for (const page of [requirement, design, prd]) {
+  for (const page of [requirement, design, prd, plan].filter(Boolean)) {
     for (const id of references(page.body))
       assert.ok(defined.has(id), page.file + ' unknown ' + id);
   }
@@ -183,7 +194,7 @@ function topics() {
     if (parts.length !== 4) continue;
     const [root, domain, stage, base] = parts;
     assert.ok(stages.includes(stage), page.file);
-    if (stage === 'design') verifyDesign(page);
+    if (stage === 'design' || stage === 'plan') verifyDesign(page);
     if (page.archived) continue;
     assert.ok(base.endsWith(suffix[stage] + '.md'), page.file);
     const key = [root, domain, base.slice(0, -suffix[stage].length - 3)].join(
@@ -200,12 +211,26 @@ function topics() {
 test('each active topic has an owner, primary chain and actionable acceptance coverage', () => {
   const codes = new Set();
   for (const [key, topic] of topics()) {
-    assert.deepEqual(Object.keys(topic).sort(), [...stages].sort(), key);
+    const expected = topic.plan ? stages : requiredStages;
+    assert.deepEqual(Object.keys(topic).sort(), [...expected].sort(), key);
     const code = verifyTopic(topic);
     assert.ok(!codes.has(code), 'duplicate topic ' + code);
     codes.add(code);
   }
   assert.ok(codes.size);
+});
+
+test('plans must name responsibilities and reference their own acceptance cases', () => {
+  const topic = [...topics().values()].find((item) => item.plan);
+  assert.ok(topic);
+  const { plan } = topic;
+  const check = (body) => verifyTopic({ ...topic, plan: { ...plan, body } });
+  assert.throws(
+    () => check(plan.body.replace('../prd/', '../design/')),
+    /primary references/,
+  );
+  assert.throws(() => check(plan.body.replace('## 单一职责', '## 其他')));
+  assert.throws(() => check(plan.body + ' AC-UNKNOWN-99'), /unknown AC/);
 });
 
 test('contract checker rejects misrouted primary links, missing evidence, and partial archives', () => {
