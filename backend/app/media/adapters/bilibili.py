@@ -76,8 +76,75 @@ class Bilibili:
 
     client: YoutubeDL
 
+    def _catalog(self, **identity: str) -> dict:
+        endpoint = "https://api.bilibili.com/x/web-interface/view?" + urlencode(
+            identity
+        )
+        with self.client.urlopen(endpoint) as response:
+            metadata = json.load(response)
+        if metadata.get("code") != 0 or not isinstance(
+            metadata.get("data"), dict
+        ):
+            raise Rejected("visibility_unverified")
+        return metadata["data"]
+
+    def _player(self, url: str) -> tuple[str, dict]:
+        """Resolve the embedded player's optional part ID before extraction."""
+        entry = urlsplit(url)
+        if entry.path != "/player.html":
+            raise Rejected("ambiguous_source")
+        query = parse_qs(entry.query, keep_blank_values=True)
+        for key, pattern in (
+            ("bvid", r"BV[0-9A-Za-z]{10}"),
+            ("aid", r"[1-9][0-9]*"),
+            ("cid", r"[1-9][0-9]*"),
+        ):
+            values = query.get(key, [])
+            if values and (
+                len(values) != 1 or not re.fullmatch(pattern, values[0])
+            ):
+                raise Rejected("ambiguous_source")
+        page = query.get("p", []) + query.get("page", [])
+        if page and (
+            len(page) != 1 or not re.fullmatch("[1-9][0-9]{0,5}", page[0])
+        ):
+            raise Rejected("ambiguous_source")
+        key = "bvid" if "bvid" in query else "aid"
+        if key not in query:
+            raise Rejected("ambiguous_source")
+        data = self._catalog(**{key: query[key][0]})
+        for field in ("aid", "bvid"):
+            if field in query and query[field] != [str(data.get(field))]:
+                raise Rejected("context_changed")
+        bvid = data.get("bvid")
+        if not isinstance(bvid, str) or not re.fullmatch(
+            r"BV[0-9A-Za-z]{10}", bvid
+        ):
+            raise Rejected("context_changed")
+        if "cid" in query:
+            matches = [
+                part.get("page")
+                for part in data.get("pages") or []
+                if str(part.get("cid")) == query["cid"][0]
+            ]
+            if (
+                len(matches) != 1
+                or type(matches[0]) is not int
+                or matches[0] < 1
+            ):
+                raise Rejected("context_changed")
+            if page and int(page[0]) != matches[0]:
+                raise Rejected("context_changed")
+            page = [str(matches[0])]
+        address = f"https://www.bilibili.com/video/{bvid}/"
+        return address + ("?p=" + page[0] if page else ""), data
+
     def resolve(self, url: str) -> MediaInfo:
-        url = canonical(url)
+        catalog = None
+        if (urlsplit(url).hostname or "").rstrip(".") == "player.bilibili.com":
+            url, catalog = self._player(url)
+        else:
+            url = canonical(url)
         info = extract(self.client, url)
         if info.get("extractor", "").lower() != "bilibili":
             raise Rejected("visibility_unverified")
@@ -102,14 +169,9 @@ class Bilibili:
                 page or 1
             ):
                 raise Rejected("context_changed")
-        endpoint = "https://api.bilibili.com/x/web-interface/view?" + urlencode(
-            {"bvid": bvid}
-        )
-        with self.client.urlopen(endpoint) as response:
-            metadata = json.load(response)
-        if metadata.get("code") != 0:
-            raise Rejected("visibility_unverified")
-        work, duration = bilibili_facts(metadata["data"], bvid, page)
+        if catalog is None:
+            catalog = self._catalog(bvid=bvid)
+        work, duration = bilibili_facts(catalog, bvid, page)
         return describe(
             info,
             work=work,

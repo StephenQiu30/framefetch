@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.media.sources import check_url
+from app.media.sources import submission_url
 
 
 class Link(BaseModel):
@@ -17,8 +17,7 @@ class Link(BaseModel):
     @field_validator("url")
     @classmethod
     def validate_url(cls, value: str) -> str:
-        check_url(value)
-        return value
+        return submission_url(value)
 
 
 class Accepted(BaseModel):

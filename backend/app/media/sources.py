@@ -2,7 +2,58 @@
 
 import ipaddress
 import os
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
+
+from app.media.social import X_HOSTS, x_post
+
+_PRIVATE_KEYS = frozenset(
+    {
+        "access_token",
+        "api_key",
+        "apikey",
+        "auth",
+        "authorization",
+        "cookie",
+        "credential",
+        "expires",
+        "key-pair-id",
+        "password",
+        "policy",
+        "refresh_token",
+        "session",
+        "sessionid",
+        "sig",
+        "signature",
+        "token",
+        "auth_token",
+        "oauth_token",
+        "session_id",
+        "hdnts",
+        "hdnea",
+        "xsec_token",
+    }
+)
+
+
+def submission_url(url: str) -> str:
+    """Reject credential-bearing input before persistence, not runtime tracks."""
+    check_url(url)
+    parts = urlsplit(url)
+    for query in (
+        parts.query,
+        parts.fragment,
+        parts.fragment.partition("?")[2],
+    ):
+        for key, _ in parse_qsl(query, keep_blank_values=True):
+            key = key.strip().lower()
+            if key in _PRIVATE_KEYS or key.startswith(("x-amz-", "x-goog-")):
+                raise ValueError("invalid_source")
+    host = (parts.hostname or "").rstrip(".")
+    if host in X_HOSTS:
+        return x_post(url)
+    if host in {"video.twimg.com", "pbs.twimg.com"}:
+        raise ValueError("invalid_source")
+    return url
 
 
 def check_url(url: str) -> None:

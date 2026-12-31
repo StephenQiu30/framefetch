@@ -47,6 +47,12 @@ def session(monkeypatch):
         "http://169.254.169.254",
         "https://user:pwd@example.org",
         "http://127.0.0.1",
+        "https://x.com/name/status/123?access_token=sentinel",
+        "https://example.org/file.mp4?X-Amz-Signature=sentinel",
+        "https://example.org/?%74oken=sentinel",
+        "https://example.org/#route?session_id=sentinel",
+        "https://video.twimg.com/file.mp4",
+        "https://www.xiaohongshu.com/explore/abc?xsec_token=sentinel",
     ],
 )
 def test_invalid_link_is_redacted(url):
@@ -57,6 +63,7 @@ def test_invalid_link_is_redacted(url):
             response = await api.post("/api/downloads", json={"url": url})
             assert response.status_code == 422
             assert url not in response.text
+            assert "sentinel" not in response.text
 
     asyncio.run(request())
 
@@ -374,3 +381,28 @@ def test_diagnostic_stops_without_retry_or_secret(
         events = db.scalars(select(Event).where(Event.job_id == job_id)).all()
         assert len(events) == 1 and events[0].id == event_id
         assert marker not in str(vars(job)) + str(vars(events[0]))
+
+
+def test_post_locator_is_the_only_saved_input(session):
+    """The transient share query and account must never reach durable rows."""
+    from uuid import UUID
+
+    async def submit():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+        ) as api:
+            response = await api.post(
+                "/api/downloads",
+                json={
+                    "url": "https://twitter.com/name/status/123/video/2?t=sentinel"
+                },
+            )
+            assert response.status_code == 202
+            return UUID(response.json()["id"])
+
+    job_id = asyncio.run(submit())
+    with session() as db:
+        job = db.get(Job, job_id)
+        event = db.get(Event, job.event_id)
+        assert job.url == "https://x.com/i/web/status/123/video/2"
+        assert "sentinel" not in str(vars(job)) + str(vars(event))

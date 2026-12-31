@@ -5,11 +5,13 @@ from urllib.parse import urlsplit
 
 from yt_dlp import YoutubeDL
 
-from app.media.adapters import douyin
+from app.media.adapters import douyin, peertube
 from app.media.adapters.bilibili import Bilibili
 from app.media.adapters.generic import Generic
+from app.media.adapters.official import OfficialOnly
 from app.media.adapters.youtube import YouTube
 from app.media.contracts import Adapter, MediaInfo, Rejected
+from app.media.social import X_HOSTS
 from app.media.sources import check_url
 
 
@@ -74,7 +76,13 @@ def registry(client: YoutubeDL) -> Registry:
     sites = Registry(generic)
     sites.register(
         "bilibili",
-        ("bilibili.com", "www.bilibili.com", "m.bilibili.com", "b23.tv"),
+        (
+            "bilibili.com",
+            "www.bilibili.com",
+            "m.bilibili.com",
+            "b23.tv",
+            "player.bilibili.com",
+        ),
         Bilibili(client),
     )
     sites.register(
@@ -87,4 +95,7 @@ def registry(client: YoutubeDL) -> Registry:
         douyin.HOSTS,
         douyin.Douyin(client),
     )
+    sites.register("peertube", peertube.HOSTS, peertube.PeerTube(client))
+    sites.register("twitter", X_HOSTS, OfficialOnly())
+    sites.register("tco", ("t.co",), OfficialOnly())
     return sites

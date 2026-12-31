@@ -82,6 +82,15 @@ ffmpeg -v error -xerror -i "$id.mp4" -f null -
 - 查询结果中的 delivery 表示 single 或 merged，fps 是实测平均帧率。failures 只含执行阶段和失败码。challenge 表示平台要求额外交互，content_protected 表示不可交付，context_changed 表示来源或规格改变。不能仅凭错误码推定平台已支持。
 - downloads 保留可空的 selection 与 failures，兼容已有成功任务。临时下载地址和请求头只在本次处理进程的内存与管道内传递。不要将原始任务链接作为日志或验收报告内容。
 
+### 社交链接的适配范围
+
+- X 与 Twitter 只在本地识别单帖和 `/video/N` 位置，去除账号名和分享参数。当前缺少可核实的应用下载许可，任务返回 `visibility_unverified`，不自动访问站点或展开 t.co。若[官方菜单](https://help.x.com/en/using-x/x-videos)允许保存，请在平台内自行保存。本人发布的媒体也可查阅[官方归档](https://help.x.com/en/managing-your-account/how-to-download-your-x-archive)。不要提交完整账号归档。
+- 哔哩哔哩支持 `player.bilibili.com/player.html` 中的 bvid 或 aid，核对 cid 与分 P。重复、冲突或与目录不符的标识不会交付。
+- PeerTube 首轮限 framatube.org 本地发布的公开许可作品。接受 `/w/短标识` 和 `/videos/watch/作品编号`。使用作品详情明确提供的完整 MP4 下载项，不解析分片。
+- 提交已知访问令牌、签名或 X 媒体直链会在入库前返回 422。该检查不能识别所有站点的私密参数，仍应只提交公开作品页。临时媒体下载地址不受提交规则影响。
+
+各入口的样本数、证据和未验证项见[跨平台验收](tests/social-results.md)。
+
 ## 验证与限制
 
 在隔离的开发环境启动后执行。需要 FFmpeg 和 FFprobe。数据库测试使用外层回滚事务。测试库端口可通过 POSTGRES_PORT 指定，真实领取脚本通过 API_PORT 选择本机接口。
