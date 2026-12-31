@@ -142,6 +142,7 @@ export function DownloadPanel({
             <JobResult
               key={job.id}
               job={job}
+              takeAutoSave={download.takeAutoSave}
               allowImport={allowImport}
               active={active}
               stale={notice === 'offline'}

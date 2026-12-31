@@ -1,15 +1,15 @@
 """YouTube single-video aliases and identity checks."""
 
-import re
 import subprocess
 from dataclasses import dataclass
-from urllib.parse import parse_qs, urlsplit
 
 from yt_dlp import YoutubeDL
 
+from app.media.adapters.common import extract
 from app.media.adapters.diagnostics import diagnostics
-from app.media.adapters.generic import Generic
+from app.media.adapters.generic import describe_public
 from app.media.contracts import MediaInfo, Rejected
+from app.media.social import youtube_url
 
 
 def runtime_ready(client: YoutubeDL) -> bool:
@@ -60,6 +60,8 @@ def runtime_ready(client: YoutubeDL) -> bool:
 
 
 def _warning(message: str) -> str | None:
+    if "rate-limited by youtube" in message or "too many requests" in message:
+        return "rate_limited"
     if (
         "no supported javascript runtime" in message
         or "no usable challenge solver" in message
@@ -68,42 +70,49 @@ def _warning(message: str) -> str | None:
     return None
 
 
-def canonical(url: str) -> str:
-    """Canonicalize supported aliases without changing opaque addresses."""
-    parts = urlsplit(url)
-    host = (parts.hostname or "").rstrip(".")
-    query = parse_qs(parts.query, keep_blank_values=True)
-    if "list" in query or len(query.get("v", [])) > 1:
+def _original_audio(formats: list[dict]) -> list[dict]:
+    """Keep video-only formats and the source soundtrack when identifiable."""
+    # yt-dlp's YouTube extractor ranks original language above the default
+    # (which can be a translation). Never choose a dub by list position.
+    audio = [f for f in formats if f.get("acodec") != "none"]
+    originals = [f for f in audio if f.get("language_preference") == 10]
+    eligible = originals or audio
+    if (
+        len({f.get("language") for f in eligible}) > 1
+        or len({f.get("language_preference") for f in eligible}) > 1
+        or any(
+            f.get("language_preference") == -10
+            or "dubbed" in str(f.get("format_note", "")).lower()
+            for f in eligible
+        )
+    ):
         raise Rejected("ambiguous_source")
-    if host == "youtu.be":
-        key = parts.path.strip("/")
-    elif parts.path == "/watch":
-        key = query.get("v", [""])[0]
-    elif parts.path.startswith("/shorts/"):
-        key = parts.path.removeprefix("/shorts/").strip("/")
-    else:
-        return url
-    if re.fullmatch(r"[\w-]{11}", key, re.ASCII):
-        return "https://www.youtube.com/watch?v=" + key
-    return url
+    if originals:
+        return [
+            f if f.get("acodec") == "none" else dict(f, audio_role="original")
+            for f in formats
+            if f.get("acodec") == "none" or f.get("language_preference") == 10
+        ]
+    return formats
 
 
 @dataclass
 class YouTube:
     """Check that the returned video matches the requested watch ID."""
 
-    generic: Generic
+    client: YoutubeDL
 
     def resolve(self, url: str) -> MediaInfo:
-        url = canonical(url)
-        client = self.generic.client
+        url = youtube_url(url)
+        client = self.client
         if not runtime_ready(client):
             raise Rejected("runtime_unavailable")
         with diagnostics(client, _warning):
-            media = self.generic.resolve(url)
-        if media.platform != "youtube":
+            info = extract(client, url)
+        if info.get("extractor", "").lower() != "youtube":
             raise Rejected("visibility_unverified")
-        expected = parse_qs(urlsplit(url).query).get("v")
-        if expected and media.work != f"youtube:{expected[0]}":
+        if str(info.get("id")) != url.partition("?v=")[2]:
             raise Rejected("context_changed")
-        return media
+        if info.get("formats"):
+            info = {**info, "formats": _original_audio(info["formats"])}
+        return describe_public(info)

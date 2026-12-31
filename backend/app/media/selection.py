@@ -2,13 +2,22 @@
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
-from app.media.contracts import MediaFormat
+from app.media.contracts import MediaFormat, Rejected
 
 
-def choose(formats: Sequence[MediaFormat], limit: int) -> list[MediaFormat]:
-    """Choose the best compatible HTTP track set in extractor quality order."""
+class SelectionRejected(Rejected):
+    """A local choice failed after obtaining verified metadata."""
+
+
+def choose(
+    formats: Sequence[MediaFormat],
+    limit: int,
+    *,
+    matches: Callable[[list[MediaFormat]], bool] | None = None,
+) -> list[MediaFormat]:
+    """Apply the bound choice before ranking, including each audio pairing."""
     valid = [
         f
         for f in formats
@@ -25,6 +34,7 @@ def choose(formats: Sequence[MediaFormat], limit: int) -> list[MediaFormat]:
         and str(f.get("acodec", "")).startswith(("mp4a", "aac"))
     ]
     choices = []
+    oversized = False
     for index, video in enumerate(valid):
         if video.get("ext") != "mp4" or video.get("vcodec") == "none":
             continue
@@ -33,7 +43,10 @@ def choose(formats: Sequence[MediaFormat], limit: int) -> list[MediaFormat]:
             ([video, a] for a in reversed(audio)) if split else [[video]]
         )
         for tracks in candidates:
+            if matches is not None and not matches(tracks):
+                continue
             if sum(t.get("filesize") or 0 for t in tracks) > limit:
+                oversized = True
                 continue
             rank = (
                 video.get("height") or 0,
@@ -43,6 +56,8 @@ def choose(formats: Sequence[MediaFormat], limit: int) -> list[MediaFormat]:
             )
             choices.append((rank, tracks))
             break
+    if not choices and oversized:
+        raise SelectionRejected("too_large")
     return max(choices, key=lambda entry: entry[0])[1] if choices else []
 
 
@@ -60,6 +75,9 @@ def fingerprint(work: str, duration: float, tracks: list[MediaFormat]) -> str:
         "audio_channels",
     )
     spec = [[f.get(k) for k in fields] for f in tracks]
+    for values, track in zip(spec, tracks, strict=True):
+        if role := track.get("audio_role"):
+            values.append(role)
     return hashlib.sha256(
         json.dumps([work, duration, spec]).encode()
     ).hexdigest()

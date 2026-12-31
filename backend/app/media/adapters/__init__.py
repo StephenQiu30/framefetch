@@ -11,7 +11,7 @@ from app.media.adapters.generic import Generic
 from app.media.adapters.official import OfficialOnly
 from app.media.adapters.youtube import YouTube
 from app.media.contracts import Adapter, MediaInfo, Rejected
-from app.media.social import X_HOSTS
+from app.media.social import DOUYIN_HOSTS, X_HOSTS, YOUTUBE_HOSTS
 from app.media.sources import check_url
 
 
@@ -87,12 +87,12 @@ def registry(client: YoutubeDL) -> Registry:
     )
     sites.register(
         "youtube",
-        ("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"),
-        YouTube(generic),
+        YOUTUBE_HOSTS,
+        YouTube(client),
     )
     sites.register(
         "douyin",
-        douyin.HOSTS,
+        DOUYIN_HOSTS,
         douyin.Douyin(client),
     )
     sites.register("peertube", peertube.HOSTS, peertube.PeerTube(client))

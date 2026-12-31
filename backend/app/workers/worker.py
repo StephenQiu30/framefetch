@@ -22,7 +22,9 @@ from app.workers import imports as import_worker
 logger = logging.getLogger(__name__)
 
 
-def execute(job_id: UUID, event_id: UUID, url: str) -> None:
+def execute(
+    job_id: UUID, event_id: UUID, url: str, selection: str | None = None
+) -> None:
     """Keep temporary URLs, media bytes and tools out of the task module."""
     settings = limits()
     with tempfile.TemporaryDirectory() as folder:
@@ -33,7 +35,9 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
             try:
                 child = subprocess.run(
                     [sys.executable, "-m", "app.media.pipeline"],
-                    input=json.dumps([source, str(path), settings.max_bytes]),
+                    input=json.dumps(
+                        [source, str(path), settings.max_bytes, selection]
+                    ),
                     text=True,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
@@ -71,6 +75,7 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
             else:
                 if not tasks.bind(job_id, event_id, evidence["fingerprint"]):
                     return
+                selection = evidence["fingerprint"]
                 source = evidence
         try:
             receipt = storage.store(path, f"videos/{job_id}/{event_id}.mp4")
@@ -124,15 +129,15 @@ def run() -> None:
                 logger.warning("Invalid event at offset %d", msg.offset())
                 consumer.commit(message=msg, asynchronous=False)
                 continue
-            url = tasks.claim(job_id, event_id)
+            claim = tasks.claim(job_id, event_id)
             item = (
                 None
-                if url
+                if claim
                 else imports.claim(job_id, event_id, settings.timeout_seconds)
             )
             consumer.commit(message=msg, asynchronous=False)
-            if url:
-                execute(job_id, event_id, url)
+            if claim:
+                execute(job_id, event_id, *claim)
             elif item:
                 import_worker.execute(item)
     finally:

@@ -47,8 +47,8 @@ def lookup(job_id: UUID) -> Job | None:
         return db.get(Job, job_id)
 
 
-def claim(job_id: UUID, event_id: UUID) -> str | None:
-    """Return the input only once for a given execution."""
+def claim(job_id: UUID, event_id: UUID) -> tuple[str, str | None] | None:
+    """Claim once and pass the previously bound selection to this attempt."""
     with sessions().begin() as db:
         job = db.get(Job, job_id, with_for_update=True)
         if not job or job.status != "queued" or job.event_id != event_id:
@@ -57,7 +57,7 @@ def claim(job_id: UUID, event_id: UUID) -> str | None:
         job.status = "running"
         job.error = None
         job.deadline = now + timedelta(seconds=limits().timeout_seconds + 120)
-        return job.url if _permitted(db, job) else None
+        return (job.url, job.selection) if _permitted(db, job) else None
 
 
 def _permitted(db: Session, job: Job) -> bool:

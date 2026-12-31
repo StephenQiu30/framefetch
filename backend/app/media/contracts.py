@@ -13,6 +13,7 @@ class MediaFormat(TypedDict, total=False):
 
     url: str
     http_headers: dict[str, str]
+    format_id: str
     protocol: str
     ext: str
     vcodec: str
@@ -21,6 +22,7 @@ class MediaFormat(TypedDict, total=False):
     height: int
     fps: float
     language: str
+    audio_role: str
     audio_channels: int
     dynamic_range: str
     filesize: int

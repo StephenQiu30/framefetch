@@ -138,10 +138,10 @@ def test_registration_is_exact_and_atomic():
             "https://www.youtube.com/watch?v=x",
         ),
         ("https://example.org/short", "bilibili", None),
-        ("https://youtube.com/watch?v=x", "example", None),
-        ("https://youtube.com/watch?v=other", "example", None),
+        ("https://youtube.com/watch?v=YE7VzlLtp-4", "example", None),
+        ("https://youtu.be/YE7VzlLtp-4", "example", None),
         (
-            "https://v.douyin.com/share",
+            "https://www.douyin.com/video/123",
             "douyin",
             "https://www.youtube.com/watch?v=x",
         ),
@@ -151,7 +151,7 @@ def test_registration_is_exact_and_atomic():
 def test_conflicting_or_unsafe_landing_cannot_trigger_another_extractor(
     url, source, landing
 ):
-    client = extractor(source, "x", webpage_url=landing)
+    client = extractor(source, "123", webpage_url=landing)
     with pytest.raises(
         ValueError, match="visibility_unverified|invalid_source"
     ):
@@ -244,23 +244,24 @@ def test_private_candidate_fields_do_not_escape_the_attempt():
 
 
 @pytest.mark.parametrize(
-    "host,message",
+    "url,message",
     [
-        ("www.douyin.com", "Verification required"),
-        ("www.youtube.com", "Sign in to confirm you're not a bot"),
+        ("https://www.douyin.com/video/123", "Verification required"),
+        (
+            "https://www.youtube.com/watch?v=YE7VzlLtp-4",
+            "Sign in to confirm you're not a bot",
+        ),
     ],
 )
 def test_failure_only_carries_public_reason(
-    host, message, monkeypatch, tmp_path, caplog
+    url, message, monkeypatch, tmp_path, caplog
 ):
     client = extractor()
     client.extract_info.side_effect = DownloadError(message + " token=sentinel")
     monkeypatch.setattr(
         pipeline.yt_dlp.YoutubeDL, "extract_info", client.extract_info
     )
-    failure = pipeline.process(
-        "https://" + host + "/video/123", tmp_path / "out", 100
-    )
+    failure = pipeline.process(url, tmp_path / "out", 100)
     assert failure == {"error": "challenge", "stage": "resolve"}
     assert "sentinel" not in caplog.text
     client.extract_info.assert_called_once()

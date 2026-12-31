@@ -2,9 +2,10 @@
 
 import ipaddress
 import os
-from urllib.parse import parse_qsl, urlsplit
+import re
+from urllib.parse import parse_qsl, unquote, urlsplit
 
-from app.media.social import X_HOSTS, x_post
+from app.media import social
 
 _PRIVATE_KEYS = frozenset(
     {
@@ -39,6 +40,24 @@ def submission_url(url: str) -> str:
     """Reject credential-bearing input before persistence, not runtime tracks."""
     check_url(url)
     parts = urlsplit(url)
+    # Reject nested destinations before dropping share parameters. Decoding
+    # is only for validation, never for rewriting a path or work identity.
+    target = url.partition("://")[2]
+    for _ in range(3):
+        if re.search(
+            r"(?:https?|file|ftp|javascript|data|blob|mailto):|[=?&#]//",
+            target,
+            re.IGNORECASE,
+        ):
+            raise ValueError("invalid_source")
+        decoded = unquote(target)
+        if decoded == target:
+            break
+        target = decoded
+    else:
+        # A value that still changes after two decoding layers has not
+        # passed the destination check in its final form.
+        raise ValueError("invalid_source")
     for query in (
         parts.query,
         parts.fragment,
@@ -46,11 +65,23 @@ def submission_url(url: str) -> str:
     ):
         for key, _ in parse_qsl(query, keep_blank_values=True):
             key = key.strip().lower()
-            if key in _PRIVATE_KEYS or key.startswith(("x-amz-", "x-goog-")):
+            if (
+                "%" in key
+                or key in _PRIVATE_KEYS
+                or key.startswith(("x-amz-", "x-goog-"))
+            ):
                 raise ValueError("invalid_source")
     host = (parts.hostname or "").rstrip(".")
-    if host in X_HOSTS:
-        return x_post(url)
+    if host in social.YOUTUBE_HOSTS:
+        return social.youtube_url(url)
+    if host in social.DOUYIN_HOSTS:
+        return social.douyin_url(url)
+    if host in social.X_HOSTS:
+        return social.x_post(url)
+    if host == "t.co":
+        if not re.fullmatch(r"/[a-zA-Z0-9]+/?", parts.path):
+            raise ValueError("invalid_source")
+        return "https://t.co" + parts.path
     if host in {"video.twimg.com", "pbs.twimg.com"}:
         raise ValueError("invalid_source")
     return url
@@ -65,7 +96,10 @@ def check_url(url: str) -> None:
         or parts.username is not None
         or parts.port not in (None, 80, 443)
         or "\\" in url
-        or any(c.isspace() for c in url)
+        or re.search(
+            r"[\s\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]",
+            url,
+        )
         or parts.hostname.rstrip(".") == "localhost"
     ):
         raise ValueError("invalid_source")

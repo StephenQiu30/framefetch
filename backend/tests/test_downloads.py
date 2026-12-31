@@ -75,14 +75,14 @@ def test_rollback(session, monkeypatch):
 def test_redelivery_and_late_result(session):
     job = tasks.submit(LINK)
     first = tasks.lookup(job).event_id
-    assert tasks.claim(job, first) == LINK
+    assert tasks.claim(job, first) == (LINK, None)
     assert tasks.claim(job, first) is None
     with session.begin() as db:
         db.get(Job, job).deadline = datetime.now(UTC) - timedelta(seconds=5)
     tasks.recover()
     current = tasks.lookup(job).event_id
     assert first != current and tasks.claim(job, first) is None
-    assert tasks.claim(job, current) == LINK
+    assert tasks.claim(job, current) == (LINK, None)
     tasks.finish(job, first, error="late")
     assert tasks.lookup(job).status == "running"
     tasks.finish(
@@ -113,8 +113,10 @@ def test_storage_failure_has_bounded_retries(session, monkeypatch):
     job = tasks.submit(LINK)
     for _ in range(Limits().max_retries + 1):
         event = tasks.lookup(job).event_id
-        assert tasks.claim(job, event) == LINK
-        worker.execute(job, event, LINK)
+        expected = tasks.lookup(job).selection
+        claim = tasks.claim(job, event)
+        assert claim == (LINK, expected)
+        worker.execute(job, event, *claim)
     final = tasks.lookup(job)
     assert final.status == "failed" and final.error == "storage_failed"
     assert final.result is None
@@ -205,7 +207,7 @@ def test_file_receipt_and_unavailable_object(session, monkeypatch):
             file = path + "/file"
             assert (await api.get(file)).status_code == 409
             event = tasks.lookup(job).event_id
-            assert tasks.claim(job, event) == LINK
+            assert tasks.claim(job, event) == (LINK, None)
             tasks.finish(
                 job,
                 event,
@@ -274,10 +276,10 @@ def test_ephemeral_fields_never_reach_durable_or_public_results(
     }
     job_id = tasks.submit(LINK)
     event_id = tasks.lookup(job_id).event_id
-    assert tasks.claim(job_id, event_id) == LINK
+    assert tasks.claim(job_id, event_id) == (LINK, None)
 
     def child(args, **kwargs):
-        source, path, limit = json.loads(kwargs["input"])
+        source, path, limit, selection = json.loads(kwargs["input"])
         assert set(kwargs["env"]) == {
             "PATH",
             "ALLOW_FAKE_DNS",
@@ -285,7 +287,7 @@ def test_ephemeral_fields_never_reach_durable_or_public_results(
         }
         assert Path(kwargs["env"]["XDG_CACHE_HOME"]) == Path(path).parent
         if isinstance(source, str):
-            reply = media.resolve(client, source, limit)
+            reply = media.resolve(client, source, limit, selection)
         else:
             assert (
                 source["tracks"][0]["http_headers"]["Authorization"] == marker
@@ -346,7 +348,7 @@ def test_diagnostic_stops_without_retry_or_secret(
     monkeypatch.setattr(YoutubeDL, "extract_info", extract)
     job_id = tasks.submit(url)
     event_id = tasks.lookup(job_id).event_id
-    assert tasks.claim(job_id, event_id) == url
+    assert tasks.claim(job_id, event_id) == (url, None)
     failure = media.process(url, tmp_path / "unused", 1024)
     tasks.finish(job_id, event_id, **failure)
     snapshot = status(job_id)

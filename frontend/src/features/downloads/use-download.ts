@@ -30,10 +30,33 @@ export function useDownload(
   const [busy, setBusy] = useState<Operation>();
   const controller = useRef<AbortController | null>(null);
 
+  // Only this submission can arm an automatic save. A late receipt must
+  // not restore permission after the tab or document has been hidden.
+  const autoSave = useRef<AbortController | string | null>(null);
+  useLayoutEffect(() => {
+    function stop() {
+      autoSave.current = null;
+    }
+    if (!pollEnabled) stop();
+    document.addEventListener('visibilitychange', stop);
+    return () => {
+      document.removeEventListener('visibilitychange', stop);
+      stop();
+    };
+  }, [pollEnabled]);
+
+  const takeAutoSave = useCallback(() => {
+    if (!job || job.status !== 'completed' || autoSave.current !== job.id)
+      return false;
+    autoSave.current = null;
+    return pollEnabled && !document.hidden;
+  }, [job, pollEnabled]);
+
   // Next.js can keep the previous route's DOM in a hidden React Activity.
   // Clear its private state on departure, even if another tab signs out later.
   useLayoutEffect(() => {
     function clear() {
+      autoSave.current = null;
       controller.current?.abort();
       controller.current = null;
       setInput('');
@@ -51,6 +74,7 @@ export function useDownload(
 
   const change = useCallback(
     (value: string) => {
+      autoSave.current = null;
       if (lookup) {
         controller.current?.abort();
         controller.current = null;
@@ -78,6 +102,9 @@ export function useDownload(
       const current = new AbortController();
       const { signal } = current;
       controller.current = current;
+      if (operation !== 'poll')
+        autoSave.current =
+          submit && pollEnabled && !document.hidden ? current : null;
       setBusy(operation);
       // A new submission must never show another job as its receipt.
       if (submit || lookup) setFieldError(undefined);
@@ -98,6 +125,7 @@ export function useDownload(
             result.status !== 'queued'
           )
             throw new Error('Invalid receipt');
+          if (autoSave.current === current) autoSave.current = result.id;
           setJob({
             id: result.id,
             status: result.status,
@@ -120,11 +148,13 @@ export function useDownload(
             (result.status === 'completed' && !validFile(result.result))
           )
             throw new Error('Invalid status');
+          if (result.status === 'failed') autoSave.current = null;
           setJob({ ...result, checkedAt: new Date() });
         }
         setNotice(undefined);
       } catch (error) {
         if (signal.aborted) return;
+        autoSave.current = null;
         const status = error instanceof RequestError ? error.status : undefined;
         if (status === 401 || status === 403) {
           exit();
@@ -154,7 +184,7 @@ export function useDownload(
         }
       }
     },
-    [exit, lookup],
+    [exit, lookup, pollEnabled],
   );
 
   // Timed reads only. Every write requires a fresh, explicit submission.
@@ -189,6 +219,7 @@ export function useDownload(
     notice,
     busy,
     change,
+    takeAutoSave,
     submit: () => {
       if (input.trim() && notice !== 'unknown')
         return request(lookup ? 'lookup' : 'submit', input.trim());

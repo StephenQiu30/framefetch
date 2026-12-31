@@ -11,6 +11,7 @@ from yt_dlp.utils import DownloadError
 from app.media import pipeline as media
 from app.media import selection
 from app.media.adapters import bilibili, youtube
+from app.media.social import youtube_url
 
 BV = "BV1Nx411v76c"
 VIDEO = {
@@ -35,13 +36,13 @@ def test_shared_entries():
         bilibili.canonical(f"https://m.bilibili.com/video/{BV}?share=1&p=2")
         == f"https://www.bilibili.com/video/{BV}/?p=2"
     )
-    assert youtube.canonical(
-        "https://youtu.be/YE7VzlLtp-4?si=x"
-    ) == youtube.canonical("https://www.youtube.com/shorts/YE7VzlLtp-4")
-    other = "https://www.douyin.com/video/123?opaque=x"
+    assert youtube_url("https://youtu.be/YE7VzlLtp-4?si=x") == youtube_url(
+        "https://www.youtube.com/shorts/YE7VzlLtp-4"
+    )
+    other = "https://www.douyin.com/video/123?utm_source=x"
 
     def reject(url, download):
-        assert url == other and not download
+        assert url == "https://www.douyin.com/video/123" and not download
         raise DownloadError("Fresh cookies needed")
 
     with pytest.raises(media.Rejected, match="resolve_failed"):
@@ -93,9 +94,10 @@ def test_selection():
         VIDEO,
         AUDIO,
     ]
-    assert not selection.choose(
-        [dict(AUDIO, filesize=70), dict(VIDEO, filesize=50)], 100
-    )
+    with pytest.raises(media.Rejected, match="too_large"):
+        selection.choose(
+            [dict(AUDIO, filesize=70), dict(VIDEO, filesize=50)], 100
+        )
     for changes in (
         {"has_drm": True},
         {"protocol": "m3u8_native"},
@@ -165,7 +167,7 @@ def test_missing_public_evidence():
 
 
 def test_expired_url_requires_same_spec(tmp_path):
-    fresh = dict(VIDEO, acodec="aac")
+    fresh = dict(VIDEO, acodec="aac", format_id="same-file", filesize=80)
     old = dict(fresh, url="https://example.org/file?expire=1000000000")
     info = {
         "id": "example",

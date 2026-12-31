@@ -9,7 +9,7 @@ from yt_dlp.networking.exceptions import TransportError
 from yt_dlp.utils import DownloadError
 
 from app.media import pipeline
-from app.media.adapters import youtube
+from app.media.adapters import douyin, youtube
 from app.media.adapters.douyin import DouyinIE
 from app.media.contracts import Rejected
 
@@ -81,7 +81,14 @@ def detail():
         "video_control": {"allow_download": True},
         "video": {
             "duration": 30500,
+            "width": 640,
+            "height": 360,
             "play_addr": {
+                "url_list": ["https://example.org/playback.mp4"],
+                "width": 1920,
+                "height": 1080,
+            },
+            "download_addr": {
                 "url_list": ["https://example.org/video.mp4"],
                 "width": 640,
                 "height": 360,
@@ -96,6 +103,7 @@ def test_video_length_is_not_music_length(monkeypatch, detail):
     monkeypatch.setattr(DouyinIE, "_download_json", get)
     data = attempt(DOUYIN)
     assert data["duration"] == 30.5 and len(data["tracks"]) == 1
+    assert data["tracks"][0]["url"] == "https://example.org/video.mp4"
     get.assert_called_once()
 
 
@@ -109,6 +117,15 @@ def test_video_length_is_not_music_length(monkeypatch, detail):
         ({"video": "changed"}, "resolve_failed"),
         ({"video": {}}, "duration_unverified"),
         ({"video": {"duration": 0}}, "duration_unverified"),
+        (
+            {
+                "video": {
+                    "duration": 1000,
+                    "download_addr": {"url_list": "invalid"},
+                }
+            },
+            "visibility_unverified",
+        ),
         (
             {"video": {"duration": 1000, "is_preview": True}},
             "content_protected",
@@ -131,7 +148,8 @@ def test_unverified_detail_does_not_produce_tracks(
     assert attempt(DOUYIN) == {"stage": "resolve", "error": reason}
 
 
-def test_shortlink_must_resolve_to_the_same_public_work():
+def test_shortlink_must_resolve_to_the_same_public_work(monkeypatch):
+    monkeypatch.setattr(douyin, "_redirect", lambda _: DOUYIN)
     client = Mock(params={})
     client.extract_info.return_value = {
         "id": "123",

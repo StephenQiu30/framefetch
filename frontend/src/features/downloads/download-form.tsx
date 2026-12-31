@@ -30,6 +30,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { pastedLink } from './contract';
 import type { useDownload } from './use-download';
 
 interface FormProps {
@@ -40,7 +41,8 @@ interface FormProps {
 export function DownloadForm({ lookup, download }: FormProps) {
   const { input, change, job, fieldError, notice, busy, submit } = download;
   const field = useRef<HTMLInputElement>(null);
-  const [pasteHint, setPasteHint] = useState(false);
+  const [pasteHint, setPasteHint] = useState('');
+  const pasteId = useRef(0);
   const label = lookup ? '任务编号' : '视频链接';
   const id = lookup ? 'task-id' : 'video-link';
   const invalid = !!fieldError;
@@ -57,21 +59,36 @@ export function DownloadForm({ lookup, download }: FormProps) {
         : '查询'
       : '开始下载';
 
+  function applyPaste(text: string) {
+    pasteId.current++;
+    const link = lookup ? text.trim() : pastedLink(text);
+    change(link || '');
+    setPasteHint(
+      link
+        ? ''
+        : lookup
+          ? '请粘贴完整的任务编号。'
+          : '未识别到唯一的公开链接，请只粘贴一条不含凭据的视频地址。',
+    );
+  }
+
   async function paste() {
+    const id = ++pasteId.current;
     const previous = field.current?.value;
     try {
       const text = await navigator.clipboard.readText();
       if (
+        id === pasteId.current &&
         field.current &&
         !field.current.readOnly &&
         !field.current.closest('[hidden]') &&
         field.current.value === previous
       ) {
-        setPasteHint(!text.trim());
-        if (text.trim()) change(text.trim());
+        applyPaste(text);
       }
     } catch {
-      setPasteHint(true);
+      if (id === pasteId.current)
+        setPasteHint('未能读取剪贴板，请在输入框内手动粘贴。');
     }
     if (field.current?.closest('[hidden]') === null) field.current.focus();
   }
@@ -94,7 +111,8 @@ export function DownloadForm({ lookup, download }: FormProps) {
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          setPasteHint(false);
+          pasteId.current++;
+          setPasteHint('');
           void submit();
         }}
         aria-label={lookup ? '查询任务' : '新建下载'}
@@ -123,8 +141,14 @@ export function DownloadForm({ lookup, download }: FormProps) {
                   readOnly={writing}
                   aria-describedby={invalid ? id + '-error' : id + '-hint'}
                   aria-invalid={invalid}
+                  onPaste={(event) => {
+                    if (lookup || writing) return;
+                    event.preventDefault();
+                    applyPaste(event.clipboardData.getData('text/plain'));
+                  }}
                   onChange={(e) => {
-                    setPasteHint(false);
+                    pasteId.current++;
+                    setPasteHint('');
                     change(e.target.value);
                   }}
                 />
@@ -142,7 +166,8 @@ export function DownloadForm({ lookup, download }: FormProps) {
                           disabled={writing}
                           onClick={() => {
                             change('');
-                            setPasteHint(false);
+                            pasteId.current++;
+                            setPasteHint('');
                             field.current?.focus();
                           }}
                         >
@@ -191,13 +216,11 @@ export function DownloadForm({ lookup, download }: FormProps) {
             <FieldDescription id={id + '-hint'}>
               {lookup
                 ? '输入提交时获得的编号，查看进度或领取文件。'
-                : '仅支持你有权保存的单条公开视频。'}
+                : '仅限有权保存的公开视频。保持本页打开，文件就绪后会尝试自动下载。'}
             </FieldDescription>
             {invalid && <FieldError id={id + '-error'} errors={[fieldError]} />}
             {pasteHint && (
-              <FieldDescription role="status">
-                未能读取剪贴板，请在输入框内手动粘贴。
-              </FieldDescription>
+              <FieldDescription role="status">{pasteHint}</FieldDescription>
             )}
           </Field>
         </FieldGroup>

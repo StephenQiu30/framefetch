@@ -3,7 +3,8 @@
 import math
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from http.client import HTTPException, HTTPSConnection
+from urllib.parse import urljoin, urlsplit
 
 from yt_dlp import YoutubeDL
 from yt_dlp.extractor.tiktok import DouyinIE as UpstreamDouyinIE
@@ -11,8 +12,8 @@ from yt_dlp.extractor.tiktok import DouyinIE as UpstreamDouyinIE
 from app.media.adapters.common import describe, extract
 from app.media.adapters.diagnostics import access_reason, diagnostics
 from app.media.contracts import MediaInfo, Rejected
-
-HOSTS = ("douyin.com", "www.douyin.com", "m.douyin.com", "v.douyin.com")
+from app.media.social import DOUYIN_HOSTS, douyin_url
+from app.media.sources import submission_url
 
 
 def _detail_reason(message: str) -> str | None:
@@ -77,24 +78,87 @@ class DouyinIE(UpstreamDouyinIE):
         seconds = _video_duration(aweme_detail)
         if not aweme_detail.get("aweme_id"):
             raise Rejected("resolve_failed")
-        result = super()._parse_aweme_video_app(aweme_detail)
+        # The upstream parser merges play_addr and download_addr into one
+        # ranked list. Only the latter describes a downloadable file.
+        video = aweme_detail["video"]
+        download = video.get("download_addr")
+        urls = download.get("url_list") if isinstance(download, dict) else None
+        if (
+            not isinstance(urls, list)
+            or not urls
+            or not all(isinstance(value, str) and value for value in urls)
+        ):
+            raise Rejected("visibility_unverified")
+        permitted = {
+            key: video[key]
+            for key in (
+                "width",
+                "height",
+                "duration",
+                "download_addr",
+                "has_watermark",
+            )
+            if key in video
+        }
+        result = super()._parse_aweme_video_app(
+            {**aweme_detail, "video": permitted}
+        )
         result["original_video_seconds"] = seconds
         return result
 
 
-def _video_id(url: str) -> str | None:
+def _redirect(url: str) -> str:
+    """Read only one redirect, without following it or forwarding cookies."""
     parts = urlsplit(url)
-    host = (parts.hostname or "").rstrip(".")
-    if host not in HOSTS:
-        raise Rejected("visibility_unverified")
-    if host == "v.douyin.com":
-        if re.fullmatch(r"/[\w-]+/?", parts.path):
-            return None
-        raise Rejected("ambiguous_source")
-    match = re.fullmatch(r"/video/([0-9]+)/?", parts.path)
-    if not match:
-        raise Rejected("ambiguous_source")
-    return match[1]
+    conn = HTTPSConnection(parts.hostname, timeout=15)
+    try:
+        conn.request("GET", parts.path)
+        with conn.getresponse() as response:
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.getheader("Location")
+                if location:
+                    return urljoin(url, location)
+            if response.status == 403:
+                raise Rejected("network_blocked")
+            if response.status == 429:
+                raise Rejected("rate_limited")
+            if response.status in (404, 410):
+                raise Rejected("content_unavailable")
+            if response.status >= 500 or response.status == 408:
+                raise Rejected("transient")
+            raise Rejected("visibility_unverified")
+    except HTTPException as exc:
+        raise Rejected("resolve_failed") from exc
+    finally:
+        conn.close()
+
+
+def _work_page(url: str) -> str:
+    """Bound short links to one public work before invoking the extractor."""
+    current = douyin_url(url)
+    seen = set()
+    expected = None
+    while True:
+        parts = urlsplit(current)
+        if parts.hostname != "v.douyin.com":
+            key = parts.path.rstrip("/").rsplit("/", 1)[1]
+            if expected and expected != key:
+                raise Rejected("context_changed")
+            if parts.hostname == "www.douyin.com":
+                return current
+            expected = key
+        if current in seen or len(seen) >= 3:
+            raise Rejected("ambiguous_source")
+        seen.add(current)
+        target = _redirect(current)
+        hop = urlsplit(target)
+        if (
+            hop.scheme != "https"
+            or hop.hostname not in DOUYIN_HOSTS
+            or hop.port not in (None, 443)
+        ):
+            raise Rejected("visibility_unverified")
+        current = submission_url(target)
 
 
 @dataclass
@@ -104,7 +168,8 @@ class Douyin:
     client: YoutubeDL
 
     def resolve(self, url: str) -> MediaInfo:
-        expected = _video_id(url)
+        url = _work_page(url)
+        expected = url.rsplit("/", 1)[1]
         self.client.add_info_extractor(DouyinIE())
         with diagnostics(self.client, _detail_reason):
             info = extract(self.client, url)
@@ -112,13 +177,7 @@ class Douyin:
             raise Rejected("visibility_unverified")
         actual = str(info.get("id") or "")
         page = info.get("webpage_url")
-        if not expected and not page:
-            raise Rejected("visibility_unverified")
-        if (
-            not actual
-            or (expected and expected != actual)
-            or (page and _video_id(page) != actual)
-        ):
+        if expected != actual or (page and douyin_url(page) != url):
             raise Rejected("context_changed")
         if not info.get("original_video_seconds"):
             raise Rejected("duration_unverified")

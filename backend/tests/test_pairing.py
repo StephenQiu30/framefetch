@@ -275,7 +275,7 @@ def test_revocation_order(connection, session, phase):
     job = submit(connection)
     ids = (job.id, job.event_id)
     if phase != "queued":
-        assert tasks.claim(*ids) == job.url
+        assert tasks.claim(*ids) == (job.url, None)
         assert tasks.claim(*ids) is None
     if phase in ("bound", "complete", "mismatch"):
         assert tasks.bind(*ids, "selection")
@@ -330,7 +330,7 @@ def test_revoke_all_does_not_affect_anonymous_jobs(connection, session):
     assert post("resume", connection).status_code == 401
     assert tasks.claim(job.id, job.event_id) is None
     public = tasks.lookup(tasks.submit(job.url))
-    assert tasks.claim(public.id, public.event_id) == job.url
+    assert tasks.claim(public.id, public.event_id) == (job.url, None)
     assert tasks.review_required(public.id, public.event_id) is False
 
 
@@ -343,7 +343,7 @@ def test_worker_rechecks_permission_before_storage(
 ):
     job = submit(connection)
     ids = (job.id, job.event_id)
-    assert tasks.claim(*ids) == job.url
+    assert tasks.claim(*ids) == (job.url, None)
     review = (
         {"fingerprint": "changed"}
         if withdrawn == "context_changed"
@@ -369,7 +369,7 @@ def test_retry_cannot_outlive_consent(connection, session):
         pair = db.get(BrowserPair, UUID(connection[0]))
         pair.expires_at = datetime.now(UTC) + timedelta(seconds=30)
         expiry = pair.expires_at
-    assert tasks.claim(job.id, job.event_id) == job.url
+    assert tasks.claim(job.id, job.event_id) == (job.url, None)
     assert tasks.lookup(job.id).deadline == expiry
     tasks.finish(
         job.id, job.event_id, error="rate_limited", retryable=True, delay=60
@@ -382,7 +382,7 @@ def test_revoked_while_storing_never_publishes_file(connection, monkeypatch):
     """A valid storage receipt must still lose to a committed revocation."""
     job = submit(connection)
     ids = job.id, job.event_id
-    assert tasks.claim(*ids) == job.url
+    assert tasks.claim(*ids) == (job.url, None)
     outputs = iter([{"fingerprint": "bound"}, RESULT, {"fingerprint": "bound"}])
 
     def run(*args, **kwargs):
@@ -408,7 +408,7 @@ def test_confirmation_window_does_not_expire_a_bound_job(connection, session):
         )
         action.created_at -= timedelta(minutes=2)
         action.expires_at -= timedelta(minutes=2)
-    assert tasks.claim(job.id, job.event_id) == job.url
+    assert tasks.claim(job.id, job.event_id) == (job.url, None)
     assert tasks.bind(job.id, job.event_id, "bound")
     tasks.finish(job.id, job.event_id, result=RESULT)
     assert tasks.lookup(job.id).status == "completed"

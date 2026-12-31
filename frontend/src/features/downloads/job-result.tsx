@@ -52,6 +52,7 @@ function Identifier({ label, value }: { label: string; value: string }) {
 
 interface ResultProps {
   job: Job;
+  takeAutoSave: () => boolean;
   allowImport: boolean;
   active: boolean;
   stale: boolean;
@@ -62,6 +63,7 @@ interface ResultProps {
 
 export function JobResult({
   job,
+  takeAutoSave,
   allowImport,
   active,
   stale,
@@ -154,6 +156,7 @@ export function JobResult({
             <SaveFile
               src={'/api/downloads/' + job.id + '/file'}
               delivery={delivery}
+              takeAutoSave={takeAutoSave}
               setDelivery={setDelivery}
               refreshing={reading}
               onRefresh={onRefresh}

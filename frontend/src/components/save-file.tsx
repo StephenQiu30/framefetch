@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -10,6 +10,7 @@ export type Delivery =
 interface SaveProps {
   src: string;
   label?: string;
+  takeAutoSave?: () => boolean;
   delivery: Delivery;
   setDelivery: (state: Delivery) => void;
   onRefresh: () => void;
@@ -19,7 +20,7 @@ interface SaveProps {
 
 export const deliveryMessages: Record<Delivery, string> = {
   idle: '文件已通过校验，可以保存到本地。',
-  requested: '请在浏览器下载列表中查看保存进度。',
+  requested: '请查看浏览器下载列表。若下载未开始，可手动保存。',
   'not-ready': '文件尚未就绪，请先刷新任务状态。',
   unavailable: '暂时无法领取文件，请稍后重试。无需重复提交。',
   missing: '未找到文件，请刷新任务状态。',
@@ -28,6 +29,7 @@ export const deliveryMessages: Record<Delivery, string> = {
 export function SaveFile({
   src,
   label = '保存 MP4',
+  takeAutoSave,
   delivery,
   setDelivery,
   onRefresh,
@@ -36,10 +38,20 @@ export function SaveFile({
 }: SaveProps) {
   const [attempt, setAttempt] = useState(0);
   const refresh = delivery === 'not-ready' || delivery === 'missing';
-  function requestFile() {
+  const requestFile = useCallback(() => {
     setDelivery('requested');
     setAttempt((n) => n + 1);
-  }
+  }, [setDelivery]);
+
+  useEffect(() => {
+    if (delivery !== 'idle' || !takeAutoSave) return;
+    // Wait for the visible receipt. Navigation or a manual action before
+    // paint cancels this handoff without consuming a second download.
+    const frame = requestAnimationFrame(() => {
+      if (takeAutoSave()) requestFile();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [delivery, requestFile, takeAutoSave]);
 
   // A 200 response is an attachment, handed straight to the browser. Only an
   // error document loads in the target frame. Never buffer an MP4 in JS.
@@ -81,7 +93,10 @@ export function SaveFile({
           size="action"
           className="max-sm:w-full"
           disabled={refreshing}
-          onClick={requestFile}
+          onClick={() => {
+            takeAutoSave?.();
+            requestFile();
+          }}
         >
           {delivery === 'unavailable' ? '重新领取' : label}
           <Download data-icon="inline-end" />

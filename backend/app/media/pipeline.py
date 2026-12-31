@@ -7,7 +7,7 @@ import sys
 import time
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import yt_dlp
 from yt_dlp.networking import Request
@@ -15,8 +15,8 @@ from yt_dlp.networking.exceptions import HTTPError, TransportError
 
 from app.media import adapters
 from app.media.adapters.diagnostics import access_reason
-from app.media.contracts import Rejected
-from app.media.selection import choose, fingerprint
+from app.media.contracts import MediaFormat, Rejected
+from app.media.selection import SelectionRejected, choose, fingerprint
 from app.media.sources import check_url, guard
 from app.media.verification import verify
 
@@ -34,29 +34,74 @@ def expired(url: str) -> bool:
     )
 
 
+def _same_resource(first: MediaFormat, second: MediaFormat) -> bool:
+    """Require more than matching dimensions for a replacement URL."""
+    if first is second:
+        return True
+    if (
+        first.get("filesize")
+        and second.get("filesize")
+        and (first["filesize"] != second["filesize"])
+    ):
+        return False
+    # Format labels can be suffixed by the extractor to disambiguate
+    # repeated entries. An identical resource may have different labels.
+    if (
+        first.get("format_id")
+        and first["format_id"] == second.get("format_id")
+        and first.get("filesize")
+        and second.get("filesize")
+    ):
+        return True
+
+    def identity(track: MediaFormat) -> tuple:
+        parts = urlsplit(track["url"])
+        query = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k not in ("expire", "expires", "deadline")
+        ]
+        return parts.scheme, parts.netloc, parts.path, query
+
+    return identity(first) == identity(second)
+
+
 def resolve(
-    ydl: yt_dlp.YoutubeDL, url: str, limit: int = 512 * 1024**2
+    ydl: yt_dlp.YoutubeDL,
+    url: str,
+    limit: int = 512 * 1024**2,
+    selection: str | None = None,
 ) -> dict:
     """Extract once, then choose a transferable specification."""
     media = adapters.resolve(url, adapters.registry(ydl))
     work, duration, formats = media.work, media.duration, media.formats
-    tracks = choose(formats, limit)
+
+    def matches(candidate: list[MediaFormat]) -> bool:
+        return fingerprint(work, duration, candidate) == selection
+
+    tracks = choose(formats, limit, matches=matches if selection else None)
     if not tracks:
-        raise Rejected("format_unavailable")
+        raise SelectionRejected(
+            "context_changed" if selection else "format_unavailable"
+        )
+    selection = fingerprint(work, duration, tracks)
     if any(expired(t["url"]) for t in tracks):
-        remaining = [
+
+        def equivalent(candidate: list[MediaFormat]) -> bool:
+            return matches(candidate) and all(
+                _same_resource(first, second)
+                for first, second in zip(tracks, candidate, strict=True)
+            )
+
+        # Bind the stale selection before requesting a task-level refresh
+        # when no demonstrably equivalent resource is still live.
+        available = [
             f for f in formats if f.get("url") and not expired(f["url"])
         ]
-        alternative = choose(remaining, limit)
-        # Keep the original selection when no equivalent resource exists.
-        # The worker pins it before download() requests a refresh.
-        if alternative and fingerprint(
-            work, duration, alternative
-        ) == fingerprint(work, duration, tracks):
-            tracks = alternative
+        tracks = choose(available, limit, matches=equivalent) or tracks
     fields = ("url", "http_headers", "filesize", "height", "width", "fps")
     return {
-        "fingerprint": fingerprint(work, duration, tracks),
+        "fingerprint": selection,
         "duration": duration,
         "tracks": [{k: t.get(k) for k in fields} for t in tracks],
     }
@@ -198,7 +243,9 @@ def classify(exc: Exception) -> dict:
     return {"error": "extractor_broken"}
 
 
-def process(source: str | dict, path: Path, limit: int) -> dict:
+def process(
+    source: str | dict, path: Path, limit: int, selection: str | None = None
+) -> dict:
     """Run one bounded operation. The coordinator owns persistence and retries."""
     stage = "resolve" if isinstance(source, str) else "download"
     options = {
@@ -217,7 +264,7 @@ def process(source: str | dict, path: Path, limit: int) -> dict:
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             if isinstance(source, str):
-                return resolve(ydl, source, limit)
+                return resolve(ydl, source, limit, selection)
             parts = []
             for i, track in enumerate(source["tracks"]):
                 part = path.with_name(f"input{i}")
@@ -257,12 +304,15 @@ def process(source: str | dict, path: Path, limit: int) -> dict:
             and expired(exc.response.url)
         ):
             failure = {"error": "address_expired", "retryable": True}
-        if failure["error"] == "format_unavailable":
+        if (
+            isinstance(exc, SelectionRejected)
+            or failure["error"] == "format_unavailable"
+        ):
             stage = "select"
         return {**failure, "stage": stage}
 
 
 if __name__ == "__main__":
     sys.addaudithook(guard)
-    link, filename, max_bytes = json.load(sys.stdin)
-    print(json.dumps(process(link, Path(filename), max_bytes)))
+    link, filename, max_bytes, selection = json.load(sys.stdin)
+    print(json.dumps(process(link, Path(filename), max_bytes, selection)))
