@@ -38,6 +38,8 @@ DEC-EXT-05 对应 FR-EXT-05。推荐先核实一个平台能否合法提供目�
 
 ### 其他平台判断
 
+遇到解析失败时，按[浏览器授权下载恢复设计](./02-浏览器授权下载恢复设计.md)区分入口纠正、本人保存和应用取件。以下判断不扩大现有配对动作。
+
 - **YouTube**。[官方帮助](https://support.google.com/youtube/answer/56100?hl=en)提供本人上传视频的 Studio 下载和 Takeout 导出，导出规格需另核对。应用内离线播放不提供可移交的 MP4。[开发者政策](https://developers.google.com/youtube/terms/developer-policies)对 API 客户端下载和存储视听内容有单独限制。仅有账号 OAuth 不能作为保存授权。遇到[平台验证](../../03-链接解析/design/04-YouTube解析恢复设计.md)停止。
 - **抖音**。[授权作品列表](https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/search-video/account-video-list)与[视频数据](https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/search-video/video-data)适合核对本人公开作品或统计信息。未从这两项能力确认任意分享视频的文件交付权限。[详情拒绝](../../03-链接解析/design/05-抖音解析恢复设计.md)不能归结为缺少登录。
 - **X**。优先核对[原帖归属与官方保存条件](../../03-链接解析/design/07-X与多平台下载设计.md)。不让扩展模拟点击、抓取页面接口或代用户下载。其他平台各自核实用途和权利，不能共用一份许可。
