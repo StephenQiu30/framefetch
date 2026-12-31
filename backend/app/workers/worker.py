@@ -16,7 +16,8 @@ from confluent_kafka import Consumer
 
 from app.config import BrokerSettings, limits
 from app.db.session import check_database
-from app.services import storage, tasks
+from app.services import imports, storage, tasks
+from app.workers import imports as import_worker
 
 logger = logging.getLogger(__name__)
 
@@ -103,9 +104,16 @@ def run() -> None:
         }
     )
     consumer.subscribe([broker.kafka_topic])
+    next_cleanup = 0.0
     try:
         while not stop.is_set():
             tasks.recover()
+            if time.monotonic() >= next_cleanup:
+                next_cleanup = time.monotonic() + 5
+                try:
+                    imports.maintain()
+                except storage.StorageError:
+                    logger.warning("Private import cleanup deferred")
             msg = consumer.poll(1)
             if msg is None or msg.error():
                 continue
@@ -117,9 +125,16 @@ def run() -> None:
                 consumer.commit(message=msg, asynchronous=False)
                 continue
             url = tasks.claim(job_id, event_id)
+            item = (
+                None
+                if url
+                else imports.claim(job_id, event_id, settings.timeout_seconds)
+            )
             consumer.commit(message=msg, asynchronous=False)
             if url:
                 execute(job_id, event_id, url)
+            elif item:
+                import_worker.execute(item)
     finally:
         consumer.close()
 

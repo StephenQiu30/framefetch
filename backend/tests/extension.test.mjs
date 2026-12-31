@@ -8,8 +8,10 @@ import {
   downloadUrl,
   invitation,
   origin,
+  status,
   workId,
 } from '../../extension/client.js';
+import { actions, identify, sameWork } from '../../extension/recovery.js';
 
 const pair = {
   port: '18111',
@@ -140,4 +142,103 @@ test('a change during proof prevents confirmation', async (t) => {
     /tab/,
   );
   assert.deepEqual(calls, [base + '/api/pairing/proof']);
+});
+
+test('a change during proof prevents a stale receipt query', async (t) => {
+  const calls = endpoint(t);
+  await assert.rejects(
+    status(pair, randomUUID(), async () => {
+      throw new Error('tab');
+    }),
+    /tab/,
+  );
+  assert.deepEqual(calls, [base + '/api/pairing/proof']);
+});
+
+test('single-work guidance strips share data without resolving redirects', () => {
+  const youtube = 'abcdefghijk';
+  for (const url of [
+    'https://www.youtube.com/watch?v=' + youtube,
+    'https://m.youtube.com/shorts/' + youtube,
+    'https://youtu.be/' + youtube,
+  ]) {
+    const page = identify(
+      url + (url.includes('?') ? '&' : '?') + 'si=sentinel#t=23',
+    );
+    assert.equal(page.work, youtube);
+    assert.equal(page.platform, 'YouTube');
+    assert.equal(page.link, url);
+    assert.ok(!JSON.stringify(page).includes('sentinel'));
+  }
+  const video = 'https://www.douyin.com/video/123';
+  assert.equal(identify(video + '?share_app_id=12').link, video);
+  for (const host of [
+    'x.com',
+    'www.x.com',
+    'twitter.com',
+    'mobile.twitter.com',
+  ]) {
+    const post = identify(
+      'https://' + host + '/sentinel/status/123/video/2?s=20',
+    );
+    assert.deepEqual(post, {
+      platform: 'X',
+      origin: 'https://' + host,
+      work: '123',
+      position: '2',
+    });
+  }
+  assert.equal(identify('https://x.com/i/web/status/123').work, '123');
+  assert.equal(actions.YouTube.url, 'https://studio.youtube.com/');
+  assert.equal(actions.X.url, 'https://help.x.com/en/using-x/x-videos');
+  assert.equal(actions.抖音.url, undefined);
+});
+
+test('credentials, ambiguous targets, lists and short redirects have no action', () => {
+  for (const url of [
+    undefined,
+    'file:///tmp/fixture',
+    'http://x.com/p/status/1',
+    'https://youtube.com.example/watch?v=abcdefghijk',
+    'https://user@youtube.com/watch?v=abcdefghijk',
+    'https://youtube.com:8443/watch?v=abcdefghijk',
+    'https://youtube.com/watch?v=abcdefghijk&v=abcdefghijk',
+    'https://youtube.com/watch?v=abcdefghijk&list=abc',
+    'https://youtube.com/watch?v=abcdefghijk&access_token=sentinel',
+    'https://youtu.be/abcdefghijk?v=abcdefghijk',
+    'https://www.douyin.com/?modal_id=123',
+    'https://v.douyin.com/abc/',
+    'https://www.douyin.com/note/123',
+    'https://douyin.com/video/123#session=sentinel',
+    'https://t.co/short',
+    'https://x.com/messages/123',
+    'https://x.com/name/status/123/video/0',
+    'https://x.com/name/status/123/photo/1',
+    'https://x.com/name/status/123?url=sentinel',
+  ]) {
+    const result = identify(url);
+    assert.equal(result?.work, undefined);
+    assert.equal(result?.link, undefined);
+    assert.ok(!JSON.stringify(result ?? null).includes('sentinel'));
+  }
+});
+
+test('only a fresh matching tab, window, origin, work and attachment can act', () => {
+  const tab = {
+    id: 1,
+    windowId: 3,
+    ...identify('https://x.com/post/status/123/video/2'),
+  };
+  assert.equal(sameWork(tab, { ...tab }), true);
+  assert.equal(sameWork(tab, null), false);
+  for (const delta of [
+    { id: 2 },
+    { windowId: 1 },
+    { platform: 'YouTube' },
+    { origin: 'https://twitter.com' },
+    { work: '124' },
+    { position: '1' },
+    { position: undefined },
+  ])
+    assert.equal(sameWork(tab, { ...tab, ...delta }), false);
 });

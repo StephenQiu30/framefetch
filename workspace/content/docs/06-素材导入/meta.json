@@ -1,5 +1,5 @@
 {
   "title": "素材导入",
   "icon": "FileUp",
-  "pages": ["requirement", "design", "prd"]
+  "pages": ["requirement", "design", "prd", "plan"]
 }

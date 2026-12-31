@@ -1,13 +1,11 @@
 """Resolve, transfer and verify media without infrastructure credentials."""
 
-import hashlib
 import json
 import math
 import subprocess
 import sys
 import time
 from email.utils import parsedate_to_datetime
-from fractions import Fraction
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -20,6 +18,7 @@ from app.media.adapters.diagnostics import access_reason
 from app.media.contracts import Rejected
 from app.media.selection import choose, fingerprint
 from app.media.sources import check_url, guard
+from app.media.verification import verify
 
 
 def expired(url: str) -> bool:
@@ -118,86 +117,6 @@ def combine(parts: list[Path], path: Path) -> None:
     )
 
 
-def verify(path: Path, expected_duration: float) -> dict:
-    """Check both tracks, container, duration and full decode before hashing."""
-    inputs = [
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-f",
-        "mov",
-        "-i",
-        str(path),
-    ]
-    probe = json.loads(
-        subprocess.check_output(
-            ["ffprobe", *inputs, "-show_streams", "-show_format", "-of", "json"]
-        )
-    )
-    tracks = {
-        s["codec_type"]: s
-        for s in probe["streams"]
-        if not s.get("disposition", {}).get("attached_pic")
-    }
-    if not {"audio", "video"} <= tracks.keys():
-        raise Rejected("missing_track")
-    duration = float(probe["format"]["duration"])
-    tolerance = min(2.0, expected_duration * 0.02)
-    for actual in (
-        duration,
-        float(tracks["audio"].get("duration", 0)),
-        float(tracks["video"].get("duration", 0)),
-    ):
-        if (
-            not math.isfinite(actual)
-            or actual <= 0
-            or abs(actual - expected_duration) > tolerance
-        ):
-            raise Rejected("duration_mismatch")
-    fps = float(Fraction(tracks["video"].get("avg_frame_rate", "0")))
-    if (
-        fps <= 0
-        or abs(
-            float(tracks["audio"].get("start_time", 0))
-            - float(tracks["video"].get("start_time", 0))
-        )
-        > 0.5
-    ):
-        raise Rejected("timeline_mismatch")
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-nostdin",
-            "-xerror",
-            *inputs,
-            "-map",
-            "0:v:0",
-            "-map",
-            "0:a:0",
-            "-fps_mode",
-            "passthrough",
-            "-enc_time_base:v",
-            "1:90000",
-            "-f",
-            "null",
-            "-",
-        ],
-        check=True,
-    )
-    with path.open("rb") as source:
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
-    return {
-        "duration": duration,
-        "fps": fps,
-        "source_duration": expected_duration,
-        "size": path.stat().st_size,
-        "sha256": digest,
-        "width": tracks["video"]["width"],
-        "height": tracks["video"]["height"],
-    }
-
-
 def classify(exc: Exception) -> dict:
     """Translate upstream errors into safe reasons without emitting raw text."""
     # An explicit HTTP outcome takes priority over a platform's text hint.
@@ -207,6 +126,12 @@ def classify(exc: Exception) -> dict:
     if isinstance(cause, yt_dlp.utils.DownloadError) and cause.exc_info:
         inner = cause.exc_info[1]
         cause = getattr(inner, "cause", None) or inner
+    # An outbound policy rejection stays in force for the next attempt.
+    denial = getattr(cause, "cause", None) or cause
+    if isinstance(denial, PermissionError) and denial.args == (
+        "destination_denied",
+    ):
+        return {"error": "network_blocked"}
     if isinstance(cause, HTTPError):
         if cause.status == 429:
             delay = cause.response.headers.get("Retry-After", "")

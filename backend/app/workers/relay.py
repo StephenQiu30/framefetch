@@ -25,7 +25,7 @@ def publish(producer: Producer, topic: str) -> bool:
         receipts = []
         producer.produce(
             topic,
-            key=str(event.job_id),
+            key=str(event.job_id or event.import_id),
             value=str(event.id),
             on_delivery=lambda error, _: receipts.append(error),
         )

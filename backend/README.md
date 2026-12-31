@@ -7,6 +7,7 @@
 - `app/main.py` 只装配 FastAPI 和启动检查，`app/routers/downloads.py` 提供提交、查询和领取。`app/schemas.py` 统一定义 HTTP 请求、回执、状态和错误模型。
 - `schema.sql` 是唯一建库定义。`app/db/` 提供连接与映射，`app/services/tasks.py` 独占任务状态写入。PostgreSQL 中已提交的记录决定能否领取，Kafka 消息和 MinIO 对象不能单独证明成功。
 - `app/workers/` 包含 Relay 和 Worker。媒体处理在 `app.media.pipeline` 子进程执行，保留现有站点规则、选流和网络检查。`app/services/storage.py` 负责对象存取与回读。
+- `app/services/imports.py` 只管理本人导入的容量、进度、登记与清理。`app/workers/imports.py` 组装分片，复用 `app/media/verification.py` 验片。导入和下载有各自的回执，复用原有 Relay、Kafka、Worker 和私有 MinIO。
 - `app/config.py` 按进程校验配置。容器只接收所需变量，Relay 不接收对象凭据。媒体子进程只继承可执行文件路径与网络检查开关。
 
 ## 从仓库根目录启动
@@ -41,22 +42,24 @@ API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动
 2. PostgreSQL 仅在全新数据目录中加载只读挂载的 `backend/schema.sql`。旧卷不会自动补表。切换前，在独立项目和端口启动全新 PostgreSQL 作为参考，对两个实例分别执行下面的只读导出，将输出保存到不同文件并比较。只忽略导出工具生成的随机会话标识。表、列、默认值、约束或索引存在差异时停止切换。原迁移工具的元数据表可以保留。
 
 ```sh
-docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges -t downloads -t outbox -t browser_pairs -t browser_actions'
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --schema-only --no-owner --no-privileges -t downloads -t outbox -t browser_pairs -t browser_actions -t video_imports'
 ```
 
 3. 结构相符后再停止原应用进程，避免两套消费者同时运行。按根目录入口启动，核对待发事件、任务和已完成文件。若上一次初始化中断或目标卷、记录、摘要不符，停止新入口并复核原配置和备份。禁止删卷或自动改表。应用启动检查覆盖所需列、类型、空值与必要约束名称，完整定义以切换前的结构对照为准。
 
-当前 `schema.sql` 新增 `browser_pairs` 和 `browser_actions`。旧卷中只有 downloads 和 outbox 时，不能直接更换镜像。即使关闭扩展，Worker 也必须能判断任务是否曾经绑定授权。请使用全新独立项目及端口试用，原卷保留。已有数据的结构变更需要单独审查和授权。
+当前 `schema.sql` 要求配对表、`video_imports` 和完整的 `outbox`。每条事件在 `job_id` 和 `import_id` 中只关联一项。关闭导入和配对仍需完整结构，以便处理在途事件、授权和待清理文件。旧卷缺表、缺列或约束不符时不能直接更换镜像。请用全新独立项目及端口试用，保留原卷。已有数据的结构变更需要单独审查和授权。
 
 若原项目仍在运行，可在单独的本机签出目录按模板填写根目录 `.env`，选择两个空闲的宿主机端口，并在其中设置独立的 `COMPOSE_PROJECT_NAME`，例如 `framefetch-pairing`。启用前运行 `docker compose config --quiet`，用 `docker compose ps -a` 检查项目确实独立。不要复用原项目名、外部数据库或外部消息主题。在同一目录执行下方签发和撤销命令。
 
 ## 浏览器配对
 
+在 YouTube、抖音或 X 的单作品页点扩展即可查看本地指引。此操作无需配对，不向本机或平台查询，也不会读取登录信息。帮助入口须本人点击。切换作品后需重新打开扩展核对编号。遇到平台验证、访问被拒或缺少应用保存许可时，原任务保留失败记录。本人已合法取得的 MP4 可单独[导入](#本人单文件导入)。
+
 本机试点只允许本人保存 Framatube 的公开许可作品。默认 `PAIRING_ENABLED=0`，粘贴链接不依赖扩展。Chrome 配对不会取得任何平台账号权限。参见[设计与替代方案](../workspace/content/docs/04-平台身份/design/01-Chrome身份与配对设计.md)。
 
 1. 在结构已核对的开发环境里，把根目录 `.env` 的 `PAIRING_ENABLED` 设为 `1`。按上方流程构建并启动完整 Compose 项目，API 和 Worker 必须使用相同开关和主机端口。只支持单个 API 进程。禁止配置公网入口、代理或跨设备转发。
 2. 在普通 Chrome 的 `chrome://extensions` 中启用开发者模式，选择「加载已解压的扩展程序」，指向仓库根目录的 [extension](../extension)。无需构建。只从自己信任的源码加载，核对扩展标识 `dmedgnnffgkbljdjmhaiacdihglgcghb`。清单中的公钥固定开发标识，不能用于验证源码签名。
-3. 打开一部作品，点击帧取图标，按需允许访问 `127.0.0.1`。授权关闭弹窗时再点一次图标。拒绝访问不会提交配对码。使用下方本机管理命令生成配对码，粘贴进扩展，核对端口与当前实例一致后连接。不要将终端输出发到聊天、工单或日志。
+3. 打开一部 Framatube 作品，点击帧取图标，按需允许访问 `127.0.0.1`。授权关闭弹窗时再点一次图标。拒绝访问不会提交配对码。使用下方本机管理命令生成配对码，粘贴进扩展，核对端口与当前实例一致后连接。不要将终端输出发到聊天、工单或日志。
 
 ```sh
 docker compose exec api python -m app.pairing issue
@@ -72,6 +75,13 @@ docker compose exec api python -m app.pairing revoke
 邀请两分钟有效，五次错误兑换后作废。连接十五分钟，确认一分钟，均不续期。只使用回环上的固定 POST 入口，拒绝未知字段、转发目标、重定向和超过 1 KiB 的请求。只有本机管理命令能签发配对码。不得将 `/api/pairing` 转发到工作台或添加到公开客户端。扩展仅保存会话内连接材料，不读取登录凭据。
 
 下载与 Outbox 在同一事务内创建，重放确认只能取原回执。Worker 在认领、选流、入库前复核连接，文件通过检查后再次核实平台许可和规格。撤销不能中断已经发出的网络请求。撤销先提交时不会登记文件，尚未关联成功任务的私有对象不能领取。成品先登记后断开仍可通过原任务编号领取。
+
+## 本人单文件导入
+
+1. 默认关闭。在全新或已核对结构的环境，将根目录 `.env` 的 `FRAMEFETCH_IMPORT_KEY` 设置为独立随机值，可在本机用 `openssl rand -hex 32` 生成。按[工作台配置](../frontend/README.md#本人单文件导入)设置同一服务密钥和不同的登录口令。密钥至少 32 个可打印 ASCII 字符，不含空格。密钥摘要标识本实例的唯一主体。请妥善保管，直接换值会使原素材和用量对新主体不可见。
+2. 从根目录按启动流程运行。仅 API 和工作台服务端需要导入密钥。浏览器使用工作台登录会话，私有 `/api/imports` 不进入公开 OpenAPI 或扩展。停用时清空两端的导入密钥并重启相应服务，保留旧密钥备份。停用不会删除文件。
+3. 默认单文件上限 `MAX_BYTES` 为 512 MiB，个人额度 `IMPORT_QUOTA_BYTES` 为 2 GiB。单片 4 MiB，最多 2048 片。处理中和就绪文件都占额度，需另留分片、组装和回读空间。24 小时内可重新确认原文件续传。
+4. 校验只说明本人文件的实际规格，允许无音轨并明确标注。原链接仍要求独立原长和音画双轨。取消或删除先阻止新的领取，再由 Worker 定向清理，存储暂不可用时保留清理标记并延后重试。完整规则见[导入设计](../workspace/content/docs/06-素材导入/design/01-视频与文档导入设计.md)。
 
 ## 使用
 

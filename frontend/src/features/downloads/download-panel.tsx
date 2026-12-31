@@ -48,6 +48,7 @@ const notices = {
 
 interface PanelProps {
   active: boolean;
+  allowImport: boolean;
   autoRefresh: boolean;
   lookup: boolean;
   onExit: () => void;
@@ -92,6 +93,7 @@ function EmptyTask({
 
 export function DownloadPanel({
   lookup,
+  allowImport,
   active,
   autoRefresh,
   onExit,
@@ -140,6 +142,7 @@ export function DownloadPanel({
             <JobResult
               key={job.id}
               job={job}
+              allowImport={allowImport}
               active={active}
               stale={notice === 'offline'}
               reading={!!busy}

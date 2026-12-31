@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <title>帧取 · 本机配对</title>
+    <title>帧取 · 当前作品</title>
     <link rel="stylesheet" href="popup.css" />
     <script type="module" src="popup.js"></script>
   </head>
@@ -13,6 +13,23 @@
       <span id="state">正在检查</span>
     </header>
     <main>
+      <section id="guide" hidden>
+        <div id="guideBody">
+          <h1 id="site"></h1>
+          <p id="locator"></p>
+          <p id="instructions"></p>
+          <button id="official" hidden></button>
+          <button id="reveal" class="link" hidden>
+            查看不含分享参数的作品链接
+          </button>
+          <code id="cleanLink" tabindex="0" hidden></code>
+          <p id="handoff" hidden>
+            已有可使用的
+            MP4？可在已开启导入的个人工作台选择文件。扩展不会读取本地文件。
+          </p>
+        </div>
+        <button id="leave" class="link" hidden>断开本机连接</button>
+      </section>
       <section id="access" hidden>
         <h1>允许连接本机</h1>
         <p>
@@ -49,7 +66,6 @@
         </div>
         <div id="current">
           <h1 id="heading">当前作品</h1>
-          <p id="hint"></p>
           <div id="eligible" hidden>
             <code id="work"></code>
             <p>
@@ -83,6 +99,6 @@
       </section>
       <p id="notice" role="alert"></p>
     </main>
-    <footer>仅限 Framatube 公开作品 · 未授权任何平台账号</footer>
+    <footer id="scope">仅限 Framatube 公开作品 · 未授权任何平台账号</footer>
   </body>
 </html>

@@ -191,6 +191,21 @@ button:disabled {
 #result {
   color: var(--ink);
 }
+#locator {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#instructions,
+#handoff,
+#reveal,
+#leave {
+  margin-top: 12px;
+}
+#handoff {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
 summary {
   margin-top: 5px;
   color: var(--note);

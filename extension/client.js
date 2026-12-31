@@ -104,8 +104,9 @@ export function downloadUrl(pair, id) {
   return origin(pair) + '/api/downloads/' + id;
 }
 
-export async function status(pair, id) {
+export async function status(pair, id, checkTab) {
   await verify(pair);
+  if (checkTab) await checkTab();
   const response = await fetch(downloadUrl(pair, id), {
     ...options,
     signal: AbortSignal.timeout(5000),

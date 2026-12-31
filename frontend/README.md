@@ -18,12 +18,20 @@
 | ----------------------- | ---------------------------------------------------------------------------------------- |
 | `FRAMEFETCH_API_ORIGIN` | 下载服务的源地址，默认 `http://127.0.0.1:18111`。由 Next.js 服务端访问，浏览器只请求本站 |
 | `FRAMEFETCH_ACCESS_KEY` | 非空时启用个人工作台口令。由部署者在服务端私下设置高强度随机值。留空时仅在可信本机使用   |
+| `FRAMEFETCH_IMPORT_KEY` | 可选的私有导入密钥。默认关闭。须匹配后端，并与登录口令不同                               |
 
 开发和启动脚本默认监听回环地址。无口令时的本机主机名检查依赖此监听范围，不应对外转发。口令模式使用 HttpOnly Cookie 和进程内会话，12 小时到期，服务重启后需重新登录。仅适合单实例、单人使用。后端和对象存储应保持私有，跨设备访问应使用 HTTPS。多人账号、逐任务授权和生产部署需要单独设计。
 
+## 本人单文件导入
+
+1. 先核对[后端结构和配置](../backend/README.md#本人单文件导入)。在 `frontend/.env.local` 或 Next.js 服务端环境中，设置独立的工作台口令 `FRAMEFETCH_ACCESS_KEY` 和服务密钥 `FRAMEFETCH_IMPORT_KEY`。可用 `openssl rand -hex 32` 分别生成。导入密钥须和根目录 `.env` 的同名值一致，请勿复用口令或改成 `NEXT_PUBLIC_` 变量。保管好原密钥，更换会切换素材归属。
+2. 私有导入只向回环地址转发。若使用非默认端口，将 `FRAMEFETCH_API_ORIGIN` 设为 `http://127.0.0.1:<API_PORT>`，替换为本机实际端口。更新配置后重启服务。工作台只需要这三个变量，无需数据库、对象存储或平台账号凭据。
+3. 登录后进入「导入视频」，也可从失败回执点「导入已有 MP4」。选择一份本人有权处理的 MP4，预览并确认。暂停、刷新或断网后，24 小时内重选并确认同一文件即可续传。已就绪的同一文件可直接领取。删除后停止新的领取。
+4. 原下载回执保留失败原因。本人导入不绑定原链接，不接受整包归档。查看浏览器扩展的三站指引无需开启导入或配对。
+
 ## 组件与接口
 
-- `src/features/` 按访问、首页展示和下载流程划分职责。手写 TypeScript 遵循 Google 风格，依赖方向和工程检查见[前端工程设计](../workspace/content/docs/09-Web体验/design/02-前端工程设计.md)。
+- `src/features/` 按访问、首页展示、下载和本人导入划分职责。手写 TypeScript 遵循 Google 风格，依赖方向和工程检查见[前端工程设计](../workspace/content/docs/09-Web体验/design/02-前端工程设计.md)。
 - `src/components/ui/` 从 shadcn/ui 官方 Radix 注册表添加。光影、景深、入场和状态反馈来自 [React Bits 注册表](https://reactbits.dev/r/registry.json) 的 TS + Tailwind 版本，保留[原许可](src/components/react-bits/LICENSE.md)。首页使用 Threads 和 Gradient Waves 的静帧。工作台只用 Status Mark 反馈请求和任务状态，图形加载失败或减少动态效果时仍有文字提示。
 - 在 `frontend` 运行 `pnpm exec openapi2ts`。参考 [Umi OpenAPI 官方说明](https://github.com/chenshuai2144/openapi2typescript)，CLI 自动加载 `openapi2ts.config.ts`，默认读取 `http://127.0.0.1:18111/openapi.json`。可通过环境变量 `FRAMEFETCH_API_ORIGIN` 指定已启动的下载服务，或用 `OPENAPI_SCHEMA_PATH` 指向受信任的临时 JSON 绝对路径。
 - 生成结果保留在 `src/api/generated/`，供应用和测试共用。核对生成日志和 Git 差异后执行 `pnpm check`。提交和查询通过 Axios 传输 JSON，MP4 由浏览器原生下载。缺少响应字段或文件媒体类型时先核对运行中的后端版本，禁止手改生成代码。

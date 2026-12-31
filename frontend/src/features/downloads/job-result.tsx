@@ -1,12 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { CircleAlert, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { fileDuration, fileSize } from '@/lib/media';
 import { cn } from '@/lib/utils';
 import { type Job, validFile } from './contract';
+import { recovery } from './recovery';
 import { CopyValue } from './copy-value';
-import { SaveFile, deliveryMessages, type Delivery } from './save-file';
+import {
+  SaveFile,
+  deliveryMessages,
+  type Delivery,
+} from '@/components/save-file';
 import { TaskMark } from './task-mark';
 
 const states = {
@@ -32,57 +39,6 @@ const states = {
   },
 } as const;
 
-function problem(reason?: string | null) {
-  switch (reason) {
-    case 'storage_failed':
-      return '存储暂时不可用，请稍后再试。';
-    case 'expired':
-    case 'media_interrupted':
-      return '视频处理超时，请稍后再试。';
-    case 'rate_limited':
-      return '来源暂时限制了访问，请稍后再试。';
-    case 'content_unavailable':
-    case 'invalid_source':
-      return '无法访问这条视频，请检查链接和公开范围。';
-    case 'too_large':
-      return '视频超过文件大小限制，请选择较小的文件。';
-    case 'format_unavailable':
-    case 'context_changed':
-      return '视频规格已变更或无法获取，请检查原视频。';
-    case 'address_expired':
-      return '视频地址已失效，请重新获取公开链接。';
-    case 'incomplete':
-    case 'missing_track':
-    case 'duration_mismatch':
-    case 'timeline_mismatch':
-    case 'invalid_media':
-    case 'object_mismatch':
-      return '无法确认文件完整性，未开放领取。';
-    default:
-      return states.failed.text;
-  }
-}
-
-export function fileDuration(seconds: number) {
-  const total = Math.floor(seconds);
-  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
-    .map((n) => String(n).padStart(2, '0'))
-    .join(':');
-}
-
-export function fileSize(bytes: number) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const unit = Math.min(
-    units.length - 1,
-    Math.max(0, Math.floor(Math.log10(bytes) / 3)),
-  );
-  return (
-    Number((bytes / 1000 ** unit).toFixed(unit === 0 ? 0 : 1)) +
-    ' ' +
-    units[unit]
-  );
-}
-
 function Identifier({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid items-center border-t py-2 max-sm:pt-3 sm:grid-cols-[136px_minmax(0,1fr)]">
@@ -96,6 +52,7 @@ function Identifier({ label, value }: { label: string; value: string }) {
 
 interface ResultProps {
   job: Job;
+  allowImport: boolean;
   active: boolean;
   stale: boolean;
   reading: boolean;
@@ -105,6 +62,7 @@ interface ResultProps {
 
 export function JobResult({
   job,
+  allowImport,
   active,
   stale,
   reading,
@@ -117,11 +75,10 @@ export function JobResult({
     job.status === 'completed' && validFile(job.result) ? job.result : null;
   const problemReading =
     file && delivery !== 'idle' && delivery !== 'requested';
+  const failure = recovery(job);
   const message = file
     ? deliveryMessages[delivery]
-    : job.status === 'failed'
-      ? problem(job.error)
-      : state.text;
+    : (failure?.message ?? state.text);
   const details = (
     <>
       <dl>
@@ -172,6 +129,9 @@ export function JobResult({
             {stale ? '上次状态 · ' : ''}
             {problemReading ? '任务已完成' : state.title}
           </h3>
+          {!stale && failure?.cause && (
+            <p className="text-sm font-medium">{failure.cause}</p>
+          )}
           {!stale && (
             <p
               className={
@@ -192,13 +152,32 @@ export function JobResult({
         >
           {file && !stale ? (
             <SaveFile
-              id={job.id}
+              src={'/api/downloads/' + job.id + '/file'}
               delivery={delivery}
               setDelivery={setDelivery}
               refreshing={reading}
               onRefresh={onRefresh}
               onExit={onExit}
             />
+          ) : !stale &&
+            failure &&
+            allowImport &&
+            job.error !== 'content_protected' ? (
+            <Button
+              asChild
+              variant="outline"
+              size="action"
+              className="max-sm:w-full"
+            >
+              <Link
+                href="/workspace?tab=import"
+                replace
+                scroll={false}
+                prefetch={false}
+              >
+                导入已有 MP4
+              </Link>
+            </Button>
           ) : (
             (stale || job.status !== 'failed') && (
               <Button

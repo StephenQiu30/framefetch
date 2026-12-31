@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';
 import { workspaceAccess } from '@/features/access/session';
 import { Workbench } from '@/features/downloads/workbench';
+import { importsConfigured } from '@/features/imports/server';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -34,7 +35,10 @@ async function ProtectedWorkspace() {
       </main>
     );
   return (
-    <Workbench expires={access.mode === 'owner' ? access.expires : null} />
+    <Workbench
+      expires={access.mode === 'owner' ? access.expires : null}
+      allowImport={access.mode === 'owner' && importsConfigured()}
+    />
   );
 }
 

@@ -13,13 +13,24 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useSession } from '@/features/access/use-session';
+import { ImportPanel } from '@/features/imports/import-panel';
 import { DownloadPanel } from './download-panel';
 import { WorkspaceNav } from './workspace-nav';
 
 const contentWidth = 'mx-auto w-full max-w-[1200px] px-4 sm:px-8 lg:px-10';
 
-export function Workbench({ expires }: { expires: number | null }) {
-  const tab = useSearchParams().get('tab') === 'lookup' ? 'lookup' : 'create';
+export function Workbench({
+  expires,
+  allowImport,
+}: {
+  expires: number | null;
+  allowImport: boolean;
+}) {
+  const selected = useSearchParams().get('tab');
+  const tab =
+    selected === 'lookup' || (allowImport && selected === 'import')
+      ? selected
+      : 'create';
   const [autoRefresh, setAutoRefresh] = useState(true);
   const { closing, logout, error, exit } = useSession(expires);
   const lookupPanel = useRef<HTMLDivElement>(null);
@@ -45,7 +56,7 @@ export function Workbench({ expires }: { expires: number | null }) {
         window.history.replaceState(
           null,
           '',
-          value === 'lookup' ? '/workspace?tab=lookup' : '/workspace',
+          value === 'create' ? '/workspace' : '/workspace?tab=' + value,
         );
       }}
       className="min-h-svh gap-0 bg-muted"
@@ -87,12 +98,14 @@ export function Workbench({ expires }: { expires: number | null }) {
             </div>
           </div>
           <div className="flex items-center justify-between gap-2 pb-1">
-            <WorkspaceNav />
+            <WorkspaceNav allowImport={allowImport} />
             <Label
               className="min-h-11 cursor-pointer gap-2.5 max-sm:-mr-3 max-sm:gap-0"
               htmlFor="auto-refresh"
             >
-              自动刷新
+              <span className={allowImport ? 'max-[500px]:sr-only' : undefined}>
+                自动刷新
+              </span>
               <Switch
                 id="auto-refresh"
                 className="max-sm:box-content max-sm:bg-clip-content max-sm:p-3 max-sm:after:inset-0"
@@ -102,7 +115,7 @@ export function Workbench({ expires }: { expires: number | null }) {
               />
             </Label>
             <span id="refresh-hint" className="sr-only">
-              每 4 秒检查一次当前页签中排队或处理中的任务。
+              每 4 秒检查一次当前页签中排队或处理中的任务或素材。
             </span>
           </div>
         </div>
@@ -129,6 +142,7 @@ export function Workbench({ expires }: { expires: number | null }) {
                 lookup={value === 'lookup'}
                 active={tab === value}
                 autoRefresh={autoRefresh}
+                allowImport={allowImport}
                 onExit={exit}
                 onLookup={() => {
                   focusLookup.current = true;
@@ -136,6 +150,20 @@ export function Workbench({ expires }: { expires: number | null }) {
               />
             </TabsContent>
           ))}
+          {allowImport && (
+            <TabsContent
+              value="import"
+              forceMount
+              hidden={tab !== 'import'}
+              className="min-w-0 data-[state=inactive]:hidden"
+            >
+              <ImportPanel
+                active={tab === 'import'}
+                autoRefresh={autoRefresh}
+                onExit={exit}
+              />
+            </TabsContent>
+          )}
         </div>
       </main>
     </Tabs>

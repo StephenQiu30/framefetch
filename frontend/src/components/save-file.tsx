@@ -8,7 +8,8 @@ export type Delivery =
   'idle' | 'requested' | 'not-ready' | 'unavailable' | 'missing';
 
 interface SaveProps {
-  id: string;
+  src: string;
+  label?: string;
   delivery: Delivery;
   setDelivery: (state: Delivery) => void;
   onRefresh: () => void;
@@ -25,7 +26,8 @@ export const deliveryMessages: Record<Delivery, string> = {
 };
 
 export function SaveFile({
-  id,
+  src,
+  label = '保存 MP4',
   delivery,
   setDelivery,
   onRefresh,
@@ -81,7 +83,7 @@ export function SaveFile({
           disabled={refreshing}
           onClick={requestFile}
         >
-          {delivery === 'unavailable' ? '重新领取' : '保存 MP4'}
+          {delivery === 'unavailable' ? '重新领取' : label}
           <Download data-icon="inline-end" />
         </Button>
       )}
@@ -90,7 +92,7 @@ export function SaveFile({
           key={attempt}
           hidden
           title="文件领取"
-          src={'/api/downloads/' + id + '/file'}
+          src={src}
           onLoad={(event) => handleDocument(event.currentTarget)}
           onError={() => setDelivery('unavailable')}
         />

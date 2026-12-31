@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import dotenv_values
-from pydantic import Field, HttpUrl, SecretStr
+from pydantic import Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -50,6 +50,30 @@ class StorageSettings(Settings):
     minio_bucket: str
 
 
+class ImportSettings(Settings):
+    """Private workspace-to-API access. An empty key disables imports."""
+
+    framefetch_import_key: SecretStr | None = None
+    import_quota_bytes: int = Field(default=2 * 1024**3, gt=0)
+    max_bytes: int = Field(default=512 * 1024**2, gt=0)
+
+    @field_validator("framefetch_import_key", mode="before")
+    @classmethod
+    def disable_blank_key(cls, key: object) -> object:
+        """An explicit empty override must not fall back to the dotenv key."""
+        return None if key == "" else key
+
+    @field_validator("framefetch_import_key")
+    @classmethod
+    def validate_key(cls, key: SecretStr | None) -> SecretStr | None:
+        """Match the workbench's server-only bearer token format."""
+        if key is not None:
+            value = key.get_secret_value()
+            if len(value) < 32 or any(not "!" <= c <= "~" for c in value):
+                raise ValueError("Invalid private import key")
+        return key
+
+
 class Limits(Settings):
     """Local execution and retry limits for the worker."""
 
@@ -88,6 +112,7 @@ def check_environment() -> None:
         )
     DatabaseSettings()
     StorageSettings()
+    ImportSettings()
     BrokerSettings()
     Limits()
     HostSettings()

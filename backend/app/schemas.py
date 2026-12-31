@@ -1,10 +1,17 @@
 """Allowlisted public HTTP payloads. Never expose storage or source details."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    field_validator,
+)
 
 from app.media.social import PEERTUBE_ID
 from app.media.sources import submission_url
@@ -63,6 +70,38 @@ class Error(BaseModel):
     """Public failure without user input or provider diagnostics."""
 
     detail: str
+
+
+class ImportRequest(BaseModel):
+    """An explicit rights confirmation and a fixed ordered chunk manifest."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    id: UUID4
+    size: int = Field(gt=0, strict=True)
+    confirmed: StrictBool
+    parts: list[Annotated[str, Field(pattern="^[0-9a-f]{64}$")]] = Field(
+        min_length=1, max_length=2048
+    )
+
+
+class ImportReceipt(BaseModel):
+    """Owner-only progress. No paths, original filenames or access keys."""
+
+    id: UUID
+    status: Literal["uploading", "queued", "checking", "ready", "failed"]
+    size: int
+    received: int
+    error: str | None
+    result: FileSummary | None
+    audio: bool | None
+    fps: float | None
+
+
+class ImportInventory(BaseModel):
+    part_bytes: int
+    max_bytes: int
+    available_bytes: int
+    items: list[ImportReceipt]
 
 
 class PairReference(BaseModel):

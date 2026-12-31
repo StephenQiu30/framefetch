@@ -1,7 +1,5 @@
 """HTTP operations for submission, inspection and streaming."""
 
-from collections.abc import Iterator
-from contextlib import closing
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -9,7 +7,8 @@ from fastapi.responses import StreamingResponse
 
 from app import schemas
 from app.db.models import Job
-from app.services import storage, tasks
+from app.routers import files
+from app.services import tasks
 
 router = APIRouter(
     prefix="/api/downloads", responses={422: {"model": schemas.Error}}
@@ -65,20 +64,4 @@ def file(job_id: UUID) -> StreamingResponse:
     job = _job(job_id)
     if job.status != "completed":
         raise HTTPException(409, "file_not_ready")
-    try:
-        body = storage.read(job.result["key"])
-    except storage.StorageError as exc:
-        raise HTTPException(503, "object_unavailable") from exc
-
-    def chunks() -> Iterator[bytes]:
-        with closing(body):
-            yield from body.iter_chunks(1024**2)
-
-    return StreamingResponse(
-        chunks(),
-        media_type="video/mp4",
-        headers={
-            "Content-Length": str(job.result["size"]),
-            "Content-Disposition": f'attachment; filename="{job_id}.mp4"',
-        },
-    )
+    return files.mp4(job_id, job.result["key"], job.result["size"])

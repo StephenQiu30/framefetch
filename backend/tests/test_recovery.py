@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from yt_dlp import YoutubeDL
+from yt_dlp.networking.exceptions import TransportError
 from yt_dlp.utils import DownloadError
 
 from app.media import pipeline
@@ -18,6 +19,18 @@ YOUTUBE = "https://www.youtube.com/watch?v=YE7VzlLtp-4"
 
 def attempt(url: str) -> dict:
     return pipeline.process(url, Path("unused"), 1024)
+
+
+def test_destination_rejection_is_not_a_transient_network_error():
+    blocked = TransportError(cause=PermissionError("destination_denied"))
+    assert pipeline.classify(blocked) == {"error": "network_blocked"}
+    wrapped = Rejected("resolve_failed")
+    wrapped.__cause__ = blocked
+    assert pipeline.classify(wrapped) == {"error": "network_blocked"}
+    assert pipeline.classify(TransportError(cause=TimeoutError())) == {
+        "error": "transient",
+        "retryable": True,
+    }
 
 
 @pytest.mark.parametrize(

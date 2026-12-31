@@ -17,9 +17,40 @@ CREATE TABLE downloads (
     CONSTRAINT downloads_status_check CHECK (status IN ('queued', 'running', 'completed', 'failed'))
 );
 
+-- Only the owner's digest and chunk digests cross the upload boundary.
+CREATE TABLE video_imports (
+    id uuid PRIMARY KEY,
+    owner bytea NOT NULL CHECK (octet_length(owner) = 32),
+    fingerprint bytea CHECK (octet_length(fingerprint) = 32),
+    size bigint NOT NULL CHECK (size > 0),
+    parts jsonb NOT NULL,
+    received integer NOT NULL CHECK (received BETWEEN 0 AND jsonb_array_length(parts)),
+    confirmed_at timestamptz NOT NULL,
+    status varchar NOT NULL CHECK (status IN ('uploading', 'queued', 'checking', 'ready', 'failed', 'cancelled')),
+    event_id uuid,
+    deadline timestamptz,
+    error varchar,
+    result jsonb,
+    cleanup boolean NOT NULL,
+    CONSTRAINT video_imports_result CHECK ((status = 'ready') = (result IS NOT NULL)),
+    CONSTRAINT video_imports_manifest CHECK (
+        (status = 'cancelled' AND fingerprint IS NULL AND parts = '[]'::jsonb) OR
+        (status <> 'cancelled' AND fingerprint IS NOT NULL AND jsonb_array_length(parts) BETWEEN 1 AND 2048)),
+    CONSTRAINT video_imports_lease CHECK (
+        CASE WHEN status IN ('uploading', 'checking') THEN deadline IS NOT NULL
+             ELSE cleanup OR deadline IS NULL END),
+    CONSTRAINT video_imports_complete CHECK (status NOT IN ('queued','checking','ready') OR
+        (event_id IS NOT NULL AND received = jsonb_array_length(parts)))
+);
+CREATE UNIQUE INDEX video_imports_active ON video_imports (owner, fingerprint)
+    WHERE status NOT IN ('failed', 'cancelled');
+CREATE INDEX video_imports_expiry ON video_imports (deadline) WHERE deadline IS NOT NULL;
+
 CREATE TABLE outbox (
     id uuid PRIMARY KEY,
-    job_id uuid NOT NULL REFERENCES downloads(id),
+    job_id uuid REFERENCES downloads(id),
+    import_id uuid REFERENCES video_imports(id),
+    CONSTRAINT outbox_target CHECK (num_nonnulls(job_id, import_id) = 1),
     available timestamptz NOT NULL DEFAULT now(),
     published timestamptz
 );
