@@ -6,12 +6,11 @@ import { documents, entries, read } from './documents.mjs';
 
 const pages = documents();
 const files = new Map(pages.map((p) => [p.file, p]));
-const stages = ['requirement', 'design', 'prd', 'plan'];
+const stages = ['requirement', 'design', 'prd'];
 const suffix = {
   requirement: '需求',
   design: '设计',
   prd: '',
-  plan: '实施计划',
 };
 const index = files.get('content/index.mdx');
 const groups = [...index.body.matchAll(/^## (\d{2}) · (.+)$/gm)];
@@ -151,7 +150,7 @@ function verifyDesign(page) {
 
 function declarations(page, kind, code) {
   const pattern =
-    /^(?:\|[ \t]*|[-*][ \t]+|\d+\.[ \t]+)?(?:\*\*)?((N?FR|DEC|AC|T)-([A-Z]+)-\d{2,})\b/gm;
+    /^(?:\|[ \t]*|[-*][ \t]+|\d+\.[ \t]+)?(?:\*\*)?((N?FR|DEC|AC)-([A-Z]+)-\d{2,})\b/gm;
   const entries = new Map();
   for (const match of page.body.matchAll(pattern)) {
     const [, id, prefix, tag] = match;
@@ -165,7 +164,7 @@ function declarations(page, kind, code) {
 }
 
 function references(text) {
-  return new Set(text.match(/\b(?:N?FR|DEC|AC|T)-[A-Z]+-\d+\b/g));
+  return new Set(text.match(/\b(?:N?FR|DEC|AC)-[A-Z]+-\d+\b/g));
 }
 
 function primary(page, ...expected) {
@@ -180,27 +179,24 @@ function primary(page, ...expected) {
   );
 }
 
-function verifyTopic({ requirement, design, prd, plan }) {
+function verifyTopic({ requirement, design, prd }) {
   verifyDesign(design);
   primary(requirement, design);
-  primary(design, requirement, plan);
+  primary(design, requirement, prd);
   primary(prd, design);
-  primary(plan, prd, design);
   assert.match(prd.body, /^> 主设计见\[/m, prd.file);
-  assert.match(plan.body, /^> 主 PRD 见\[/m, plan.file);
   const code = /\bFR-([A-Z]+)-\d{2,}\b/.exec(requirement.body)?.[1];
   assert.ok(code, requirement.file);
   const needs = declarations(requirement, 'FR', code);
   const quality = declarations(requirement, 'NFR', code);
   const decisions = declarations(design, 'DEC', code);
   const acceptance = declarations(prd, 'AC', code);
-  const work = declarations(plan, 'T', code);
   const defined = new Set(
-    [needs, quality, decisions, acceptance, work].flatMap((items) => [
+    [needs, quality, decisions, acceptance].flatMap((items) => [
       ...items.keys(),
     ]),
   );
-  for (const page of [requirement, design, prd, plan]) {
+  for (const page of [requirement, design, prd]) {
     for (const id of references(page.body))
       assert.ok(defined.has(id), page.file + ' unknown ' + id);
   }
@@ -216,22 +212,8 @@ function verifyTopic({ requirement, design, prd, plan }) {
       prd.file + ' missing ' + id,
     );
   }
-  const targets = [...acceptance.keys(), ...quality.keys()];
-  const offsets = [...work.values()];
-  const tasks = offsets.map((start, i) =>
-    references(plan.body.slice(start, offsets[i + 1]).split(/^## /m)[0]),
-  );
-  for (const task of tasks) {
-    assert.ok(
-      targets.some((id) => task.has(id)),
-      plan.file + ' task without a verifiable target',
-    );
-  }
-  for (const id of targets)
-    assert.ok(
-      tasks.some((task) => task.has(id)),
-      plan.file + ' missing ' + id,
-    );
+  for (const id of quality.keys())
+    assert.ok(prdRefs.has(id), prd.file + ' missing ' + id);
   return code;
 }
 
@@ -269,12 +251,15 @@ test('each active topic has an owner, primary chain and actionable acceptance co
 
 test('contract checker rejects misrouted primary links, missing evidence, and partial archives', () => {
   const topic = topics().values().next().value;
-  const { prd, plan, design } = topic;
+  const { prd, design } = topic;
   assert.throws(
     () =>
       verifyTopic({
         ...topic,
-        prd: { ...prd, body: prd.body.replace('../design/', '../plan/') },
+        prd: {
+          ...prd,
+          body: prd.body.replace('../design/', '../requirement/'),
+        },
       }),
     /primary references/,
   );
@@ -282,21 +267,15 @@ test('contract checker rejects misrouted primary links, missing evidence, and pa
     () =>
       verifyTopic({
         ...topic,
-        plan: { ...plan, body: plan.body.replaceAll('AC-', 'XX-') },
+        prd: { ...prd, body: prd.body.replaceAll('AC-', 'XX-') },
       }),
-    /verifiable target|missing AC/,
+    /missing AC/,
   );
   assert.throws(
     () =>
       verifyTopic({
         ...topic,
-        plan: {
-          ...plan,
-          body: plan.body.replaceAll(
-            /\bNFR-[A-Z]+-\d+\b/g,
-            prd.body.match(/\bAC-[A-Z]+-\d+\b/)[0],
-          ),
-        },
+        prd: { ...prd, body: prd.body.replaceAll('NFR-', 'XX-') },
       }),
     /missing NFR/,
   );
@@ -316,7 +295,7 @@ test('contract checker rejects misrouted primary links, missing evidence, and pa
 
 test('identifiers must be defined once and resolve as complete references', () => {
   const topic = topics().values().next().value;
-  const { requirement, design, plan } = topic;
+  const { requirement, design } = topic;
   const id = /\bFR-[A-Z]+-\d+\b/.exec(requirement.body)[0];
   const withBody = (page, extra) => ({
     ...page,
@@ -344,14 +323,13 @@ test('identifiers must be defined once and resolve as complete references', () =
       }),
     /unknown FR/,
   );
-  const task = /\bT-[A-Z]+-\d+\b/.exec(plan.body)[0];
-  const acceptance = /\bAC-[A-Z]+-\d+\b/.exec(plan.body)[0];
+  const acceptance = /\bAC-[A-Z]+-\d+\b/.exec(topic.prd.body)[0];
   assert.throws(
     () =>
       verifyTopic({
         ...topic,
-        plan: withBody(plan, '- ' + task + ' 覆盖 ' + acceptance + '。'),
+        prd: withBody(topic.prd, '- ' + acceptance + ' 重复验收。'),
       }),
-    /duplicate T/,
+    /duplicate AC/,
   );
 });

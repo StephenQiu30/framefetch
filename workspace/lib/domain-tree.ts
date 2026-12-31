@@ -3,10 +3,9 @@ import type { source } from './source';
 import { appName } from './shared';
 
 const groups = [
-  ['requirement', '需求分析'],
-  ['design', '技术设计'],
+  ['requirement', '业务需求'],
+  ['design', '产品设计'],
   ['prd', '产品验收（PRD）'],
-  ['plan', '实施计划'],
 ] as const;
 
 export function readDomains(markdown: string) {

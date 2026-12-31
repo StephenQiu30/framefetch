@@ -8,8 +8,7 @@ import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
-import { snapshot } from '../scripts/serve.mjs';
-import { documents, workspace } from './documents.mjs';
+import { snapshot, documents, workspace } from './documents.mjs';
 
 const pages = documents();
 const active = pages.filter((p) => !p.archived);
@@ -257,8 +256,13 @@ test('production standalone reading and model interfaces', async (t) => {
             ),
           );
         }
-        if (url.endsWith('/06-需求分析与软件需求规格模板'))
-          assert.ok(body.includes('[示例设计](../design/01-示例设计.md)'));
+        if (url === '/docs/architecture')
+          assert.ok(
+            body.includes('[实际文件](/docs/11-平台验收/02-平台文件验收)') ||
+              decodeURI(body).includes(
+                '[实际文件](/docs/11-平台验收/02-平台文件验收)',
+              ),
+          );
       }
       for (const page of pages.filter((p) => p.archived)) {
         assert.equal(
@@ -276,8 +280,8 @@ test('production standalone reading and model interfaces', async (t) => {
       const urls = new Set(active.map((p) => p.url));
       for (const [query, target] of [
         ['解析引擎', '/design/01-解析引擎设计'],
-        ['AC-RUN-02', '/prd/02-分析Harness'],
-        ['工程规范', '/project'],
+        ['AC-RUN-02', '/prd/02-分析执行与取消'],
+        ['产品评审指南', '/project'],
       ]) {
         const result = await get(
           '/api/search?query=' + encodeURIComponent(query),

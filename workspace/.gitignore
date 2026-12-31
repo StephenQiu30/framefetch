@@ -24,3 +24,7 @@ yarn-error.log*
 .env*.local
 .vercel
 next-env.d.ts
+
+# Browser tests
+__pycache__/
+.pytest_cache/

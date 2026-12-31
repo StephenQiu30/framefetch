@@ -7,7 +7,7 @@
   "scripts": {
     "build": "next build --webpack",
     "dev": "next dev --webpack --hostname 127.0.0.1 --port 8130",
-    "start": "node scripts/serve.mjs --hostname 127.0.0.1 --port 8130",
+    "start": "next start --hostname 127.0.0.1 --port 8130",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "types:check": "pnpm run typecheck",

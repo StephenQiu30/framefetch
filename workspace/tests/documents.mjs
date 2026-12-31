@@ -1,4 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import {
+  cpSync,
+  mkdtempDisposableSync,
+  readFileSync,
+  readdirSync,
+} from 'node:fs';
 import { resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,4 +49,29 @@ export function documents() {
   }
   walk('content');
   return pages;
+}
+
+export function snapshot(workspace) {
+  const id = () => readFileSync(resolve(workspace, '.next/BUILD_ID'), 'utf8');
+  const expected = id();
+  const release = mkdtempDisposableSync(resolve(tmpdir(), 'framefetch-docs-'));
+  try {
+    cpSync(resolve(workspace, '.next/standalone'), release.path, {
+      recursive: true,
+    });
+    for (const path of ['public', '.next/static'])
+      cpSync(resolve(workspace, path), resolve(release.path, path), {
+        recursive: true,
+      });
+    const actual = readFileSync(
+      resolve(release.path, '.next/BUILD_ID'),
+      'utf8',
+    );
+    if (actual !== expected || id() !== expected)
+      throw new Error('Workspace build changed while copying the release');
+    return release;
+  } catch (error) {
+    release.remove();
+    throw error;
+  }
 }

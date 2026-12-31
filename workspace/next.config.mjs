@@ -1,8 +1,8 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
 import { createMDX } from 'fumadocs-mdx/next';
 
 /** @type {import('next').NextConfig} */
 const config = {
-  output: 'standalone',
   reactStrictMode: true,
   // Limit concurrent CJK font parsing during static preview generation.
   experimental: { cpus: 3 },
@@ -17,4 +17,10 @@ const config = {
   },
 };
 
-export default createMDX()(config);
+// Package the container server during builds. Local preview uses next start.
+export default function nextConfig(phase) {
+  return createMDX()({
+    ...config,
+    ...(phase === PHASE_PRODUCTION_BUILD ? { output: 'standalone' } : {}),
+  });
+}
