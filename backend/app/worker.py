@@ -1,0 +1,95 @@
+"""Coordinate a single download attempt and report its outcome."""
+
+import json
+import logging
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from uuid import UUID
+
+from confluent_kafka import Consumer
+
+from app import storage, tasks
+from app.config import TOPIC, settings
+
+logger = logging.getLogger(__name__)
+
+
+def execute(job_id: UUID, event_id: UUID, url: str) -> None:
+    """Keep temporary URLs, media bytes and tools out of the task module."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "video.mp4"
+        try:
+            child = subprocess.run(
+                [sys.executable, "-m", "app.media"],
+                input=json.dumps([url, str(path), settings.max_bytes]),
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env={
+                    "PATH": os.environ["PATH"],
+                    "ALLOW_FAKE_DNS": str(int(settings.allow_fake_dns)),
+                },
+                timeout=settings.timeout_seconds,
+                check=True,
+            )
+            evidence = json.loads(child.stdout)
+        except (subprocess.SubprocessError, ValueError, OSError):
+            tasks.finish(
+                job_id, event_id, error="media_interrupted", retryable=True
+            )
+            return
+        if "error" in evidence:
+            tasks.finish(job_id, event_id, **evidence)
+            return
+        try:
+            receipt = storage.store(path, f"videos/{job_id}/{event_id}.mp4")
+        except storage.StorageError:
+            tasks.finish(
+                job_id, event_id, error="storage_failed", retryable=True
+            )
+            return
+        tasks.finish(job_id, event_id, result={**evidence, **receipt})
+
+
+def run() -> None:
+    """Commit offsets only after the transactional claim."""
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    consumer = Consumer(
+        {
+            "bootstrap.servers": settings.kafka,
+            "group.id": TOPIC,
+            "auto.offset.reset": "earliest",
+            "enable.auto.commit": False,
+            "max.poll.interval.ms": (settings.timeout_seconds + 180) * 1000,
+        }
+    )
+    consumer.subscribe([TOPIC])
+    try:
+        while not stop.is_set():
+            tasks.recover()
+            msg = consumer.poll(1)
+            if msg is None or msg.error():
+                continue
+            try:
+                job_id = UUID((msg.key() or b"").decode())
+                event_id = UUID((msg.value() or b"").decode())
+            except ValueError:
+                logger.warning("Invalid event at offset %d", msg.offset())
+                consumer.commit(message=msg, asynchronous=False)
+                continue
+            url = tasks.claim(job_id, event_id)
+            consumer.commit(message=msg, asynchronous=False)
+            if url:
+                execute(job_id, event_id, url)
+    finally:
+        consumer.close()
+
+
+if __name__ == "__main__":
+    run()

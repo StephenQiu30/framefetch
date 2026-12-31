@@ -1,0 +1,109 @@
+"""Sole writer of download state and producer of transactional events."""
+
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from sqlalchemy import func, select
+
+from app.config import settings
+from app.db import Event, Job, Session
+
+
+def _enqueue(db, job: Job) -> None:
+    job.status = "queued"
+    job.event_id = uuid4()
+    job.deadline = None
+    db.flush()
+    delay = 2**job.retries if job.retries else 0
+    db.add(
+        Event(
+            id=job.event_id,
+            job_id=job.id,
+            available=func.now() + timedelta(seconds=delay),
+        )
+    )
+
+
+def submit(url: str) -> UUID:
+    """Persist the job and its notification together."""
+    with Session.begin() as db:
+        job = Job(id=uuid4(), url=url, retries=0)
+        db.add(job)
+        _enqueue(db, job)
+        return job.id
+
+
+def lookup(job_id: UUID) -> Job | None:
+    """Read a detached snapshot."""
+    with Session() as db:
+        return db.get(Job, job_id)
+
+
+def claim(job_id: UUID, event_id: UUID) -> str | None:
+    """Return the input only once for a given execution."""
+    with Session.begin() as db:
+        job = db.get(Job, job_id, with_for_update=True)
+        if not job or job.status != "queued" or job.event_id != event_id:
+            return None
+        job.status = "running"
+        job.error = None
+        job.deadline = func.clock_timestamp() + timedelta(
+            seconds=settings.timeout_seconds + 120
+        )
+        return job.url
+
+
+def _fail(db, job: Job, reason: str, retryable: bool) -> None:
+    job.error = reason
+    job.deadline = None
+    if retryable and job.retries < settings.max_retries:
+        job.retries += 1
+        _enqueue(db, job)
+    else:
+        job.status = "failed"
+
+
+def recover() -> None:
+    """Expire abandoned attempts even when Kafka offsets have advanced."""
+    with Session.begin() as db:
+        expired = (
+            select(Job)
+            .where(Job.deadline < func.now())
+            .with_for_update(skip_locked=True)
+        )
+        for job in db.scalars(expired):
+            _fail(db, job, "expired", True)
+
+
+def finish(
+    job_id: UUID,
+    event_id: UUID,
+    *,
+    result: dict | None = None,
+    error: str | None = None,
+    retryable: bool = False,
+) -> None:
+    """Reject stale results and authorize only verified object receipts."""
+    with Session.begin() as db:
+        job = db.get(Job, job_id, with_for_update=True)
+        if (
+            not job
+            or job.status != "running"
+            or job.event_id != event_id
+            or job.deadline <= db.scalar(select(func.clock_timestamp()))
+        ):
+            return
+        if error:
+            _fail(db, job, error, retryable)
+        elif (
+            not result
+            or not result.get("key")
+            or not result.get("sha256")
+            or result["sha256"] != result.get("stored_sha256")
+            or result["size"] != result["stored_size"]
+        ):
+            _fail(db, job, "object_mismatch", False)
+        else:
+            job.result = result
+            job.deadline = None
+            job.status = "completed"

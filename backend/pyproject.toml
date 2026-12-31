@@ -1,0 +1,23 @@
+[project]
+name = "framefetch"
+dynamic = ["version"]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi", "uvicorn", "pydantic-settings", "sqlalchemy", "psycopg[binary]",
+    "alembic", "confluent-kafka", "boto3", "yt-dlp",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "httpx"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 80
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "UP"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

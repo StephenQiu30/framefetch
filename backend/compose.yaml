@@ -1,0 +1,77 @@
+name: framefetch-mvp
+x-app: &app
+  image: framefetch-mvp
+  restart: on-failure
+  environment:
+    DB_HOST: postgres:5432
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run sh init-env.sh}
+    KAFKA: kafka:9092
+    S3_URL: http://minio:9000
+    MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run sh init-env.sh}
+    MAX_BYTES: ${MAX_BYTES:-536870912}
+    TIMEOUT_SECONDS: ${TIMEOUT_SECONDS:-600}
+    MAX_RETRIES: ${MAX_RETRIES:-2}
+    ALLOW_FAKE_DNS: ${ALLOW_FAKE_DNS:-0}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_USER: framefetch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["127.0.0.1:15439:5432"]
+    volumes: ["pg:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U framefetch"]
+      interval: 3s
+      retries: 20
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["broker:/var/lib/kafka/data"]
+  minio:
+    image: pgsty/minio@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: framefetch
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: ["objects:/data"]
+  migrate:
+    <<: *app
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      minio:
+        condition: service_started
+    command: alembic upgrade head
+  api:
+    <<: *app
+    ports: ["127.0.0.1:18111:8000"]
+    command: uvicorn app.main:app --host 0.0.0.0
+  relay:
+    <<: *app
+    command: python -m app.relay
+  worker:
+    <<: *app
+    command: python -m app.worker
+volumes:
+  pg:
+  broker:
+  objects:
