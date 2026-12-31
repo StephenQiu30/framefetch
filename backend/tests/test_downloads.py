@@ -252,3 +252,70 @@ def test_file_receipt_and_unavailable_object(session, monkeypatch):
             )
 
     asyncio.run(request())
+
+
+def test_ephemeral_fields_never_reach_durable_or_public_results(
+    session, monkeypatch, caplog
+):
+    """Run the real task boundary with synthetic credentials, never a network."""
+    import json
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from app.routers.downloads import status
+    from app.workers import relay
+
+    marker = "sensitive-test-marker"
+    track = {
+        "protocol": "https",
+        "ext": "mp4",
+        "vcodec": "avc1",
+        "acodec": "aac",
+        "url": LINK + "?token=" + marker,
+        "http_headers": {"Authorization": marker},
+    }
+    client = Mock()
+    client.extract_info.return_value = {
+        "extractor": "example",
+        "id": "test",
+        "availability": "public",
+        "duration": 30,
+        "formats": [track],
+        "raw": marker,
+    }
+    job_id = tasks.submit(LINK)
+    event_id = tasks.lookup(job_id).event_id
+    assert tasks.claim(job_id, event_id) == LINK
+
+    def child(args, **kwargs):
+        source, _, limit = json.loads(kwargs["input"])
+        assert set(kwargs["env"]) == {"PATH", "ALLOW_FAKE_DNS"}
+        if isinstance(source, str):
+            reply = media.resolve(client, source, limit)
+        else:
+            assert (
+                source["tracks"][0]["http_headers"]["Authorization"] == marker
+            )
+            reply = {**media.classify(Exception(marker)), "stage": "download"}
+        return SimpleNamespace(stdout=json.dumps(reply))
+
+    monkeypatch.setattr(worker.subprocess, "run", child)
+    worker.execute(job_id, event_id, LINK)
+    snapshot = status(job_id)
+    assert snapshot.error == "extractor_broken"
+    assert marker not in snapshot.model_dump_json() + caplog.text
+    with session() as db:
+        job = db.get(Job, job_id)
+        event = db.get(Event, event_id)
+        assert job.selection
+        assert marker not in str(vars(job)) + str(vars(event))
+        # Give the relay only this fixture's event, never another pending row.
+        scoped = Mock()
+        scoped.scalar.return_value = event
+        sender = SimpleNamespace(begin=lambda: nullcontext(scoped))
+        monkeypatch.setattr(relay, "sessions", lambda: sender)
+        producer = Mock()
+        relay.publish(producer, "test")
+        fields = producer.produce.call_args.kwargs
+        assert (fields["key"], fields["value"]) == (str(job_id), str(event_id))
+        assert marker not in str(producer.produce.call_args)

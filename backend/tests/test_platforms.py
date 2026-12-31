@@ -6,9 +6,11 @@ from types import SimpleNamespace
 import pytest
 from yt_dlp.networking import Response
 from yt_dlp.networking.exceptions import HTTPError
+from yt_dlp.utils import DownloadError
 
 from app.media import pipeline as media
-from app.media import platforms, selection
+from app.media import selection
+from app.media.adapters import bilibili, youtube
 
 BV = "BV1Nx411v76c"
 VIDEO = {
@@ -30,20 +32,26 @@ AUDIO = {
 
 def test_shared_entries():
     assert (
-        platforms.canonical(f"https://m.bilibili.com/video/{BV}?share=1&p=2")
+        bilibili.canonical(f"https://m.bilibili.com/video/{BV}?share=1&p=2")
         == f"https://www.bilibili.com/video/{BV}/?p=2"
     )
-    assert platforms.canonical(
+    assert youtube.canonical(
         "https://youtu.be/YE7VzlLtp-4?si=x"
-    ) == platforms.canonical("https://www.youtube.com/shorts/YE7VzlLtp-4")
+    ) == youtube.canonical("https://www.youtube.com/shorts/YE7VzlLtp-4")
     other = "https://www.douyin.com/video/123?opaque=x"
-    assert platforms.canonical(other) == other
+
+    def reject(url, download):
+        assert url == other and not download
+        raise DownloadError("Fresh cookies needed")
+
+    with pytest.raises(media.Rejected, match="challenge"):
+        media.resolve(SimpleNamespace(extract_info=reject), other)
 
 
 @pytest.mark.parametrize("query", ["p=1&p=2", "p=0", "p=bad"])
 def test_ambiguous_episode(query):
     with pytest.raises(media.Rejected, match="ambiguous"):
-        platforms.canonical(f"https://www.bilibili.com/video/{BV}?{query}")
+        bilibili.canonical(f"https://www.bilibili.com/video/{BV}?{query}")
 
 
 def test_episode_identity_and_duration():
@@ -57,17 +65,17 @@ def test_episode_identity_and_duration():
             {"page": 2, "cid": 4, "duration": 30},
         ],
     }
-    assert platforms.bilibili_facts(data, BV, 2) == (BV + ":4", 30)
+    assert bilibili.bilibili_facts(data, BV, 2) == (BV + ":4", 30)
     for page in (None, 3):
         with pytest.raises(media.Rejected):
-            platforms.bilibili_facts(data, BV, page)
+            bilibili.bilibili_facts(data, BV, page)
     for key in ("pay", "ugc_pay", "ugc_pay_preview", "arc_pay"):
         with pytest.raises(media.Rejected, match="content_protected"):
-            platforms.bilibili_facts(
+            bilibili.bilibili_facts(
                 {**data, "rights": {**data["rights"], key: 1}}, BV, 2
             )
     with pytest.raises(media.Rejected, match="context_changed"):
-        platforms.bilibili_facts(data, "other", 2)
+        bilibili.bilibili_facts(data, "other", 2)
 
 
 def test_selection():
@@ -121,9 +129,6 @@ def test_no_raw_upstream_messages():
     assert media.classify(
         Exception("Sign in to confirm you’re not a bot token=secret")
     ) == {"error": "challenge"}
-    assert media.classify(Exception("Fresh cookies needed")) == {
-        "error": "challenge"
-    }
 
 
 def test_audio_video_length_mismatch(monkeypatch, tmp_path):
@@ -180,14 +185,15 @@ def test_public_metadata_does_not_allow_mismatched_id():
         "duration": 60,
     }
     with pytest.raises(media.Rejected, match="context_changed"):
-        platforms.evidence(
-            None, info, "https://www.youtube.com/watch?v=YE7VzlLtp-4"
+        media.resolve(
+            SimpleNamespace(extract_info=lambda *a, **k: info),
+            "https://www.youtube.com/watch?v=YE7VzlLtp-4",
         )
 
 
 def test_protected_negative_and_timeline_drift(monkeypatch, tmp_path):
     with pytest.raises(media.Rejected, match="content_protected"):
-        platforms.bilibili_facts(
+        bilibili.bilibili_facts(
             {
                 "bvid": BV,
                 "state": 0,

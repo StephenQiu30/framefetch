@@ -15,7 +15,8 @@ import yt_dlp
 from yt_dlp.networking import Request
 from yt_dlp.networking.exceptions import HTTPError, TransportError
 
-from app.media.platforms import Rejected, canonical, evidence
+from app.media import adapters
+from app.media.contracts import Rejected
 from app.media.selection import choose, fingerprint
 from app.media.sources import check_url, guard
 
@@ -37,12 +38,8 @@ def resolve(
     ydl: yt_dlp.YoutubeDL, url: str, limit: int = 512 * 1024**2
 ) -> dict:
     """Extract once, then choose a transferable specification."""
-    url = canonical(url)
-    info = ydl.extract_info(url, download=False)
-    work, duration = evidence(ydl, info, url)
-    if not math.isfinite(duration) or duration <= 0:
-        raise Rejected("duration_unverified")
-    formats = info.get("formats") or [info]
+    media = adapters.resolve(url, adapters.registry(ydl))
+    work, duration, formats = media.work, media.duration, media.formats
     tracks = choose(formats, limit)
     if not tracks:
         raise Rejected("format_unavailable")
@@ -202,11 +199,13 @@ def verify(path: Path, expected_duration: float) -> dict:
 
 def classify(exc: Exception) -> dict:
     """Translate upstream errors into safe reasons without emitting raw text."""
-    if isinstance(exc, Rejected):
-        return {"error": str(exc)}
-    cause = exc
-    if isinstance(exc, yt_dlp.utils.DownloadError) and exc.exc_info:
-        cause = getattr(exc.exc_info[1], "cause", None) or exc.exc_info[1]
+    # An explicit HTTP outcome takes priority over a platform's text hint.
+    cause = (
+        exc.__cause__ if isinstance(exc, Rejected) and exc.__cause__ else exc
+    )
+    if isinstance(cause, yt_dlp.utils.DownloadError) and cause.exc_info:
+        inner = cause.exc_info[1]
+        cause = getattr(inner, "cause", None) or inner
     if isinstance(cause, HTTPError):
         if cause.status == 429:
             delay = cause.response.headers.get("Retry-After", "")
@@ -234,9 +233,11 @@ def classify(exc: Exception) -> dict:
             return {"error": "transient", "retryable": True}
         if cause.status == 410:
             return {"error": "content_unavailable"}
+    if isinstance(exc, Rejected):
+        return {"error": str(exc)}
     message = str(exc).lower()
     for code, markers in (
-        ("challenge", ("not a bot", "captcha", "fresh cookies", "verify you")),
+        ("challenge", ("not a bot", "captcha", "verify you")),
         ("content_protected", ("drm", "supporter-only", "members-only")),
         ("login_required", ("login required", "sign in to", "need to log in")),
         ("runtime_unavailable", ("javascript runtime", "js runtime")),

@@ -2,9 +2,12 @@
 
 import hashlib
 import json
+from collections.abc import Sequence
+
+from app.media.contracts import MediaFormat
 
 
-def choose(formats: list[dict], limit: int) -> list[dict]:
+def choose(formats: Sequence[MediaFormat], limit: int) -> list[MediaFormat]:
     """Choose the best compatible HTTP track set in extractor quality order."""
     valid = [
         f
@@ -43,7 +46,7 @@ def choose(formats: list[dict], limit: int) -> list[dict]:
     return max(choices, key=lambda entry: entry[0])[1] if choices else []
 
 
-def fingerprint(work: str, duration: float, tracks: list[dict]) -> str:
+def fingerprint(work: str, duration: float, tracks: list[MediaFormat]) -> str:
     """Bind retries to the same work and technical specification, never URLs."""
     fields = (
         "width",
