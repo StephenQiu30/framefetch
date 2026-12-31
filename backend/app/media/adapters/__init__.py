@@ -5,8 +5,8 @@ from urllib.parse import urlsplit
 
 from yt_dlp import YoutubeDL
 
+from app.media.adapters import douyin
 from app.media.adapters.bilibili import Bilibili
-from app.media.adapters.douyin import Douyin
 from app.media.adapters.generic import Generic
 from app.media.adapters.youtube import YouTube
 from app.media.contracts import Adapter, MediaInfo, Rejected
@@ -84,7 +84,7 @@ def registry(client: YoutubeDL) -> Registry:
     )
     sites.register(
         "douyin",
-        ("douyin.com", "www.douyin.com", "m.douyin.com", "v.douyin.com"),
-        Douyin(generic),
+        douyin.HOSTS,
+        douyin.Douyin(client),
     )
     return sites

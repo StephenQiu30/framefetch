@@ -44,8 +44,15 @@ def test_shared_entries():
         assert url == other and not download
         raise DownloadError("Fresh cookies needed")
 
-    with pytest.raises(media.Rejected, match="challenge"):
-        media.resolve(SimpleNamespace(extract_info=reject), other)
+    with pytest.raises(media.Rejected, match="resolve_failed"):
+        media.resolve(
+            SimpleNamespace(
+                extract_info=reject,
+                params={},
+                add_info_extractor=lambda _: None,
+            ),
+            other,
+        )
 
 
 @pytest.mark.parametrize("query", ["p=1&p=2", "p=0", "p=bad"])
@@ -177,7 +184,8 @@ def test_expired_url_requires_same_spec(tmp_path):
         media.download(ydl, stale["tracks"][0], tmp_path / "video", 100)
 
 
-def test_public_metadata_does_not_allow_mismatched_id():
+def test_public_metadata_does_not_allow_mismatched_id(monkeypatch):
+    monkeypatch.setattr(youtube, "runtime_ready", lambda _: True)
     info = {
         "id": "eRsGyueVLvQ",
         "extractor": "youtube",
@@ -186,7 +194,7 @@ def test_public_metadata_does_not_allow_mismatched_id():
     }
     with pytest.raises(media.Rejected, match="context_changed"):
         media.resolve(
-            SimpleNamespace(extract_info=lambda *a, **k: info),
+            SimpleNamespace(extract_info=lambda *a, **k: info, params={}),
             "https://www.youtube.com/watch?v=YE7VzlLtp-4",
         )
 

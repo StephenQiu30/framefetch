@@ -38,6 +38,7 @@ def execute(job_id: UUID, event_id: UUID, url: str) -> None:
                     stderr=subprocess.DEVNULL,
                     env={
                         "PATH": os.environ["PATH"],
+                        "XDG_CACHE_HOME": folder,
                         "ALLOW_FAKE_DNS": str(int(settings.allow_fake_dns)),
                     },
                     timeout=max(0, deadline - time.monotonic()),

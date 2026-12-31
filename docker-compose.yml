@@ -65,7 +65,9 @@ services:
 
   api:
     <<: *app
-    build: ./backend
+    build:
+      context: ./backend
+      target: ${MEDIA_IMAGE_TARGET:-standard}
     environment:
       <<: [*connection, *storage]
     ports: ["127.0.0.1:${API_PORT:?required}:8000"]

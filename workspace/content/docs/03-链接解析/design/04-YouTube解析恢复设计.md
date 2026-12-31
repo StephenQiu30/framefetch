@@ -1,7 +1,7 @@
 ---
 title: YouTube 解析恢复设计
 owner: backend
-status: draft
+status: active
 description: 先验证 Worker 的本地运行能力，再判断平台交互和可交付规格。
 ---
 
@@ -15,9 +15,11 @@ description: 先验证 Worker 的本地运行能力，再判断平台交互和�
 | 实际 Worker 使用 Python 包，未检测到支持的 JavaScript 运行时或 yt-dlp-ejs。媒体子进程只继承少量环境 | 本地依赖不完整，宿主机装有工具也不能证明子进程可用 | 缺失对每个入口的影响大小 |
 | [yt-dlp EJS 说明](https://github.com/yt-dlp/yt-dlp/wiki/EJS)分别说明运行时和脚本组件。[YouTube 提取说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#youtube)还列出部分格式的额外平台要求 | 运行能力、平台允许访问、可领取文件必须独立验证 | 本次没有证据表明特定令牌缺失是根因 |
 
+[上游问题 #15130](https://github.com/yt-dlp/yt-dlp/issues/15130)提示需要在实际调用提取器的进程里检查运行时。[问题 #18294](https://github.com/yt-dlp/yt-dlp/issues/18294)记录了具备运行时后仍出现平台验证的情况。这些报告用于选择对照条件，本站归因以同一批匿名请求为准。
+
 ## 方案与决策
 
-DEC-YTB-01 对应 FR-YTB-01。建议在共享镜像构建时锁定兼容的 Deno 和 yt-dlp-ejs，保持现有 yt-dlp 核心依赖不变作为首个对照。由实际非特权媒体子进程检查可执行性、组件兼容性和提取器识别结果。禁用运行时临时拉取脚本。缺失时报 runtime_unavailable，其他站点不受门禁影响。
+DEC-YTB-01 对应 FR-YTB-01。在可选共享镜像构建时锁定兼容的 Deno 和 yt-dlp-ejs，保持现有 yt-dlp 核心依赖不变作为首个对照。由实际非特权媒体子进程检查可执行性、组件兼容性和提取器识别结果。检查时在本次任务的临时目录中离线执行固定脚本，避免仅检查版本号而漏掉缓存不可写。禁用运行时临时拉取脚本。没有新增合格交付前，默认镜像不增加这组依赖。缺失时报 runtime_unavailable，其他站点不受门禁影响。
 
 DEC-YTB-02 对应 FR-YTB-02。提取器受控回调仅保留白名单信号。依赖告警单列，明确平台交互返回 challenge，明确要求身份返回 login_required。若已有作品与权限依据但只有暂不支持的传输方式，返回 format_unavailable。单独的 403、空候选或笼统错误不能推定身份失效。不要把所有标准错误输出写入日志。
 

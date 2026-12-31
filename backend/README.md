@@ -29,6 +29,12 @@ docker compose ps -a
 
 API、Relay 和 Worker 共享同一镜像。代码变更后重新构建并启动。默认只向本机开放 API 和 PostgreSQL，停止使用 `docker compose stop`。启动时若数据库结构不兼容，三个进程会拒绝工作。只查看必要的脱敏错误，避免输出完整环境变量。
 
+### 可选的 YouTube 执行环境
+
+根目录 `.env` 中的 `MEDIA_IMAGE_TARGET` 默认是 `standard`。标准镜像不带 Deno 和 EJS，YouTube 请求在本地返回 `runtime_unavailable`。需要验证匿名 YouTube 解析时，设置为 `youtube`，按上方步骤重新构建共享镜像并启动。恢复默认值后同样需要重新构建。切换前先等现有任务结束。
+
+候选镜像锁定 Deno 与本地 EJS，禁止按请求下载脚本。Worker 仅向媒体进程传递 `PATH`、`ALLOW_FAKE_DNS` 以及指向任务临时目录的 `XDG_CACHE_HOME`。解析前校验提取器识别结果、组件匹配与离线执行。依赖就绪后仍可能收到平台验证要求，详见[恢复对照记录](tests/recovery-results.md)。
+
 ## 复用已有环境
 
 1. 保留原配置和可恢复备份。旧的 `backend/.env` 不再自动加载，将原凭据和必要开关填入根目录 `.env`。不要覆盖已有值或生成新口令替代原口令。确认默认项目名 `framefetch-mvp` 和卷 `framefetch-mvp_pg`、`framefetch-mvp_broker`、`framefetch-mvp_objects` 与实际环境一致。核实数据库、桶、Kafka 主题与同名消费组。
@@ -70,6 +76,7 @@ ffmpeg -v error -xerror -i "$id.mp4" -f null -
 ## 适配边界
 
 - 解析只生成本次尝试需要的候选。规范化 YouTube 短链、Shorts 和哔哩哔哩移动链接，保留分 P。多作品歧义直接拒绝。哔哩哔哩另取公开目录中的作品、分 P 标识、权限和独立时长。其他站点依赖提取器的公开标记与独立元数据，Internet Archive 沿用匿名公开目录规则。
+- 抖音仅采用同一公开作品中明确允许下载的视频原长，不用背景音乐时长补齐。详情 403 返回 `network_blocked`，单独的通用会话提示返回 `resolve_failed`。明确要求验证或登录时停止，不提交凭据或自动重试。
 - 选流优先清晰度和帧率，同规格优先已有音画的 MP4。也接受可直接下载的独立 MP4 视频与 AAC 音轨，以 FFmpeg 无损封装。只处理 HTTP(S) 完整资源，不处理分片清单、登录或平台挑战。
 - 任务在传输前记录作品与规格摘要。可恢复错误仍走原 Outbox，禁止跨重试换作品或降级。明确过期允许一次刷新，普通 403 不触发刷新。有效限流等待不超过剩余预算才重试。
 - 查询结果中的 delivery 表示 single 或 merged，fps 是实测平均帧率。failures 只含执行阶段和失败码。challenge 表示平台要求额外交互，content_protected 表示不可交付，context_changed 表示来源或规格改变。不能仅凭错误码推定平台已支持。

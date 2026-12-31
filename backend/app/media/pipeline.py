@@ -16,6 +16,7 @@ from yt_dlp.networking import Request
 from yt_dlp.networking.exceptions import HTTPError, TransportError
 
 from app.media import adapters
+from app.media.adapters.diagnostics import access_reason
 from app.media.contracts import Rejected
 from app.media.selection import choose, fingerprint
 from app.media.sources import check_url, guard
@@ -234,12 +235,20 @@ def classify(exc: Exception) -> dict:
         if cause.status == 410:
             return {"error": "content_unavailable"}
     if isinstance(exc, Rejected):
-        return {"error": str(exc)}
+        reason = str(exc)
+        if reason == "transient":
+            return {"error": reason, "retryable": True}
+        if reason != "resolve_failed":
+            return {"error": reason}
+        if isinstance(cause, HTTPError) and cause.status == 403:
+            return {"error": "network_blocked"}
+        if isinstance(cause, (TransportError, TimeoutError, ConnectionError)):
+            return {"error": "transient", "retryable": True}
+        return {"error": reason}
     message = str(exc).lower()
+    if reason := access_reason(message):
+        return {"error": reason}
     for code, markers in (
-        ("challenge", ("not a bot", "captcha", "verify you")),
-        ("content_protected", ("drm", "supporter-only", "members-only")),
-        ("login_required", ("login required", "sign in to", "need to log in")),
         ("runtime_unavailable", ("javascript runtime", "js runtime")),
         ("format_unavailable", ("requested format", "no video formats")),
         (
@@ -269,6 +278,7 @@ def process(source: str | dict, path: Path, limit: int) -> dict:
     stage = "resolve" if isinstance(source, str) else "download"
     options = {
         "quiet": True,
+        "remote_components": [],
         "no_warnings": True,
         "proxy": "",
         "socket_timeout": 25,

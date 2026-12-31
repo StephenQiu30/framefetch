@@ -260,6 +260,7 @@ def test_ephemeral_fields_never_reach_durable_or_public_results(
     """Run the real task boundary with synthetic credentials, never a network."""
     import json
     from contextlib import nullcontext
+    from pathlib import Path
     from unittest.mock import Mock
 
     from app.routers.downloads import status
@@ -288,8 +289,13 @@ def test_ephemeral_fields_never_reach_durable_or_public_results(
     assert tasks.claim(job_id, event_id) == LINK
 
     def child(args, **kwargs):
-        source, _, limit = json.loads(kwargs["input"])
-        assert set(kwargs["env"]) == {"PATH", "ALLOW_FAKE_DNS"}
+        source, path, limit = json.loads(kwargs["input"])
+        assert set(kwargs["env"]) == {
+            "PATH",
+            "ALLOW_FAKE_DNS",
+            "XDG_CACHE_HOME",
+        }
+        assert Path(kwargs["env"]["XDG_CACHE_HOME"]) == Path(path).parent
         if isinstance(source, str):
             reply = media.resolve(client, source, limit)
         else:
@@ -319,3 +325,52 @@ def test_ephemeral_fields_never_reach_durable_or_public_results(
         fields = producer.produce.call_args.kwargs
         assert (fields["key"], fields["value"]) == (str(job_id), str(event_id))
         assert marker not in str(producer.produce.call_args)
+
+
+@pytest.mark.parametrize(
+    "url,expected",
+    [
+        ("https://www.douyin.com/video/123", "network_blocked"),
+        ("https://youtu.be/YE7VzlLtp-4", "challenge"),
+    ],
+)
+def test_diagnostic_stops_without_retry_or_secret(
+    session, monkeypatch, caplog, capsys, tmp_path, url, expected
+):
+    """Pass real extraction errors through the transaction and API boundary."""
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import DownloadError
+
+    from app.media.adapters import youtube
+    from app.routers.downloads import status
+
+    marker = "diagnostic-sentinel"
+
+    def extract(self, link, download):
+        if link.startswith("https://www.douyin.com"):
+            self.report_warning(
+                "Failed to download web detail JSON: HTTP Error 403 " + marker
+            )
+            raise DownloadError("Fresh cookies needed " + marker)
+        raise DownloadError("Sign in to confirm you're not a bot " + marker)
+
+    monkeypatch.setattr(youtube, "runtime_ready", lambda _: True)
+    monkeypatch.setattr(YoutubeDL, "extract_info", extract)
+    job_id = tasks.submit(url)
+    event_id = tasks.lookup(job_id).event_id
+    assert tasks.claim(job_id, event_id) == url
+    failure = media.process(url, tmp_path / "unused", 1024)
+    tasks.finish(job_id, event_id, **failure)
+    snapshot = status(job_id)
+    assert snapshot.status == "failed" and snapshot.retries == 0
+    assert snapshot.error == expected and snapshot.result is None
+    assert snapshot.model_dump()["failures"] == [
+        {"stage": "resolve", "reason": expected}
+    ]
+    assert marker not in snapshot.model_dump_json() + caplog.text
+    assert marker not in repr(capsys.readouterr())
+    with session() as db:
+        job = db.get(Job, job_id)
+        events = db.scalars(select(Event).where(Event.job_id == job_id)).all()
+        assert len(events) == 1 and events[0].id == event_id
+        assert marker not in str(vars(job)) + str(vars(events[0]))

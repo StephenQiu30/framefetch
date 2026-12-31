@@ -3,6 +3,7 @@
 import os
 from functools import cache
 from pathlib import Path
+from typing import Literal
 
 from dotenv import dotenv_values
 from pydantic import Field, HttpUrl, SecretStr
@@ -68,6 +69,7 @@ class HostSettings(Settings):
     """Local port exposed by Compose."""
 
     api_port: int = Field(ge=1, le=65535)
+    media_image_target: Literal["standard", "youtube"] = "standard"
 
 
 def check_environment() -> None:

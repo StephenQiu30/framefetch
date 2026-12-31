@@ -8,6 +8,7 @@ import pytest
 from yt_dlp.utils import DownloadError
 
 from app.media import adapters, pipeline
+from app.media.adapters import youtube
 from app.media.contracts import MediaInfo, Rejected
 
 BV = "BV1Nx411v76c"
@@ -21,12 +22,19 @@ SINGLE = {
 }
 
 
+@pytest.fixture(autouse=True)
+def ready_runtime(monkeypatch):
+    """Parity fixtures assume an available runtime, tested separately."""
+    monkeypatch.setattr(youtube, "runtime_ready", lambda _: True)
+
+
 def extractor(source="example", identity="example", **overrides):
-    client = Mock()
+    client = Mock(params={})
     client.extract_info.return_value = {
         "id": identity,
         "extractor": source,
         "duration": 30,
+        "original_video_seconds": 30 if source == "douyin" else None,
         "formats": [SINGLE],
         "availability": "public",
         **overrides,
@@ -238,7 +246,7 @@ def test_private_candidate_fields_do_not_escape_the_attempt():
 @pytest.mark.parametrize(
     "host,message",
     [
-        ("www.douyin.com", "Fresh cookies needed"),
+        ("www.douyin.com", "Verification required"),
         ("www.youtube.com", "Sign in to confirm you're not a bot"),
     ],
 )
@@ -251,7 +259,7 @@ def test_failure_only_carries_public_reason(
         pipeline.yt_dlp.YoutubeDL, "extract_info", client.extract_info
     )
     failure = pipeline.process(
-        "https://" + host + "/video", tmp_path / "out", 100
+        "https://" + host + "/video/123", tmp_path / "out", 100
     )
     assert failure == {"error": "challenge", "stage": "resolve"}
     assert "sentinel" not in caplog.text

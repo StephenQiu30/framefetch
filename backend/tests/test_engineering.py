@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.config import DatabaseSettings, Limits, StorageSettings
+from app.config import DatabaseSettings, HostSettings, Limits, StorageSettings
 from app.db.session import check_database
 from app.main import app
 
@@ -32,6 +32,7 @@ def test_settings_are_independent_of_working_directory(tmp_path, monkeypatch):
         (StorageSettings, "MINIO_ROOT_PASSWORD", "short"),
         (Limits, "TIMEOUT_SECONDS", "0"),
         (Limits, "MAX_BYTES", "-1"),
+        (HostSettings, "MEDIA_IMAGE_TARGET", "unknown"),
         (Limits, "MAX_RETRIES", "-1"),
     ],
 )
