@@ -2,10 +2,15 @@ import type { Metadata } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
 import { ThemeProvider } from 'next-themes';
+import { Button } from '@/components/ui/button';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: '帧取 · Framefetch',
+  title: { default: '帧取 · Framefetch', template: '%s · Framefetch' },
+  description: '保存你有权下载的公开单条视频，凭任务编号找回并领取 MP4 文件。',
+  icons: { icon: '/logo.svg' },
+  referrer: 'no-referrer',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
@@ -21,7 +26,13 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           defaultTheme="system"
           disableTransitionOnChange
         >
-          {children}
+          <Button
+            asChild
+            className="fixed top-3 left-4 z-50 h-11 -translate-y-20 transition-none focus:translate-y-0"
+          >
+            <a href="#content">跳到主要内容</a>
+          </Button>
+          <TooltipProvider delayDuration={400}>{children}</TooltipProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -1,0 +1,88 @@
+import { BookOpen, Copy, Download, Link2 } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item';
+import { Separator } from '@/components/ui/separator';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
+
+export const downloadSteps = [
+  {
+    Icon: Link2,
+    title: '粘贴链接',
+    text: '选择你有权保存的单条公开视频。',
+    detail:
+      '在「新建下载」里粘贴视频页面的完整链接，点击「开始下载」。请勿提交带有登录凭据的地址。',
+  },
+  {
+    Icon: Copy,
+    title: '保留任务编号',
+    text: '复制任务编号，离开页面后也能回来查询。',
+    detail:
+      '提交后复制任务编号。离开页面后，在「查询任务」里粘贴编号即可查看进度。暂时失联时，请先用原编号查询。',
+  },
+  {
+    Icon: Download,
+    title: '保存文件',
+    text: '文件就绪后，将 MP4 保存到你的设备。',
+    detail:
+      '核对文件规格与大小，点击「保存 MP4」。如果文件暂时无法读取，稍后重新领取即可，无需再次提交链接。',
+  },
+];
+
+export function DownloadGuide({ compact = false }: { compact?: boolean }) {
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button
+          variant="ghost"
+          size={compact ? 'icon-lg' : 'lg'}
+          className="max-sm:size-11"
+          aria-label="使用指南"
+        >
+          <BookOpen data-icon="inline-start" />
+          {!compact && <span className="max-sm:hidden">使用指南</span>}
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="gap-6 overflow-y-auto overscroll-contain p-6 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        <SheetHeader className="gap-2 p-0">
+          <SheetTitle>使用指南</SheetTitle>
+          <SheetDescription>从一条公开链接到本地 MP4 文件。</SheetDescription>
+        </SheetHeader>
+        <Separator />
+        <ItemGroup className="gap-7">
+          {downloadSteps.map(({ Icon, title, detail }) => (
+            <Item key={title} className="items-start gap-4 p-0" role="listitem">
+              <ItemMedia variant="icon">
+                <Icon />
+              </ItemMedia>
+              <ItemContent className="gap-2">
+                <ItemTitle>{title}</ItemTitle>
+                <ItemDescription className="line-clamp-none">
+                  {detail}
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          ))}
+        </ItemGroup>
+        <Separator />
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          请妥善保管任务编号。保存进度以浏览器下载列表为准。
+        </p>
+      </SheetContent>
+    </Sheet>
+  );
+}

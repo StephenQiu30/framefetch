@@ -1,17 +1,26 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig } from '@playwright/test';
 
-const port = 32109;
-const baseURL = 'http://127.0.0.1:' + port;
+const baseURL = 'http://127.0.0.1:32109';
+process.env.FRAMEFETCH_TEST_KEY ??= randomBytes(24).toString('hex');
+
 export default defineConfig({
   testDir: './tests/browser',
+  workers: 2,
   use: {
     baseURL,
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     reducedMotion: 'reduce',
   },
-  webServer: {
-    command: `pnpm start --hostname 127.0.0.1 --port ${port}`,
-    url: baseURL,
+  webServer: [32109, 32110].map((port) => ({
+    command: 'pnpm start --port ' + port,
+    url: 'http://127.0.0.1:' + port,
     reuseExistingServer: false,
-  },
+    env: {
+      FRAMEFETCH_ACCESS_KEY:
+        port === 32109 ? '' : process.env.FRAMEFETCH_TEST_KEY!,
+      // Tests must never reach a developer's live download queue.
+      FRAMEFETCH_API_ORIGIN: 'http://127.0.0.1:9',
+    },
+  })),
 });

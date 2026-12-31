@@ -27,27 +27,28 @@ export const useCopyToClipboard = ({
     [],
   );
 
-  const copyToClipboard = (value: string) => {
+  const copyToClipboard = async (value: string) => {
     if (!value || typeof navigator === 'undefined' || !navigator.clipboard) {
-      return;
+      return false;
     }
 
     const scopeGeneration = scopeGenerationRef.current;
-    navigator.clipboard.writeText(value).then(
-      () => {
-        if (scopeGeneration !== scopeGenerationRef.current) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (scopeGeneration !== scopeGenerationRef.current) return false;
 
-        if (copiedTimerRef.current !== undefined) {
-          clearTimeout(copiedTimerRef.current);
-        }
-        setIsCopied(true);
-        copiedTimerRef.current = setTimeout(() => {
-          copiedTimerRef.current = undefined;
-          setIsCopied(false);
-        }, copiedDuration);
-      },
-      () => {},
-    );
+      if (copiedTimerRef.current !== undefined) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      setIsCopied(true);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = undefined;
+        setIsCopied(false);
+      }, copiedDuration);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   return { isCopied, copyToClipboard };
