@@ -1,21 +1,36 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { LogOut, ShieldAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { LogOut, ShieldAlert, Slash } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { DisplayMenu } from '@/components/display-menu';
 import { DownloadGuide } from '@/components/download-guide';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useSession } from '@/features/access/use-session';
 import { DownloadPanel } from './download-panel';
 import { WorkspaceNav } from './workspace-nav';
 
+const contentWidth = 'mx-auto w-full max-w-[1200px] px-4 sm:px-8 lg:px-10';
+
 export function Workbench({ expires }: { expires: number | null }) {
   const tab = useSearchParams().get('tab') === 'lookup' ? 'lookup' : 'create';
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const { closing, logout, error, exit } = useSession(expires);
+  const lookupPanel = useRef<HTMLDivElement>(null);
+  const focusLookup = useRef(false);
+  useEffect(() => {
+    // The shortcut goes straight to input. Arrow-key navigation stays on the tabs.
+    if (tab === 'lookup' && focusLookup.current) {
+      focusLookup.current = false;
+      lookupPanel.current?.querySelector('input')?.focus();
+    }
+  }, [tab]);
   if (closing)
     return (
       <main id="content" tabIndex={-1} role="status" className="p-10 text-sm">
@@ -33,66 +48,96 @@ export function Workbench({ expires }: { expires: number | null }) {
           value === 'lookup' ? '/workspace?tab=lookup' : '/workspace',
         );
       }}
-      className="relative isolate min-h-svh gap-0"
+      className="min-h-svh gap-0 bg-muted"
     >
-      <header>
-        <div className="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center gap-x-9 px-10 max-sm:gap-x-3 max-sm:px-5">
-          <div className="flex h-16 items-center">
-            <Brand />
+      <header className="bg-background">
+        <div className={contentWidth}>
+          <div className="flex h-16 items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <Brand />
+              <Slash
+                aria-hidden="true"
+                className="size-4 text-guide max-sm:hidden"
+              />
+              <span className="text-sm font-medium max-sm:sr-only">
+                {expires === null ? '本机工作台' : '个人工作台'}
+              </span>
+            </div>
+            <div className="flex items-center sm:gap-1">
+              <DownloadGuide />
+              <DisplayMenu />
+              {expires !== null && (
+                <>
+                  <Separator
+                    orientation="vertical"
+                    className="mx-2 my-2 max-sm:hidden"
+                  />
+                  <Button
+                    size="lg"
+                    variant="ghost"
+                    className="max-sm:size-11"
+                    onClick={logout}
+                    aria-label="退出登录"
+                  >
+                    <LogOut data-icon="inline-start" />
+                    <span className="max-sm:hidden">退出登录</span>
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
-          <div className="max-sm:order-last max-sm:w-full max-sm:pb-1">
+          <div className="flex items-center justify-between gap-2 pb-1">
             <WorkspaceNav />
-          </div>
-          <div className="ml-auto flex items-center gap-1">
-            <DownloadGuide compact />
-            <DisplayMenu />
-            {expires !== null && (
-              <Button
-                size="icon-lg"
-                variant="ghost"
-                className="max-sm:size-11"
-                onClick={logout}
-                aria-label="退出登录"
-                title="退出登录"
-              >
-                <LogOut />
-              </Button>
-            )}
+            <Label
+              className="min-h-11 cursor-pointer gap-2.5 max-sm:-mr-3 max-sm:gap-0"
+              htmlFor="auto-refresh"
+            >
+              自动刷新
+              <Switch
+                id="auto-refresh"
+                className="max-sm:box-content max-sm:bg-clip-content max-sm:p-3 max-sm:after:inset-0"
+                checked={autoRefresh}
+                onCheckedChange={setAutoRefresh}
+                aria-describedby="refresh-hint"
+              />
+            </Label>
+            <span id="refresh-hint" className="sr-only">
+              每 4 秒检查一次当前页签中排队或处理中的任务。
+            </span>
           </div>
         </div>
         <Separator />
       </header>
-      <main
-        id="content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-[896px] flex-1 px-10 pt-[clamp(48px,9vh,112px)] pb-20 max-sm:px-5 max-sm:pt-5"
-      >
-        {error && (
-          <Alert className="mb-4" variant="destructive">
-            <ShieldAlert />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {['create', 'lookup'].map((value) => (
-          <TabsContent
-            key={value}
-            value={value}
-            forceMount
-            className="data-[state=inactive]:hidden"
-            hidden={tab !== value}
-          >
-            <DownloadPanel
-              lookup={value === 'lookup'}
-              active={tab === value}
-              onExit={exit}
-            />
-          </TabsContent>
-        ))}
+      <main id="content" tabIndex={-1} className={contentWidth}>
+        <div className="flex flex-col gap-5 pt-9 pb-16 max-sm:pt-6 max-sm:pb-6">
+          {error && (
+            <Alert>
+              <ShieldAlert />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          {['create', 'lookup'].map((value) => (
+            <TabsContent
+              key={value}
+              ref={value === 'lookup' ? lookupPanel : undefined}
+              value={value}
+              forceMount
+              className="min-w-0 data-[state=inactive]:hidden"
+              hidden={tab !== value}
+            >
+              <DownloadPanel
+                lookup={value === 'lookup'}
+                active={tab === value}
+                autoRefresh={autoRefresh}
+                onExit={exit}
+                onLookup={() => {
+                  focusLookup.current = true;
+                }}
+              />
+            </TabsContent>
+          ))}
+        </div>
       </main>
-      <footer className="mx-auto flex w-full max-w-[1440px] items-center justify-between px-10 pb-6 text-xs text-muted-foreground max-sm:px-5">
-        <span>帧取 · {expires ? '个人工作台' : '本机工作台'}</span>
-        <span className="font-mono">Framefetch</span>
-      </footer>
     </Tabs>
   );
 }

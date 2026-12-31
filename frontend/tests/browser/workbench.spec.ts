@@ -85,6 +85,72 @@ test('单次提交、排队、离线重查、运行、复制编号和结果', as
   expect(page.url()).not.toContain(id);
 });
 
+test('起草下一条链接不重启已中断的查询，重查不覆盖输入错误', async ({
+  page,
+}) => {
+  let reads = 0;
+  let writes = 0;
+  await page.clock.install();
+  await page.route('**/api/downloads', (route) => {
+    writes++;
+    return route.fulfill({ status: 202, json: { id, status: 'queued' } });
+  });
+  await page.route('**/api/downloads/' + id, (route) => {
+    reads++;
+    if (reads === 1)
+      return route.fulfill({ status: 503, json: { status: 503 } });
+    return route.fulfill({ json: finished });
+  });
+  await page.goto('/workspace');
+  const field = page.getByRole('textbox', { name: '视频链接' });
+  await field.fill(example);
+  await field.press('Enter');
+  await expect(page.getByText('排队中', { exact: true })).toBeVisible();
+  const refresh = page.getByRole('button', { name: '刷新状态' });
+  await refresh.click();
+  const offline = page.getByText('查询中断');
+  await expect(offline).toBeVisible();
+  await field.fill(example + '/next');
+  await page.getByRole('button', { name: '清空视频链接' }).click();
+  await page.clock.fastForward(9000);
+  await expect(offline).toBeVisible();
+  expect(reads).toBe(1);
+  await field.fill('incomplete');
+  await field.press('Enter');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(offline).toBeVisible();
+  await refresh.click();
+  await expect(page.getByText('文件已就绪')).toBeVisible();
+  await expect(offline).toHaveCount(0);
+  await expect(field).toHaveValue('incomplete');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  expect(writes).toBe(1);
+  expect(reads).toBe(2);
+});
+
+test('刷新时任务已不存在，提示留在任务面板，不标错下一条链接', async ({
+  page,
+}) => {
+  await page.route('**/api/downloads', (route) =>
+    route.fulfill({ status: 202, json: { id, status: 'queued' } }),
+  );
+  await page.route('**/api/downloads/' + id, (route) =>
+    route.fulfill({ status: 404, json: { status: 404 } }),
+  );
+  await page.goto('/workspace');
+  const field = page.getByRole('textbox', { name: '视频链接' });
+  await field.fill(example);
+  await field.press('Enter');
+  await expect(page.getByText('排队中', { exact: true })).toBeVisible();
+  await field.fill(example + '/next');
+  await page.getByRole('button', { name: '刷新状态' }).click();
+  await expect(page.getByText('未找到任务', { exact: true })).toBeVisible();
+  await expect(field).toHaveValue(example + '/next');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(page.getByText('排队中', { exact: true })).toHaveCount(0);
+  await expect(page.locator('main time')).toHaveCount(0);
+});
+
 test('无效输入、422 和受理结果未知均不重复写入', async ({ page }) => {
   let writes = 0;
   await page.route('**/api/downloads', async (route) => {
@@ -315,4 +381,124 @@ test('仅可见任务自动刷新，进入终态后停止轮询', async ({ page 
   await expect(page.getByText('文件已就绪', { exact: true })).toBeVisible();
   await page.clock.fastForward(9000);
   expect(reads).toBe(2);
+});
+
+test('空状态的查询入口聚焦编号，清空字段不会提交或保留旧结果', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route('**/api/downloads**', (route) => {
+    requests.push(route.request().method());
+    return route.fulfill({ json: finished });
+  });
+  await page.goto('/workspace');
+  const url = page.getByRole('textbox', { name: '视频链接' });
+  await url.fill(example);
+  await page.getByRole('button', { name: '清空视频链接' }).click();
+  await expect(url).toHaveValue('');
+  await expect(url).toBeFocused();
+  await expect(page.getByText('暂无下载任务')).toBeVisible();
+  await page.getByRole('link', { name: '按编号查询' }).press('Enter');
+  await expect(page).toHaveURL(/\/workspace\?tab=lookup$/);
+  const number = page.getByRole('textbox', { name: '任务编号' });
+  await expect(number).toBeFocused();
+  expect(requests).toEqual([]);
+  await number.fill(id);
+  await number.press('Enter');
+  await expect(page.getByText('文件已就绪')).toBeVisible();
+  await page.getByRole('button', { name: '清空任务编号' }).click();
+  await expect(number).toHaveValue('');
+  await expect(number).toBeFocused();
+  await expect(page.getByText('等待查询')).toBeVisible();
+  await expect(page.getByRole('button', { name: '保存 MP4' })).toHaveCount(0);
+  await expect(page.getByText(id)).toHaveCount(0);
+  await expect(page.locator('main time')).toHaveCount(0);
+  expect(requests).toEqual(['GET']);
+});
+
+test('自动刷新可暂停和恢复，时间只在收到有效状态时更新', async ({ page }) => {
+  let reads = 0;
+  await page.clock.install();
+  await page.route('**/api/downloads/' + id, (route) => {
+    reads++;
+    if (reads === 2)
+      return route.fulfill({ status: 503, json: { status: 503 } });
+    return route.fulfill({
+      json:
+        reads < 4 ? { ...finished, status: 'running', result: null } : finished,
+    });
+  });
+  await page.goto('/workspace');
+  const toggle = page.getByRole('switch', { name: '自动刷新' });
+  await expect(toggle).toBeChecked();
+  await toggle.press('Space');
+  await page.getByRole('tab', { name: '查询任务' }).click();
+  await expect(toggle).not.toBeChecked();
+  const field = page.getByRole('textbox', { name: '任务编号' });
+  await field.fill(id);
+  await field.press('Enter');
+  const checked = page.locator('[role=tabpanel]:visible time');
+  await expect(checked).toBeVisible();
+  const time = await checked.getAttribute('datetime');
+  expect(time).toBeTruthy();
+  await page.clock.fastForward(9000);
+  expect(reads).toBe(1);
+  const refresh = page.getByRole('button', { name: '刷新状态' });
+  await refresh.click();
+  await expect(page.getByText('查询中断')).toBeVisible();
+  expect(await checked.getAttribute('datetime')).toBe(time);
+  await toggle.click();
+  await page.clock.fastForward(9000);
+  expect(reads).toBe(2);
+  await refresh.click();
+  await expect(page.getByText('查询中断')).toHaveCount(0);
+  await expect(checked).not.toHaveAttribute('datetime', time!);
+  await page.clock.fastForward(4300);
+  await expect(page.getByText('文件已就绪')).toBeVisible();
+  await page.clock.fastForward(8500);
+  expect(reads).toBe(4);
+});
+
+test('工作台只渲染操作控件，窄屏和明暗主题下可读长编号及校验摘要', async ({
+  page,
+}) => {
+  await page.route('**/api/downloads/' + id, (route) =>
+    route.fulfill({ json: finished }),
+  );
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const input = await lookup(page);
+  await input.fill(id);
+  await input.press('Enter');
+  await expect(page.getByText('文件已就绪')).toBeVisible();
+  await expect(page.locator('main canvas')).toHaveCount(0);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({
+      colorScheme: width === 320 || width === 1440 ? 'dark' : 'light',
+    });
+    await expect(page.getByRole('button', { name: '保存 MP4' })).toBeInViewport(
+      { ratio: 1 },
+    );
+    await expect(page.getByText(result.sha256)).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '复制任务编号' }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    if (width <= 390) {
+      for (const name of [
+        '清空任务编号',
+        '粘贴任务编号',
+        '复制任务编号',
+        '复制SHA-256',
+      ]) {
+        const box = await page.getByRole('button', { name }).boundingBox();
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+      }
+    }
+  }
 });

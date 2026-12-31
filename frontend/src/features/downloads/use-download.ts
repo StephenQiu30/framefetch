@@ -12,17 +12,21 @@ import { statusApiDownloadsJobIdGet } from '@/api/generated/statusApiDownloadsJo
 import { RequestError } from '@/api/request';
 import { type Job, jobPattern, publicLink, validFile } from './contract';
 
-type Feedback = { kind: 'invalid' | 'unknown' | 'offline'; text: string };
+type Notice = 'unknown' | 'offline' | 'missing';
 type Operation = 'submit' | 'lookup' | 'poll';
+
+const invalidLink = '请检查链接，使用单条公开视频地址。';
+const invalidId = '请输入完整的任务编号。';
 
 export function useDownload(
   lookup: boolean,
-  active: boolean,
+  pollEnabled: boolean,
   exit: () => void,
 ) {
   const [input, setInput] = useState('');
-  const [job, setJob] = useState<Job>();
-  const [feedback, setFeedback] = useState<Feedback>();
+  const [job, setJob] = useState<Job & { checkedAt: Date }>();
+  const [fieldError, setFieldError] = useState<{ message: string }>();
+  const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState<Operation>();
   const controller = useRef<AbortController | null>(null);
 
@@ -34,7 +38,8 @@ export function useDownload(
       controller.current = null;
       setInput('');
       setJob(undefined);
-      setFeedback(undefined);
+      setFieldError(undefined);
+      setNotice(undefined);
       setBusy(undefined);
     }
     window.addEventListener('pagehide', clear);
@@ -52,8 +57,12 @@ export function useDownload(
         setBusy(undefined);
         setJob(undefined);
       }
+      // Editing the next link must not resume a disconnected task.
+      setNotice((previous) =>
+        lookup || previous === 'unknown' ? undefined : previous,
+      );
       setInput(value);
-      setFeedback(undefined);
+      setFieldError(undefined);
     },
     [lookup],
   );
@@ -63,12 +72,7 @@ export function useDownload(
       const submit = operation === 'submit';
       if (controller.current) return;
       if (submit ? !publicLink(value) : !jobPattern.test(value)) {
-        setFeedback({
-          kind: 'invalid',
-          text: submit
-            ? '请检查链接，使用单条公开视频地址。'
-            : '请输入完整的任务编号。',
-        });
+        setFieldError({ message: submit ? invalidLink : invalidId });
         return;
       }
       const current = new AbortController();
@@ -76,7 +80,11 @@ export function useDownload(
       controller.current = current;
       setBusy(operation);
       // A new submission must never show another job as its receipt.
-      if (submit) setJob(undefined);
+      if (submit || lookup) setFieldError(undefined);
+      if (submit) {
+        setJob(undefined);
+        setNotice(undefined);
+      }
       try {
         if (submit) {
           const result = await createApiDownloadsPost(
@@ -90,7 +98,11 @@ export function useDownload(
             result.status !== 'queued'
           )
             throw new Error('Invalid receipt');
-          setJob({ id: result.id, status: result.status });
+          setJob({
+            id: result.id,
+            status: result.status,
+            checkedAt: new Date(),
+          });
           setInput('');
         } else {
           const id = value.toLowerCase();
@@ -108,9 +120,9 @@ export function useDownload(
             (result.status === 'completed' && !validFile(result.result))
           )
             throw new Error('Invalid status');
-          setJob(result);
+          setJob({ ...result, checkedAt: new Date() });
         }
-        setFeedback(undefined);
+        setNotice(undefined);
       } catch (error) {
         if (signal.aborted) return;
         const status = error instanceof RequestError ? error.status : undefined;
@@ -120,24 +132,20 @@ export function useDownload(
         }
         if (status === 422 || status === 413 || status === 404) {
           if (!submit) setJob(undefined);
-          setFeedback({
-            kind: 'invalid',
-            text: submit
-              ? '请检查链接，使用单条公开视频地址。'
-              : status === 404
-                ? '未找到任务，请核对编号。'
-                : '请输入完整的任务编号。',
-          });
-        } else if (submit) {
-          setFeedback({
-            kind: 'unknown',
-            text: '尚未确认是否受理，请勿重复提交。已有编号可在「查询任务」中查看。',
-          });
+          if (lookup || submit) {
+            setNotice(undefined);
+            setFieldError({
+              message: submit
+                ? invalidLink
+                : status === 404
+                  ? '未找到任务，请核对编号。'
+                  : invalidId,
+            });
+          } else {
+            setNotice('missing');
+          }
         } else {
-          setFeedback({
-            kind: 'offline',
-            text: '暂时无法查询，状态可能已过期。请检查连接后重试。',
-          });
+          setNotice(submit ? 'unknown' : 'offline');
         }
       } finally {
         if (controller.current === current) {
@@ -146,15 +154,15 @@ export function useDownload(
         }
       }
     },
-    [exit],
+    [exit, lookup],
   );
 
   // Timed reads only. Every write requires a fresh, explicit submission.
   useEffect(() => {
     if (
-      !active ||
+      !pollEnabled ||
       busy ||
-      feedback ||
+      notice ||
       !job ||
       (job.status !== 'running' && job.status !== 'queued')
     )
@@ -172,16 +180,17 @@ export function useDownload(
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [active, busy, feedback, job, request]);
+  }, [pollEnabled, busy, notice, job, request]);
 
   return {
     input,
     job,
-    feedback,
+    fieldError,
+    notice,
     busy,
     change,
     submit: () => {
-      if (input.trim() && feedback?.kind !== 'unknown')
+      if (input.trim() && notice !== 'unknown')
         return request(lookup ? 'lookup' : 'submit', input.trim());
     },
     refresh: () => job && request('lookup', job.id),

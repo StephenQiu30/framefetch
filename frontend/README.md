@@ -5,7 +5,7 @@
 ## 页面
 
 - `/` 是公开首页。预览标有「示例」，不会读取或创建任务。
-- `/workspace` 使用顶部页签。新建下载只提交一次，受理后请复制任务编号。排队或处理中每 4 秒查询一次，切换页签、隐藏页面或查询中断时暂停。刷新页面后可在「查询任务」粘贴编号找回结果。
+- `/workspace` 的顶部工具栏可切换「新建下载」「查询任务」并控制自动刷新。提交受理后请复制编号。默认每 4 秒查询一次当前排队或处理中的任务，隐藏页面、切换页签或查询中断时暂停。关闭自动刷新后仍可手动查询。「上次更新」取自浏览器收到有效响应的时间。刷新页面后可凭编号找回结果。
 - `/login` 是单人自托管实例的口令入口。设置访问口令后才显示，退出会撤销当前会话。工作台不保存链接、编号和任务结果到浏览器存储，手动选择的外观偏好单独保存。
 
 首页和工作台共用 Geist 语义色、Geist Sans、Geist Mono 和 shadcn/ui 官方 Radix Nova 组件。跟随系统是默认外观。具体布局、组件和验收见[页面视觉与交互设计](../workspace/content/docs/09-Web体验/design/03-页面视觉与交互设计.md)。
@@ -24,7 +24,7 @@
 ## 组件与接口
 
 - `src/features/` 按访问、首页展示和下载流程划分职责。手写 TypeScript 遵循 Google 风格，依赖方向和工程检查见[前端工程设计](../workspace/content/docs/09-Web体验/design/02-前端工程设计.md)。
-- `src/components/ui/` 从 shadcn/ui 官方 Radix 注册表添加。光影、景深、入场和状态反馈来自 [React Bits 注册表](https://reactbits.dev/r/registry.json) 的 TS + Tailwind 版本，保留[原许可](src/components/react-bits/LICENSE.md)。`signal.webp` 是 Threads 的静帧，`sample.webp` 和 `horizon.webp` 取自 Gradient Waves。缺少图形支持或减少动态效果时仍保留页面内容。
+- `src/components/ui/` 从 shadcn/ui 官方 Radix 注册表添加。光影、景深、入场和状态反馈来自 [React Bits 注册表](https://reactbits.dev/r/registry.json) 的 TS + Tailwind 版本，保留[原许可](src/components/react-bits/LICENSE.md)。首页使用 Threads 和 Gradient Waves 的静帧。工作台只用 Status Mark 反馈请求和任务状态，图形加载失败或减少动态效果时仍有文字提示。
 - `pnpm openapi:generate` 默认只从 `tests/fixtures/openapi.json` 生成测试客户端。传入已审查的本地 `OPENAPI_SCHEMA_PATH` 才更新 `src/api/generated/`。默认的 `pnpm openapi:check` 比对测试和业务两套产物。
 - 通过 Umi OpenAPI 生成提交与查询函数，使用 Axios 传输 JSON。Next.js 仅转发下载服务的提交、状态查询、文件领取。MP4 用浏览器原生下载和流式响应，页面不把发起领取当成保存成功。
 

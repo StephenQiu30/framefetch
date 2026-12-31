@@ -1,219 +1,164 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowRight,
   CircleAlert,
-  ClipboardPaste,
-  Hash,
-  Link2,
+  Inbox,
+  ListChecks,
   Search,
 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from '@/components/ui/field';
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '@/components/ui/input-group';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import { Separator } from '@/components/ui/separator';
+import { DownloadForm } from './download-form';
 import { JobResult } from './job-result';
+import { TaskMark } from './task-mark';
 import { useDownload } from './use-download';
+
+const notices = {
+  unknown: {
+    title: '受理结果待确认',
+    text: '尚未确认是否受理，请勿重复提交。已有编号可在「查询任务」中查看。',
+  },
+  offline: {
+    title: '查询中断',
+    text: '暂时无法查询，状态可能已过期。请检查连接后重试。',
+  },
+  missing: {
+    title: '未找到任务',
+    text: '请在「查询任务」中核对原任务编号。',
+  },
+};
 
 interface PanelProps {
   active: boolean;
+  autoRefresh: boolean;
   lookup: boolean;
   onExit: () => void;
+  onLookup: () => void;
 }
 
-export function DownloadPanel({ lookup, active, onExit }: PanelProps) {
-  const { input, change, job, feedback, busy, submit, refresh } = useDownload(
-    lookup,
-    active,
-    onExit,
-  );
-  const field = useRef<HTMLInputElement>(null);
-  const [pasteHint, setPasteHint] = useState(false);
-  const label = lookup ? '任务编号' : '视频链接';
-  const id = lookup ? 'task-id' : 'video-link';
-  const invalid = feedback?.kind === 'invalid';
-  const writing = busy === 'submit';
-  useEffect(() => {
-    if (
-      feedback?.kind === 'invalid' &&
-      field.current?.closest('[hidden]') === null
-    )
-      field.current.focus();
-  }, [feedback]);
-  const buttonText = writing
-    ? '正在提交…'
-    : lookup
-      ? busy === 'lookup'
-        ? '查询中…'
-        : '查询'
-      : '开始下载';
-
-  async function paste() {
-    const previous = field.current?.value;
-    try {
-      const text = await navigator.clipboard.readText();
-      if (
-        field.current &&
-        !field.current.readOnly &&
-        field.current.value === previous
-      ) {
-        setPasteHint(!text.trim());
-        if (text.trim()) change(text.trim());
-      }
-    } catch {
-      setPasteHint(true);
-    }
-    if (field.current?.closest('[hidden]') === null) field.current.focus();
-  }
-
+function EmptyTask({
+  lookup,
+  onLookup,
+}: Pick<PanelProps, 'lookup' | 'onLookup'>) {
   return (
-    <div className="flex flex-col gap-12 max-sm:gap-9">
-      <div className="flex flex-col gap-6">
-        {active && !job && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[min(42svh,32vw)] bg-[url(/horizon.webp)] bg-cover bg-top opacity-[0.38] max-md:h-[min(34svh,55vw)]"
-          />
-        )}
-        <div className="flex min-h-24 flex-col justify-end gap-2.5 pb-1">
-          <h1 className="text-[32px] leading-tight font-semibold tracking-[-0.03em] max-sm:text-[27px]">
-            {lookup ? '查询任务' : '新建下载'}
-          </h1>
-          <p
-            className="text-[15px] leading-relaxed text-muted-foreground max-sm:text-sm"
-            id={id + '-hint'}
-          >
-            {lookup
-              ? '输入提交时获得的任务编号，查看进度或领取文件。'
-              : '仅支持有权保存的单条公开视频链接。'}
-          </p>
-        </div>
-        <form
-          method="post"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPasteHint(false);
-            void submit();
-          }}
-          aria-label={lookup ? '查询任务' : '新建下载'}
-          aria-busy={writing || busy === 'lookup'}
-        >
-          <FieldGroup>
-            <Field data-invalid={invalid}>
-              <FieldLabel className="sr-only" htmlFor={id}>
-                {label}
-              </FieldLabel>
-              <div className="flex items-center gap-3 max-sm:flex-col">
-                <InputGroup className="h-13 pl-2 pr-1">
-                  <InputGroupInput
-                    className="h-full not-focus:text-ellipsis"
-                    id={id}
-                    name={lookup ? 'job_id' : 'url'}
-                    type={lookup ? 'text' : 'url'}
-                    ref={field}
-                    placeholder={lookup ? '输入任务编号' : '粘贴视频链接'}
-                    autoComplete="off"
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    inputMode={lookup ? 'text' : 'url'}
-                    maxLength={lookup ? 100 : 4096}
-                    value={input}
-                    readOnly={writing}
-                    aria-describedby={invalid ? id + '-error' : id + '-hint'}
-                    aria-invalid={invalid}
-                    onChange={(e) => {
-                      setPasteHint(false);
-                      change(e.target.value);
-                    }}
-                  />
-                  <InputGroupAddon>
-                    {lookup ? <Hash /> : <Link2 />}
-                  </InputGroupAddon>
-                  <InputGroupAddon align="inline-end">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <InputGroupButton
-                          size="icon-sm"
-                          className="size-11"
-                          disabled={writing}
-                          aria-label={'粘贴' + label}
-                          onClick={paste}
-                        >
-                          <ClipboardPaste />
-                        </InputGroupButton>
-                      </TooltipTrigger>
-                      <TooltipContent>从剪贴板粘贴</TooltipContent>
-                    </Tooltip>
-                  </InputGroupAddon>
-                </InputGroup>
-                <Button
-                  size="action"
-                  type="submit"
-                  className="h-13 min-w-32 max-sm:w-full"
-                  variant={
-                    job?.status === 'completed' ? 'secondary' : 'default'
-                  }
-                  disabled={
-                    !input.trim() || !!busy || feedback?.kind === 'unknown'
-                  }
-                >
-                  {buttonText}
-                  {lookup ? (
-                    <Search data-icon="inline-end" />
-                  ) : (
-                    <ArrowRight data-icon="inline-end" />
-                  )}
-                </Button>
-              </div>
-              {invalid && (
-                <FieldError id={id + '-error'}>{feedback.text}</FieldError>
-              )}
-              {pasteHint && (
-                <FieldDescription role="status">
-                  未能读取剪贴板，请在输入框内手动粘贴。
-                </FieldDescription>
-              )}
-            </Field>
-          </FieldGroup>
-        </form>
-        {feedback && !invalid && (
-          <Alert>
-            <CircleAlert />
-            <AlertTitle>
-              {feedback.kind === 'unknown' ? '受理结果待确认' : '查询中断'}
-            </AlertTitle>
-            <AlertDescription>{feedback.text}</AlertDescription>
-          </Alert>
-        )}
-      </div>
-      {job && (
-        <JobResult
-          key={job.id}
-          job={job}
-          stale={feedback?.kind === 'offline'}
-          reading={!!busy}
-          onRefresh={refresh}
-          onExit={onExit}
-        />
+    <Empty className="min-h-52 px-0 pt-5 pb-7 max-sm:min-h-44">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          {lookup ? <Search /> : <Inbox />}
+        </EmptyMedia>
+        <EmptyTitle>{lookup ? '等待查询' : '暂无下载任务'}</EmptyTitle>
+        <EmptyDescription>
+          {lookup
+            ? '任务编号可在新建下载的回执中复制。'
+            : '提交链接后，可在这里查看进度和保存文件。'}
+        </EmptyDescription>
+      </EmptyHeader>
+      {!lookup && (
+        <EmptyContent>
+          <Button asChild variant="outline" size="lg" className="max-sm:h-11">
+            <Link
+              href="/workspace?tab=lookup"
+              replace
+              scroll={false}
+              prefetch={false}
+              onNavigate={onLookup}
+            >
+              按编号查询 <ArrowRight data-icon="inline-end" />
+            </Link>
+          </Button>
+        </EmptyContent>
       )}
+    </Empty>
+  );
+}
+
+export function DownloadPanel({
+  lookup,
+  active,
+  autoRefresh,
+  onExit,
+  onLookup,
+}: PanelProps) {
+  const download = useDownload(lookup, active && autoRefresh, onExit);
+  const { job, notice, busy, refresh } = download;
+  return (
+    <div className="flex min-w-0 flex-col gap-8 max-sm:gap-6">
+      <DownloadForm lookup={lookup} download={download} />
+      <Card className="min-w-0 gap-0 py-0">
+        <CardHeader className="items-center px-4 py-3 sm:px-6 sm:py-4">
+          <CardTitle>
+            <h2 className="flex items-center gap-2">
+              <ListChecks
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              {lookup ? '查询结果' : '当前任务'}
+            </h2>
+          </CardTitle>
+          {job && (
+            <CardAction className="self-center">
+              <span className="text-xs text-muted-foreground">
+                上次更新{' '}
+                <time
+                  dateTime={job.checkedAt.toISOString()}
+                  className="font-mono"
+                >
+                  {job.checkedAt.toLocaleTimeString('zh-CN', { hour12: false })}
+                </time>
+              </span>
+            </CardAction>
+          )}
+        </CardHeader>
+        <Separator />
+        <CardContent className="flex min-w-0 flex-col gap-4 px-4 pt-4 pb-2 sm:px-6 sm:pt-5 sm:pb-3">
+          {notice && (
+            <Alert>
+              <CircleAlert />
+              <AlertTitle>{notices[notice].title}</AlertTitle>
+              <AlertDescription>{notices[notice].text}</AlertDescription>
+            </Alert>
+          )}
+          {job ? (
+            <JobResult
+              key={job.id}
+              job={job}
+              active={active}
+              stale={notice === 'offline'}
+              reading={!!busy}
+              onRefresh={refresh}
+              onExit={onExit}
+            />
+          ) : busy ? (
+            <div
+              role="status"
+              className="flex min-h-44 items-center justify-center gap-2 text-muted-foreground"
+            >
+              {active && <TaskMark status="running" />}
+              {busy === 'submit' ? '正在等待受理回执…' : '正在读取任务…'}
+            </div>
+          ) : (
+            !notice && <EmptyTask lookup={lookup} onLookup={onLookup} />
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

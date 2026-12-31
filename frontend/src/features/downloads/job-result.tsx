@@ -1,22 +1,13 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import { useState, type ReactNode } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { CircleAlert, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { type Job, validFile } from './contract';
 import { CopyValue } from './copy-value';
 import { SaveFile, deliveryMessages, type Delivery } from './save-file';
-
-const StatusMark = dynamic(
-  () =>
-    import('@/components/react-bits/StatusMark').catch(() => ({
-      default: () => null,
-    })),
-  { ssr: false },
-);
+import { TaskMark } from './task-mark';
 
 const states = {
   queued: {
@@ -27,7 +18,7 @@ const states = {
   running: {
     title: '正在处理',
     icon: 'running',
-    text: '正在准备视频。你可以复制任务编号，稍后回来查询。',
+    text: '复制任务编号，稍后可以回来查询。',
   },
   completed: {
     title: '文件已就绪',
@@ -92,32 +83,20 @@ export function fileSize(bytes: number) {
   );
 }
 
-function Row({
-  label,
-  children,
-  stacked = false,
-}: {
-  label: string;
-  children: ReactNode;
-  stacked?: boolean;
-}) {
+function Identifier({ label, value }: { label: string; value: string }) {
   return (
-    <div
-      className={cn(
-        'grid min-h-13 grid-cols-[148px_minmax(0,1fr)] items-center border-t py-2',
-        stacked
-          ? 'max-sm:grid-cols-1 max-sm:gap-1 max-sm:py-3'
-          : 'max-sm:grid-cols-[92px_minmax(0,1fr)]',
-      )}
-    >
+    <div className="grid items-center border-t py-2 max-sm:pt-3 sm:grid-cols-[136px_minmax(0,1fr)]">
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 font-mono text-sm">{children}</dd>
+      <dd className="min-w-0">
+        <CopyValue label={label} value={value} />
+      </dd>
     </div>
   );
 }
 
 interface ResultProps {
   job: Job;
+  active: boolean;
   stale: boolean;
   reading: boolean;
   onRefresh: () => void;
@@ -126,6 +105,7 @@ interface ResultProps {
 
 export function JobResult({
   job,
+  active,
   stale,
   reading,
   onRefresh,
@@ -143,54 +123,55 @@ export function JobResult({
       ? problem(job.error)
       : state.text;
   const details = (
-    <dl className="min-w-0">
-      <Row label="任务编号" stacked>
-        <CopyValue label="任务编号" value={job.id} />
-      </Row>
+    <>
+      <dl>
+        <Identifier label="任务编号" value={job.id} />
+      </dl>
       {file && (
         <>
-          <Row label="视频规格">
-            {file.width} × {file.height}
-            {job.fps && Number.isFinite(job.fps) && job.fps > 0
-              ? ' · ' + Number(job.fps.toFixed(2)) + ' fps'
-              : null}
-          </Row>
-          <Row label="时长">{fileDuration(file.duration)}</Row>
-          <Row label="文件大小">{fileSize(file.size)}</Row>
-          <Row label="SHA-256" stacked>
-            <CopyValue label="SHA-256" value={file.sha256} />
-          </Row>
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-t py-4 sm:grid-cols-3">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <dt className="text-sm text-muted-foreground">视频规格</dt>
+              <dd className="font-mono text-sm tabular-nums max-sm:text-xs">
+                {file.width} × {file.height}
+                {job.fps && Number.isFinite(job.fps) && job.fps > 0
+                  ? ' · ' + Number(job.fps.toFixed(2)) + ' fps'
+                  : null}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <dt className="text-sm text-muted-foreground">时长</dt>
+              <dd className="font-mono text-sm tabular-nums max-sm:text-xs">
+                {fileDuration(file.duration)}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <dt className="text-sm text-muted-foreground">文件大小</dt>
+              <dd className="font-mono text-sm tabular-nums max-sm:text-xs">
+                {fileSize(file.size)}
+              </dd>
+            </div>
+          </dl>
+          <dl>
+            <Identifier label="SHA-256" value={file.sha256} />
+          </dl>
         </>
       )}
-    </dl>
+    </>
   );
   return (
-    <section className="flex flex-col gap-6" aria-label="任务结果">
-      <Separator />
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-7 pt-2 max-sm:flex max-sm:flex-col">
-        <div className="flex flex-col gap-2.5" role="status" aria-atomic="true">
-          <h2 className="flex items-center gap-3 text-xl font-semibold">
-            <span
-              className="flex size-5 shrink-0 items-center"
-              aria-hidden="true"
-            >
-              <StatusMark
-                status={state.icon}
-                label={null}
-                strike={false}
-                size={20}
-                color={
-                  job.status === 'queued'
-                    ? 'var(--muted-foreground)'
-                    : 'var(--signal)'
-                }
-                doneColor="var(--success)"
-                errorColor="var(--destructive)"
-              />
-            </span>
+    <section aria-label="任务结果">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-5 max-sm:flex max-sm:flex-col max-sm:gap-y-4">
+        <div className="flex flex-col gap-1.5" role="status" aria-atomic="true">
+          <h3 className="flex items-center gap-2 text-lg font-semibold">
+            {stale ? (
+              <CircleAlert aria-hidden="true" className="size-5 text-caution" />
+            ) : (
+              active && <TaskMark status={state.icon} />
+            )}
             {stale ? '上次状态 · ' : ''}
             {problemReading ? '任务已完成' : state.title}
-          </h2>
+          </h3>
           {!stale && (
             <p
               className={
@@ -233,7 +214,7 @@ export function JobResult({
             )
           )}
         </div>
-        <div className="col-span-2 min-w-0 w-full">{details}</div>
+        <div className="col-span-2 w-full min-w-0">{details}</div>
       </div>
     </section>
   );

@@ -31,7 +31,7 @@ export function CopyValue({ label, value }: { label: string; value: string }) {
       <div className="flex items-center justify-between gap-2">
         <span
           ref={content}
-          className="min-w-0 font-mono text-sm break-all select-all max-sm:text-[13px]"
+          className="min-w-0 font-mono text-sm break-all text-balance select-all max-sm:text-xs"
         >
           {value}
         </span>
