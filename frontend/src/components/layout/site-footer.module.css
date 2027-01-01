@@ -1,0 +1,33 @@
+/* The static and illuminated dots share a grid, so only their apparent size changes. */
+.wordmark {
+  --pitch: clamp(3px, 0.56vw, 7px);
+  position: relative;
+  aspect-ratio: 1000 / 160;
+  clip-path: url(#framefetch-letters);
+  mask-image: linear-gradient(transparent, #0008 30%, #000 88%);
+  pointer-events: none;
+  user-select: none;
+}
+
+.wordmark::before,
+.light {
+  position: absolute;
+  inset: 0;
+  mask-image: radial-gradient(
+    circle closest-side,
+    #000 var(--radius),
+    transparent calc(var(--radius) + 18%)
+  );
+  mask-size: var(--pitch) var(--pitch);
+}
+
+.wordmark::before {
+  content: '';
+  --radius: 49%;
+  background: currentColor;
+  opacity: 0.22;
+}
+
+.light {
+  --radius: 69%;
+}

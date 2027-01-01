@@ -13,7 +13,9 @@ test('公开预览不响应操作，页内导航、主题、帮助和焦点恢�
   await expect(preview).toBeVisible();
   await expect(preview.getByRole('button')).toHaveCount(0);
   await expect(page.locator('canvas')).toHaveCount(0);
-  const help = page.getByRole('button', { name: '使用指南' });
+  const help = page
+    .getByRole('banner')
+    .getByRole('button', { name: '使用指南' });
   await help.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toContainText('保留任务编号');

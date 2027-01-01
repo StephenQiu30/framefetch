@@ -148,7 +148,7 @@ test('刷新时任务已不存在，提示留在任务面板，不标错下一�
   await expect(field).toHaveValue(example + '/next');
   await expect(field).toHaveAttribute('aria-invalid', 'false');
   await expect(page.getByText('排队中', { exact: true })).toHaveCount(0);
-  await expect(page.locator('footer time')).toHaveCount(0);
+  await expect(page.locator('aside time')).toHaveCount(0);
 });
 
 test('无效输入、422 和受理结果未知均不重复写入', async ({ page }) => {
@@ -357,7 +357,7 @@ test('粘贴与复制权限被拒绝时保留手工路径，失效的回执不�
   expect(writes).toBe(2);
 });
 
-test('仅可见任务自动刷新，进入终态后停止轮询', async ({ page }) => {
+test('查询任务仅按需更新', async ({ page }) => {
   let reads = 0;
   await page.route('**/api/downloads/' + id, (route) => {
     reads++;
@@ -378,6 +378,8 @@ test('仅可见任务自动刷新，进入终态后停止轮询', async ({ page 
   expect(reads).toBe(1);
   await page.getByRole('tab', { name: '查询任务' }).click();
   await page.clock.fastForward(4200);
+  expect(reads).toBe(1);
+  await field.press('Enter');
   await expect(page.getByText('文件已就绪', { exact: true })).toBeVisible();
   await page.clock.fastForward(9000);
   expect(reads).toBe(2);
@@ -412,56 +414,8 @@ test('从顶部页签进入编号查询，清空字段不会提交或保留旧�
   await expect(page.getByText('等待查询')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '保存 MP4' })).toHaveCount(0);
   await expect(page.getByText(id)).toHaveCount(0);
-  await expect(page.locator('footer time')).toHaveCount(0);
+  await expect(page.locator('aside time')).toHaveCount(0);
   expect(requests).toEqual(['GET']);
-});
-
-test('自动刷新可暂停和恢复，时间只在收到有效状态时更新', async ({ page }) => {
-  let reads = 0;
-  await page.clock.install();
-  await page.route('**/api/downloads/' + id, (route) => {
-    reads++;
-    if (reads === 2)
-      return route.fulfill({ status: 503, json: { status: 503 } });
-    return route.fulfill({
-      json:
-        reads < 4 ? { ...finished, status: 'running', result: null } : finished,
-    });
-  });
-  await page.goto('/workspace');
-  const toggle = page.getByRole('switch', { name: '自动刷新' });
-  await expect(toggle).toBeChecked();
-  await toggle.press('Space');
-  await page.getByRole('tab', { name: '查询任务' }).click();
-  await expect(toggle).not.toBeChecked();
-  const field = page.getByRole('textbox', { name: '任务编号' });
-  await field.fill(id);
-  await field.press('Enter');
-  const checked = page.locator('footer time');
-  await expect(checked).toBeVisible();
-  const time = await checked.getAttribute('datetime');
-  expect(time).toBeTruthy();
-  await page.clock.fastForward(9000);
-  expect(reads).toBe(1);
-  const refresh = page.getByRole('button', { name: '刷新进度' });
-  await refresh.click();
-  await expect(page.getByText('进度更新失败')).toBeVisible();
-  await page.setViewportSize({ width: 360, height: 520 });
-  await expect(field).toHaveValue(id);
-  await expect(toggle).not.toBeChecked();
-  await page.setViewportSize({ width: 390, height: 520 });
-  expect(reads).toBe(2);
-  expect(await checked.getAttribute('datetime')).toBe(time);
-  await toggle.click();
-  await page.clock.fastForward(9000);
-  expect(reads).toBe(2);
-  await refresh.click();
-  await expect(page.getByText('进度更新失败')).toHaveCount(0);
-  await expect(checked).not.toHaveAttribute('datetime', time!);
-  await page.clock.fastForward(4300);
-  await expect(page.getByText('文件已就绪')).toBeVisible();
-  await page.clock.fastForward(8500);
-  expect(reads).toBe(4);
 });
 
 test('工作台只渲染操作控件，窄屏和明暗主题下可读长编号及校验摘要', async ({
@@ -512,7 +466,7 @@ test('工作台只渲染操作控件，窄屏和明暗主题下可读长编号�
 test('单一工作台保留吸顶吸底和草稿，刷新清空输入', async ({ page }) => {
   await page.goto('/workspace');
   await expect(page.locator('header')).toHaveCSS('position', 'sticky');
-  await expect(page.locator('footer')).toHaveCSS('position', 'sticky');
+  await expect(page.getByText(/自动刷新|上次更新/)).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: /切换到.*模式|切换到工具布局/ }),
   ).toHaveCount(0);
@@ -528,7 +482,7 @@ test('单一工作台保留吸顶吸底和草稿，刷新清空输入', async ({
     await page.evaluate(() => [localStorage.length, sessionStorage.length]),
   ).toEqual([0, 0]);
 });
-test('等待回执时调整窗口不重发，长结果在顶底栏之间滚动', async ({ page }) => {
+test('等待回执时调整窗口不重发，长结果在导航下方滚动', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 520 });
   let writes = 0;
   let resume!: () => void;
@@ -541,7 +495,7 @@ test('等待回执时调整窗口不重发，长结果在顶底栏之间滚动',
     await route.fulfill({ status: 202, json: { id, status: 'queued' } });
   });
   await page.goto('/workspace');
-  await page.getByRole('switch', { name: '自动刷新' }).click();
+
   const field = page.getByRole('textbox', { name: '视频链接' });
   await field.fill(example);
   await field.press('Enter');
@@ -554,15 +508,16 @@ test('等待回执时调整窗口不重发，长结果在顶底栏之间滚动',
   await expect(page.getByText(id, { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   for (const fraction of [0.5, 1]) {
-    const offsets = await page.locator('main').evaluate((main, f) => {
-      main.scrollTop = (main.scrollHeight - main.clientHeight) * f;
-      return [
-        main.scrollTop,
-        document.querySelector('header')!.getBoundingClientRect().top,
-        innerHeight -
-          document.querySelector('footer')!.getBoundingClientRect().bottom,
-      ];
-    }, fraction);
+    const offsets = await page
+      .locator('[data-slot=page-scroll]')
+      .evaluate((main, f) => {
+        main.scrollTop = (main.scrollHeight - main.clientHeight) * f;
+        return [
+          main.scrollTop,
+          document.querySelector('header')!.getBoundingClientRect().top,
+          innerHeight - main.getBoundingClientRect().bottom,
+        ];
+      }, fraction);
     expect(offsets[0]).toBeGreaterThan(0);
     expect(offsets.slice(1)).toEqual([0, 0]);
   }

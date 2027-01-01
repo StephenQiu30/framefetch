@@ -176,7 +176,6 @@ for (const reason of [
   '回执后隐藏',
   '手动刷新',
   '起草下一条',
-  '关闭再开启自动刷新',
 ]) {
   test(reason + '后只显示手动保存', async ({ page }) => {
     let release!: () => void;
@@ -203,12 +202,7 @@ for (const reason of [
     if (reason === '回执后隐藏') await hide();
     if (reason === '起草下一条')
       await field(page).fill('https://example.org/next');
-    if (reason === '关闭再开启自动刷新') {
-      const toggle = page.getByRole('switch', { name: '自动刷新' });
-      await toggle.click();
-      await expect(toggle).not.toBeChecked();
-      await toggle.click();
-    }
+
     if (reason === '切换页签') {
       await page.getByRole('tab', { name: '查询任务' }).click();
       await page.getByRole('tab', { name: '新建下载' }).click();

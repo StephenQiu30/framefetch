@@ -19,11 +19,7 @@ import {
   type Progress,
 } from './client';
 
-export function useImports(
-  active: boolean,
-  autoRefresh: boolean,
-  exit: () => void,
-) {
+export function useImports(active: boolean, exit: () => void) {
   const [library, setLibrary] = useState<Inventory>();
   const [file, setFile] = useState<File>();
   const [confirmed, setConfirmed] = useState(false);
@@ -54,9 +50,6 @@ export function useImports(
     }
   }, [exit]);
 
-  const pending = library?.items.some(
-    (item) => item.status === 'checking' || item.status === 'queued',
-  );
   const refresh = useCallback(() => {
     if (!document.hidden && !reading.current && !action.current) void load();
   }, [load]);
@@ -72,11 +65,6 @@ export function useImports(
       reading.current = null;
     };
   }, [active, refresh]);
-  useEffect(() => {
-    if (!active || !autoRefresh || !pending || syncError) return;
-    const timer = window.setInterval(refresh, 4000);
-    return () => window.clearInterval(timer);
-  }, [active, autoRefresh, pending, syncError, refresh]);
 
   const clear = useCallback(() => {
     selection.current++;

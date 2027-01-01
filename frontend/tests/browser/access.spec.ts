@@ -46,7 +46,9 @@ test('访问口令保护页面和文件，退出撤销会话并清除其他标�
   const away = await context.newPage();
   await away.goto(baseURL + '/workspace');
   await away.getByRole('textbox', { name: '视频链接' }).fill('private-marker');
-  await away.getByRole('link', { name: 'Framefetch 首页' }).click();
+  await away
+    .getByRole('link', { name: 'Framefetch 首页', exact: true })
+    .click();
   await expect(away).toHaveURL(baseURL + '/');
   // Include the hidden Activity DOM, not just the current visible route.
   const privateInput = () =>
@@ -119,7 +121,7 @@ test('最近下载读取失败后可重试，四张卡片同排，选择记录�
   await expect(page.getByRole('textbox', { name: '任务编号' })).toHaveValue(
     rows[3].id,
   );
-  await expect(page.locator('footer time')).toBeVisible();
+  await expect(page.locator('aside time')).toHaveCount(0);
   expect(calls).toEqual([
     'GET /api/downloads',
     'GET /api/downloads',

@@ -227,15 +227,13 @@ function Material({
 
 export function ImportPanel({
   active,
-  autoRefresh,
   onExit,
 }: {
   active: boolean;
-  autoRefresh: boolean;
   onExit: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const model = useImports(active, autoRefresh, onExit);
+  const model = useImports(active, onExit);
   const { library, file, progress, busy, syncError } = model;
   return (
     <div className="flex min-w-0 flex-col gap-8 max-sm:gap-6">

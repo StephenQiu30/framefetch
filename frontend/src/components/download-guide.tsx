@@ -39,22 +39,30 @@ export const downloadSteps = [
     title: '保存文件',
     text: '文件就绪后，将 MP4 保存到你的设备。',
     detail:
-      '开启自动刷新并停留在新建下载页，文件就绪后会尝试自动下载一次。浏览器未开始下载或你已离开页面时，可凭任务编号查询并点击「保存 MP4」，无需重新提交链接。',
+      '停留在新建下载页，文件就绪后会尝试自动下载一次。浏览器未开始下载或你已离开页面时，可凭任务编号查询并点击「保存 MP4」，无需重新提交链接。',
   },
 ];
 
-export function DownloadGuide({ compact = false }: { compact?: boolean }) {
+export function DownloadGuide({
+  compact = false,
+  footer = false,
+}: {
+  compact?: boolean;
+  footer?: boolean;
+}) {
   return (
     <Sheet>
       <SheetTrigger asChild>
         <Button
-          variant="ghost"
+          variant={footer ? 'footer' : 'ghost'}
           size={compact ? 'icon-lg' : 'lg'}
-          className="max-sm:size-11"
+          className={footer ? undefined : 'max-sm:size-11'}
           aria-label="使用指南"
         >
-          <BookOpen data-icon="inline-start" />
-          {!compact && <span className="max-sm:hidden">使用指南</span>}
+          {!footer && <BookOpen data-icon="inline-start" />}
+          {footer
+            ? '使用指南'
+            : !compact && <span className="max-sm:hidden">使用指南</span>}
         </Button>
       </SheetTrigger>
       <SheetContent className="gap-6 overflow-y-auto overscroll-contain p-6 data-[side=right]:w-full data-[side=right]:sm:max-w-md">

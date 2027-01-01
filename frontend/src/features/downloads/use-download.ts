@@ -20,11 +20,11 @@ const invalidId = '请输入完整的任务编号。';
 
 export function useDownload(
   lookup: boolean,
-  pollEnabled: boolean,
+  active: boolean,
   exit: () => void,
 ) {
   const [input, setInput] = useState('');
-  const [job, setJob] = useState<Job & { checkedAt: Date }>();
+  const [job, setJob] = useState<Job>();
   const [fieldError, setFieldError] = useState<{ message: string }>();
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState<Operation>();
@@ -37,20 +37,20 @@ export function useDownload(
     function stop() {
       autoSave.current = null;
     }
-    if (!pollEnabled) stop();
+    if (!active) stop();
     document.addEventListener('visibilitychange', stop);
     return () => {
       document.removeEventListener('visibilitychange', stop);
       stop();
     };
-  }, [pollEnabled]);
+  }, [active]);
 
   const takeAutoSave = useCallback(() => {
     if (!job || job.status !== 'completed' || autoSave.current !== job.id)
       return false;
     autoSave.current = null;
-    return pollEnabled && !document.hidden;
-  }, [job, pollEnabled]);
+    return active && !document.hidden;
+  }, [job, active]);
 
   // Next.js can keep the previous route's DOM in a hidden React Activity.
   // Clear its private state on departure, even if another tab signs out later.
@@ -104,7 +104,7 @@ export function useDownload(
       controller.current = current;
       if (operation !== 'poll')
         autoSave.current =
-          submit && pollEnabled && !document.hidden ? current : null;
+          submit && active && !document.hidden ? current : null;
       setBusy(operation);
       // A new submission must never show another job as its receipt.
       if (submit || lookup) setFieldError(undefined);
@@ -129,7 +129,6 @@ export function useDownload(
           setJob({
             id: result.id,
             status: result.status,
-            checkedAt: new Date(),
           });
           setInput('');
         } else {
@@ -149,7 +148,7 @@ export function useDownload(
           )
             throw new Error('Invalid status');
           if (result.status === 'failed') autoSave.current = null;
-          setJob({ ...result, checkedAt: new Date() });
+          setJob(result);
         }
         setNotice(undefined);
       } catch (error) {
@@ -184,13 +183,14 @@ export function useDownload(
         }
       }
     },
-    [exit, lookup, pollEnabled],
+    [exit, lookup, active],
   );
 
   // Timed reads only. Every write requires a fresh, explicit submission.
   useEffect(() => {
     if (
-      !pollEnabled ||
+      !active ||
+      lookup ||
       busy ||
       notice ||
       !job ||
@@ -210,7 +210,7 @@ export function useDownload(
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [pollEnabled, busy, notice, job, request]);
+  }, [active, lookup, busy, notice, job, request]);
 
   return {
     input,

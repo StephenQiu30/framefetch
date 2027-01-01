@@ -8,7 +8,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group';
-import { Separator } from '@/components/ui/separator';
 import { Tabs } from '@/components/ui/tabs';
 import { WorkspaceNav } from '@/features/downloads/workspace-nav';
 import { PreviewDepth } from './reveal';
@@ -91,12 +90,6 @@ export function WorkspacePreview() {
                 <Download data-icon="inline-end" />
               </Button>
             </div>
-          </div>
-
-          <Separator />
-          <div className="flex h-10 items-center justify-between bg-background/70 px-5 text-xs text-muted-foreground max-sm:px-4">
-            <span>自动刷新 · 开启</span>
-            <span className="max-sm:hidden">单条公开视频</span>
           </div>
         </div>
       </PreviewDepth>

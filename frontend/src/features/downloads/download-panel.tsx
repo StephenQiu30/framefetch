@@ -1,6 +1,5 @@
 'use client';
 
-import { createPortal } from 'react-dom';
 import { CircleAlert, ListChecks } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,7 +32,6 @@ interface PanelProps {
   lookup: boolean;
 
   onExit: () => void;
-  footer: HTMLElement | null;
 }
 
 export function DownloadPanel({
@@ -43,7 +41,6 @@ export function DownloadPanel({
   download,
   recent,
   onExit,
-  footer,
 }: PanelProps) {
   const { job, notice, busy, refresh } = download;
 
@@ -107,21 +104,6 @@ export function DownloadPanel({
       <DownloadForm lookup={lookup} download={download} />
       {hasActivity && taskCard}
       {recent}
-      {active &&
-        footer &&
-        job &&
-        createPortal(
-          <span>
-            上次更新{' '}
-            <time
-              className="tabular-nums"
-              dateTime={job.checkedAt.toISOString()}
-            >
-              {job.checkedAt.toLocaleTimeString('zh-CN', { hour12: false })}
-            </time>
-          </span>,
-          footer,
-        )}
     </div>
   );
 }
