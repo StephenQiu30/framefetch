@@ -502,3 +502,51 @@ test('工作台只渲染操作控件，窄屏和明暗主题下可读长编号�
     }
   }
 });
+
+test('默认进入极简模式，支持吸顶吸底与工具布局双模式切换且不写入存储', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/workspace');
+
+  // Sticky top header and sticky bottom footer
+  await expect(page.locator('header')).toHaveCSS('position', 'sticky');
+  await expect(page.locator('footer')).toHaveCSS('position', 'sticky');
+
+  // Default focus mode keeps empty workspace minimal without bulky cards
+  await expect(
+    page.locator('[role=tabpanel]:visible [data-workspace-view="focus"]'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: '快捷工具' }),
+  ).toHaveCount(0);
+  await expect(page.locator('footer')).toContainText('极简模式');
+
+  // Toggle into tools layout mode via top-right icon button
+  const toTools = page.getByRole('button', { name: '切换到工具布局' });
+  await toTools.click();
+  await expect(page).toHaveURL(/\/workspace\?view=tools$/);
+  await expect(
+    page.locator('[role=tabpanel]:visible [data-workspace-view="tools"]'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: '快捷工具' }).first(),
+  ).toBeVisible();
+  await expect(page.locator('footer')).toContainText('工具布局');
+
+  // Reloading preserves URL-only view mode while keeping browser storage empty
+  await page.reload();
+  await expect(
+    page.locator('[role=tabpanel]:visible [data-workspace-view="tools"]'),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => [localStorage.length, sessionStorage.length]),
+  ).toEqual([0, 0]);
+
+  // Toggle back to minimal focus mode
+  await page.getByRole('button', { name: '切换到极简模式' }).click();
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(
+    page.locator('[role=tabpanel]:visible [data-workspace-view="focus"]'),
+  ).toBeVisible();
+});
