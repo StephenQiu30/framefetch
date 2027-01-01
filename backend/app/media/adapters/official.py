@@ -9,15 +9,26 @@ from app.media.social import X_HOSTS, x_target
 
 def original_video(
     url: str,
-    post: dict,
-    media: list[dict],
+    response: dict,
     *,
     verified_order: tuple[str, ...] | None = None,
 ) -> str:
-    """Identify an X attachment offline. Identity alone never permits download."""
+    """Identify one attachment from a single X post response, without I/O."""
     expected, position = x_target(url)
+    if response.get("errors"):
+        # A partially successful expansion must not trigger a second lookup.
+        raise Rejected("visibility_unverified")
+    post = response.get("data")
+    includes = response.get("includes")
+    if not isinstance(post, dict) or not isinstance(includes, dict):
+        raise Rejected("visibility_unverified")
     if post.get("id") != expected:
         raise Rejected("context_changed")
+    if post.get("withheld"):
+        raise Rejected("content_protected")
+    media = includes.get("media")
+    if not isinstance(media, list):
+        raise Rejected("ambiguous_source")
     references = post.get("referenced_tweets", [])
     if not isinstance(references, list) or any(
         not isinstance(ref, dict)
@@ -39,6 +50,8 @@ def original_video(
     # The expansion can be unordered and include other posts' attachments.
     kinds = {}
     for item in media:
+        if not isinstance(item, dict):
+            raise Rejected("ambiguous_source")
         key = item.get("media_key")
         if key in keys:
             if key in kinds or item.get("type") not in (

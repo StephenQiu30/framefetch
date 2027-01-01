@@ -4,6 +4,7 @@ import math
 import re
 from dataclasses import dataclass
 from http.client import HTTPException, HTTPSConnection
+from typing import Any, cast
 from urllib.parse import urljoin, urlsplit
 
 from yt_dlp import YoutubeDL
@@ -63,7 +64,8 @@ def _video_duration(detail: dict) -> float:
         raise Rejected("visibility_unverified")
     milliseconds = video.get("duration")
     if (
-        type(milliseconds) not in (int, float)
+        not isinstance(milliseconds, (int, float))
+        or isinstance(milliseconds, bool)
         or not math.isfinite(milliseconds)
         or milliseconds <= 0
     ):
@@ -83,11 +85,14 @@ class DouyinIE(UpstreamDouyinIE):
         video = aweme_detail["video"]
         download = video.get("download_addr")
         urls = download.get("url_list") if isinstance(download, dict) else None
-        if (
-            not isinstance(urls, list)
-            or not urls
-            or not all(isinstance(value, str) and value for value in urls)
+        if not isinstance(urls, list) or any(
+            value is not None and not isinstance(value, str) for value in urls
         ):
+            raise Rejected("visibility_unverified")
+        # Empty entries in a download item are not alternate resources.
+        # Never fill them from play_addr or modify a signed URL.
+        urls = [value for value in urls if value and value.strip()]
+        if not urls:
             raise Rejected("visibility_unverified")
         permitted = {
             key: video[key]
@@ -95,11 +100,11 @@ class DouyinIE(UpstreamDouyinIE):
                 "width",
                 "height",
                 "duration",
-                "download_addr",
                 "has_watermark",
             )
             if key in video
         }
+        permitted["download_addr"] = {**download, "url_list": urls}
         result = super()._parse_aweme_video_app(
             {**aweme_detail, "video": permitted}
         )
@@ -129,6 +134,8 @@ class DouyinIE(UpstreamDouyinIE):
 def _redirect(url: str) -> str:
     """Read only one redirect, without following it or forwarding cookies."""
     parts = urlsplit(url)
+    if not parts.hostname:
+        raise Rejected("visibility_unverified")
     conn = HTTPSConnection(parts.hostname, timeout=15)
     try:
         conn.request("GET", parts.path)
@@ -189,7 +196,7 @@ class Douyin:
     def resolve(self, url: str) -> MediaInfo:
         url = _work_page(url)
         expected = url.rsplit("/", 1)[1]
-        self.client.add_info_extractor(DouyinIE())
+        cast(Any, self.client).add_info_extractor(DouyinIE())
         with diagnostics(self.client, _detail_reason):
             info = extract(self.client, url)
         if info.get("extractor", "").lower() != "douyin":

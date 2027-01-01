@@ -2,14 +2,64 @@
 
 import subprocess
 from dataclasses import dataclass
+from typing import Any, cast
 
 from yt_dlp import YoutubeDL
+from yt_dlp.extractor.youtube import YoutubeIE as UpstreamYoutubeIE
 
 from app.media.adapters.common import extract
-from app.media.adapters.diagnostics import diagnostics
+from app.media.adapters.diagnostics import access_reason, diagnostics
 from app.media.adapters.generic import describe_public
 from app.media.contracts import MediaInfo, Rejected
 from app.media.social import youtube_url
+
+
+class YoutubeIE(UpstreamYoutubeIE):
+    """Apply player restrictions before yt-dlp combines the returned streams."""
+
+    def _initial_extract(self, *args, **kwargs) -> tuple:
+        result = super()._initial_extract(*args, **kwargs)
+        *_, players, _ = result
+        login_required = False
+        playable = False
+        for player in players:
+            policy = player.get("playabilityStatus") or {}
+            if not isinstance(policy, dict):
+                raise Rejected("resolve_failed")
+            status = policy.get("status")
+            screen = policy.get("errorScreen") or {}
+            if not isinstance(screen, dict):
+                raise Rejected("resolve_failed")
+            message = self._get_text(
+                screen, ("playerErrorMessageRenderer", "reason")
+            )
+            reason = f"{policy.get('reason') or ''} {message or ''}".lower()
+            if (
+                status in ("AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED")
+                or self._is_agegated(player)
+                or "verify your age" in reason
+                or "playerLegacyDesktopYpcTrailerRenderer" in screen
+            ):
+                raise Rejected("content_protected")
+            if "playerCaptchaViewModel" in screen:
+                raise Rejected("challenge")
+            if restriction := access_reason(reason):
+                raise Rejected(restriction)
+            if status == "OK":
+                playable = True
+                continue
+            if status == "LOGIN_REQUIRED":
+                # A generic client warning may coexist with a public player.
+                # A specific account requirement must stop the whole attempt.
+                if not self._is_gated_community(player):
+                    raise Rejected("login_required")
+                login_required = True
+            # Failed players may still carry partial streams. Keep the error
+            # and metadata so the extractor can explain an all-failed result.
+            player.pop("streamingData", None)
+        if login_required and not playable:
+            raise Rejected("login_required")
+        return result
 
 
 def runtime_ready(client: YoutubeDL) -> bool:
@@ -17,9 +67,11 @@ def runtime_ready(client: YoutubeDL) -> bool:
     try:
         from yt_dlp.dependencies import yt_dlp_ejs
         from yt_dlp.extractor.youtube.jsc._builtin import vendor
-        from yt_dlp_ejs.yt import solver
+        from yt_dlp_ejs.yt import (  # pyright: ignore[reportMissingImports]
+            solver,
+        )
 
-        runtime = client._js_runtimes.get("deno")
+        runtime = getattr(client, "_js_runtimes", {}).get("deno")
         if not (
             runtime
             and runtime.info
@@ -107,6 +159,7 @@ class YouTube:
         client = self.client
         if not runtime_ready(client):
             raise Rejected("runtime_unavailable")
+        cast(Any, client).add_info_extractor(YoutubeIE())
         with diagnostics(client, _warning):
             info = extract(client, url)
         if info.get("extractor", "").lower() != "youtube":

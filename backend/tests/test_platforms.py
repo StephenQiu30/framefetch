@@ -4,6 +4,7 @@ import io
 from types import SimpleNamespace
 
 import pytest
+from yt_dlp import YoutubeDL
 from yt_dlp.networking import Response
 from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.utils import DownloadError
@@ -194,11 +195,10 @@ def test_public_metadata_does_not_allow_mismatched_id(monkeypatch):
         "availability": "public",
         "duration": 60,
     }
-    with pytest.raises(media.Rejected, match="context_changed"):
-        media.resolve(
-            SimpleNamespace(extract_info=lambda *a, **k: info, params={}),
-            "https://www.youtube.com/watch?v=YE7VzlLtp-4",
-        )
+    with YoutubeDL({"quiet": True}) as client:
+        monkeypatch.setattr(client, "extract_info", lambda *a, **k: info)
+        with pytest.raises(media.Rejected, match="context_changed"):
+            media.resolve(client, "https://www.youtube.com/watch?v=YE7VzlLtp-4")
 
 
 def test_protected_negative_and_timeline_drift(monkeypatch, tmp_path):

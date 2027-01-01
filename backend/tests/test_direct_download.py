@@ -2,7 +2,6 @@
 
 import io
 import json
-import socket
 import subprocess
 from pathlib import Path
 from unittest.mock import Mock
@@ -20,8 +19,6 @@ from direct_samples import (
     VIDEO,
     YOUTUBE,
     douyin_detail,
-    make_media,
-    response,
     youtube_page,
 )
 from direct_x import sample_post
@@ -33,36 +30,10 @@ from yt_dlp.networking.exceptions import HTTPError, TransportError
 from yt_dlp.utils import DownloadError
 
 from app.media import pipeline
-from app.media.adapters import douyin, youtube
+from app.media.adapters import douyin
 from app.media.contracts import Rejected
 from app.media.selection import choose, fingerprint
 from app.media.verification import verify
-
-
-@pytest.fixture(scope="module")
-def media(tmp_path_factory):
-    return make_media(tmp_path_factory.mktemp("counter"))
-
-
-@pytest.fixture
-def offline(monkeypatch, media):
-    """Deny external connections even if a requested test response is missing."""
-    files = media.copy()
-    calls = []
-
-    def local(_self, req):
-        url = req if isinstance(req, str) else req.url
-        calls.append(url)
-        return response(files, url)
-
-    def deny(*_args, **_kwargs):
-        pytest.fail("unexpected network access")
-
-    monkeypatch.setattr(socket, "getaddrinfo", deny)
-    monkeypatch.setattr(socket.socket, "connect", deny)
-    monkeypatch.setattr(YoutubeDL, "urlopen", local)
-    monkeypatch.setattr(youtube, "runtime_ready", lambda _: True)
-    return files, calls
 
 
 def native(
@@ -394,7 +365,16 @@ def test_x_position_selects_only_the_specified_original_video():
     post = sample_post("341")
     post.post["attachments"]["media_keys"].append("second")
     post.order = ("photo", "clip", "second")
-    post.media.insert(0, dict(post.media[1], media_key="second"))
+    post.media.insert(
+        0,
+        dict(
+            post.media[1],
+            media_key="second",
+            variants=[
+                {"url": BASE + "second.mp4", "content_type": "video/mp4"}
+            ],
+        ),
+    )
     post.files["341", "second"] = BASE + "second.mp4"
     first = post.resolve("https://x.com/name/status/341/video/2")
     second = post.resolve("https://twitter.com/name/status/341/video/3")
