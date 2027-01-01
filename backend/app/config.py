@@ -10,6 +10,7 @@ from pydantic import Field, HttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+DEFAULT_MAX_BYTES = 512 * 1024**2
 
 
 class Settings(BaseSettings):
@@ -22,6 +23,12 @@ class Settings(BaseSettings):
         str_strip_whitespace=True,
         str_min_length=1,
     )
+
+
+class MediaByteLimitSettings(Settings):
+    """Shared upper bound for a single media payload across processes."""
+
+    max_bytes: int = Field(default=DEFAULT_MAX_BYTES, gt=0)
 
 
 class DatabaseSettings(Settings):
@@ -50,12 +57,11 @@ class StorageSettings(Settings):
     minio_bucket: str
 
 
-class ImportSettings(Settings):
+class ImportSettings(MediaByteLimitSettings):
     """Private workspace-to-API access. An empty key disables imports."""
 
     framefetch_import_key: SecretStr | None = None
     import_quota_bytes: int = Field(default=2 * 1024**3, gt=0)
-    max_bytes: int = Field(default=512 * 1024**2, gt=0)
 
     @field_validator("framefetch_import_key", mode="before")
     @classmethod
@@ -74,10 +80,9 @@ class ImportSettings(Settings):
         return key
 
 
-class Limits(Settings):
+class Limits(MediaByteLimitSettings):
     """Local execution and retry limits for the worker."""
 
-    max_bytes: int = Field(gt=0)
     timeout_seconds: int = Field(gt=0)
     max_retries: int = Field(ge=0)
     allow_fake_dns: bool = False
@@ -86,7 +91,7 @@ class Limits(Settings):
 @cache
 def limits() -> Limits:
     """Keep a consistent retry budget throughout the worker lifetime."""
-    return Limits()
+    return Limits()  # pyright: ignore[reportCallIssue]
 
 
 class HostSettings(Settings):
@@ -110,12 +115,12 @@ def check_environment() -> None:
         raise SystemExit(
             "Conflicting environment variables: " + ", ".join(conflicts)
         )
-    DatabaseSettings()
-    StorageSettings()
+    DatabaseSettings()  # pyright: ignore[reportCallIssue]
+    StorageSettings()  # pyright: ignore[reportCallIssue]
     ImportSettings()
-    BrokerSettings()
-    Limits()
-    HostSettings()
+    BrokerSettings()  # pyright: ignore[reportCallIssue]
+    Limits()  # pyright: ignore[reportCallIssue]
+    HostSettings()  # pyright: ignore[reportCallIssue]
 
 
 if __name__ == "__main__":

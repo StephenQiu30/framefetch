@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadError
@@ -50,8 +51,9 @@ def diagnostics(
 ) -> Iterator[None]:
     """Restore the original logger after one extraction, including failures."""
     log = Signals(classify)
-    previous = client.params.get("logger")
-    client.params["logger"] = log
+    params: Any = client.params
+    previous = params.get("logger")
+    params["logger"] = log
     try:
         yield
     except DownloadError as exc:
@@ -61,4 +63,4 @@ def diagnostics(
             raise Rejected(reason) from exc
         raise
     finally:
-        client.params["logger"] = previous
+        params["logger"] = previous

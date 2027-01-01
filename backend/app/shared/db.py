@@ -3,16 +3,19 @@
 from functools import cache
 
 from sqlalchemy import URL, Engine, create_engine, inspect, text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import DatabaseSettings
-from app.db.models import BrowserAction, BrowserPair, Event, Job, VideoImport
+
+
+class Base(DeclarativeBase):
+    """Shared SQLAlchemy metadata owned by schema.sql."""
 
 
 @cache
 def engine() -> Engine:
     """Build a connection URL without interpreting special password characters."""
-    settings = DatabaseSettings()
+    settings = DatabaseSettings()  # pyright: ignore[reportCallIssue]
     return create_engine(
         URL.create(
             "postgresql+psycopg",
@@ -29,7 +32,7 @@ def engine() -> Engine:
 
 
 @cache
-def sessions() -> sessionmaker:
+def sessions() -> sessionmaker[Session]:
     """Share the pool, never the transaction, within a process."""
     return sessionmaker(engine(), expire_on_commit=False)
 
@@ -37,14 +40,22 @@ def sessions() -> sessionmaker:
 def check_database() -> None:
     """Reject an incomplete database before serving, publishing or consuming.
 
-    This read-only startup check covers mapped columns and required constraints.
-    Compare full schema dumps against a fresh instance before switching volumes.
+    This read-only startup check covers mapped columns, constraints and
+    required partial indexes. Compare full schema dumps against a fresh
+    instance before switching volumes.
     """
+    # Import domain tables lazily so Base.metadata stays decoupled at import.
+    from app.downloads.models import Job
+    from app.imports.models import VideoImport
+    from app.pairing.models import BrowserAction, BrowserPair
+    from app.shared.outbox import Event
+
     with engine().connect() as conn:
         inspector = inspect(conn)
         for model in (Job, Event, BrowserPair, BrowserAction, VideoImport):
             table = model.__table__
-            columns = {c["name"]: c for c in inspector.get_columns(table.name)}
+            table_name = model.__tablename__
+            columns = {c["name"]: c for c in inspector.get_columns(table_name)}
             for column in table.columns:
                 actual = columns.get(column.name)
                 if (
@@ -54,7 +65,7 @@ def check_database() -> None:
                     != column.type.compile(conn.dialect)
                 ):
                     raise RuntimeError(
-                        f"Incompatible column: {table.name}.{column.name}"
+                        f"Incompatible column: {table_name}.{column.name}"
                     )
 
         # Use the original PostgreSQL names so existing installations still work.
@@ -91,6 +102,17 @@ def check_database() -> None:
         missing = required.difference(present)
         if missing:
             raise RuntimeError(f"Missing constraints: {sorted(missing)}")
+
+        if not any(
+            index["name"] == "downloads_running_deadline"
+            for index in inspector.get_indexes("downloads")
+        ):
+            raise RuntimeError("Missing downloads running deadline index")
+        if not any(
+            index["name"] == "outbox_pending_available"
+            for index in inspector.get_indexes("outbox")
+        ):
+            raise RuntimeError("Missing outbox pending available index")
         if not any(
             index["name"] == "video_imports_active" and index["unique"]
             for index in inspector.get_indexes("video_imports")

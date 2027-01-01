@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
-from app.services import storage
+from app.shared import storage
 
 
 def mp4(resource_id: UUID, key: str, size: int) -> StreamingResponse:

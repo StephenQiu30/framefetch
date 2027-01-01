@@ -14,11 +14,15 @@ import pytest
 from sqlalchemy import func, select
 
 from app.config import HostSettings
-from app.db.models import BrowserAction, BrowserPair, Event, Job
+from app.downloads import executor as worker
+from app.downloads import service as tasks
+from app.downloads.models import Job
 from app.main import app
-from app.routers import pairing as router
-from app.services import pairing, storage, tasks
-from app.workers import worker
+from app.pairing import router
+from app.pairing import service as pairing
+from app.pairing.models import BrowserAction, BrowserPair
+from app.shared import storage
+from app.shared.outbox import Event
 
 HOST = "127.0.0.1:18111"
 ORIGIN = "chrome-extension://" + pairing.EXTENSION_ID

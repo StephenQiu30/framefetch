@@ -3,18 +3,22 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import pytest
+from direct_x import sample_post
 from sqlalchemy import select
 
 from app.config import Limits
-from app.db.models import Event, Job
+from app.downloads import executor as worker
+from app.downloads import service as tasks
+from app.downloads.models import Job
 from app.main import app
 from app.media import pipeline as media
 from app.media import sources
-from app.services import storage, tasks
-from app.workers import worker
+from app.shared import storage
+from app.shared.outbox import Event
 
 LINK = "https://example.org/video"
 
@@ -253,8 +257,8 @@ def test_ephemeral_fields_never_reach_durable_or_public_results(
     from pathlib import Path
     from unittest.mock import Mock
 
-    from app.routers.downloads import status
-    from app.workers import relay
+    from app.downloads.router import status
+    from app.runtime import relay
 
     marker = "sensitive-test-marker"
     track = {
@@ -331,8 +335,8 @@ def test_diagnostic_stops_without_retry_or_secret(
     from yt_dlp import YoutubeDL
     from yt_dlp.utils import DownloadError
 
+    from app.downloads.router import status
     from app.media.adapters import youtube
-    from app.routers.downloads import status
 
     marker = "diagnostic-sentinel"
 
@@ -364,6 +368,29 @@ def test_diagnostic_stops_without_retry_or_secret(
         events = db.scalars(select(Event).where(Event.job_id == job_id)).all()
         assert len(events) == 1 and events[0].id == event_id
         assert marker not in str(vars(job)) + str(vars(events[0]))
+
+
+def test_unknown_lookup_cost_stops_redelivery(session, monkeypatch, tmp_path):
+    """A recorded ambiguous lookup must not enqueue a second read."""
+    post = sample_post("341")
+    post.lookup = Mock(side_effect=TimeoutError("private-sentinel"))
+    sites = media.adapters.registry(Mock())
+    sites.adapters["twitter"] = post
+    monkeypatch.setattr(media.adapters, "registry", lambda _: sites)
+    job = tasks.submit("https://x.com/i/web/status/341")
+    event = tasks.lookup(job).event_id
+    for _ in range(2):
+        if claim := tasks.claim(job, event):
+            failure = media.process(claim[0], tmp_path / "unused", 1024)
+            tasks.finish(job, event, **failure)
+    post.lookup.assert_called_once_with("341")
+    final = tasks.lookup(job)
+    assert final.status == "failed" and final.error == "resolve_failed"
+    assert final.retries == 0 and final.result is None
+    with session() as db:
+        assert db.scalars(
+            select(Event.id).where(Event.job_id == job)
+        ).all() == [event]
 
 
 def test_post_locator_is_the_only_saved_input(session):

@@ -3,7 +3,7 @@
 import hashlib
 import secrets
 from functools import cache
-from typing import Annotated
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -12,11 +12,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from starlette.requests import ClientDisconnect
 
-from app import schemas
 from app.config import ImportSettings
-from app.db.models import VideoImport
-from app.routers import files
-from app.services import imports, storage
+from app.imports import schemas
+from app.imports import service as imports
+from app.imports.models import VideoImport
+from app.shared import delivery, storage
+from app.shared.schemas import FileSummary
 
 router = APIRouter(prefix="/api/imports", include_in_schema=False)
 
@@ -51,13 +52,14 @@ Owner = Annotated[bytes, Depends(_owner)]
 def _receipt(item: VideoImport) -> schemas.ImportReceipt:
     return schemas.ImportReceipt(
         id=item.id,
-        status=item.status,
+        status=cast(
+            Literal["uploading", "queued", "checking", "ready", "failed"],
+            item.status,
+        ),
         size=item.size,
         received=item.received,
         error=item.error,
-        result=schemas.FileSummary.model_validate(item.result)
-        if item.result
-        else None,
+        result=FileSummary.model_validate(item.result) if item.result else None,
         audio=item.result.get("audio") if item.result else None,
         fps=item.result.get("fps") if item.result else None,
     )
@@ -163,4 +165,4 @@ def file(item_id: UUID, owner: Owner) -> StreamingResponse:
         raise HTTPException(404, "unknown_import") from exc
     except imports.Conflict as exc:
         raise HTTPException(409, "not_ready") from exc
-    return files.mp4(item_id, result["key"], result["size"])
+    return delivery.mp4(item_id, result["key"], result["size"])

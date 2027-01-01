@@ -1,5 +1,6 @@
 """Shared extraction and projection of upstream metadata inside adapters."""
 
+from typing import Any
 from urllib.parse import urlsplit
 
 from yt_dlp import YoutubeDL
@@ -8,18 +9,20 @@ from app.media.contracts import MediaFormat, MediaInfo, Rejected
 from app.media.sources import check_url
 
 
-def extract(client: YoutubeDL, url: str) -> dict:
+def extract(client: YoutubeDL, url: str) -> dict[str, Any]:
     """Keep raw metadata inside adapters and reject unsafe single-work inputs."""
     check_url(url)
-    info = client.extract_info(url, download=False)
+    raw: Any = client.extract_info(url, download=False)
+    info: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
     if not info or info.get("entries") is not None:
         raise Rejected("ambiguous_source")
     if info.get("is_live") or info.get("live_status") == "is_upcoming":
         raise Rejected("content_unavailable")
     if info.get("has_drm") or info.get("availability") not in (None, "public"):
         raise Rejected("content_protected")
-    if info.get("webpage_url"):
-        check_url(info["webpage_url"])
+    webpage = info.get("webpage_url")
+    if isinstance(webpage, str) and webpage:
+        check_url(webpage)
     return info
 
 

@@ -97,7 +97,7 @@ services:
     <<: *worker
     environment:
       <<: [*connection, *broker]
-    command: python -m app.workers.relay
+    command: python -m app.runtime.relay
   worker:
     <<: *worker
     environment:
@@ -106,7 +106,7 @@ services:
       TIMEOUT_SECONDS: ${TIMEOUT_SECONDS:?required}
       MAX_RETRIES: ${MAX_RETRIES:?required}
       ALLOW_FAKE_DNS: ${ALLOW_FAKE_DNS:-0}
-    command: python -m app.workers.worker
+    command: python -m app.runtime.worker
 
 volumes:
   pg:

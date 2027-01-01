@@ -7,9 +7,11 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.db.session import check_database
-from app.routers import downloads, imports, pairing
-from app.services import storage
+from app.downloads import router as downloads
+from app.imports import router as imports
+from app.pairing import router as pairing
+from app.shared import storage
+from app.shared.db import check_database
 
 
 @asynccontextmanager

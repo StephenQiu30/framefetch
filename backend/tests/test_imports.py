@@ -17,13 +17,16 @@ from sqlalchemy import event, func, select
 from sqlalchemy.orm import with_loader_criteria
 
 from app.config import ImportSettings
-from app.db.models import Event, VideoImport
+from app.downloads import service as tasks
+from app.imports import executor as worker
+from app.imports import router
+from app.imports import service as imports
+from app.imports.models import VideoImport
 from app.main import app
 from app.media.contracts import Rejected
 from app.media.verification import inspect_import, verify
-from app.routers import imports as router
-from app.services import imports, storage, tasks
-from app.workers import imports as worker
+from app.shared import storage
+from app.shared.outbox import Event
 
 BASE = "/api/imports"
 BINARY = "application/octet-stream"

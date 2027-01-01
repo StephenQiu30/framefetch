@@ -7,11 +7,17 @@ import sys
 import time
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 import yt_dlp
 from yt_dlp.networking import Request
-from yt_dlp.networking.exceptions import HTTPError, TransportError
+from yt_dlp.networking.exceptions import (
+    HTTPError,
+    RequestError,
+    TransportError,
+)
+from yt_dlp.utils import DownloadError
 
 from app.media import adapters
 from app.media.adapters.diagnostics import access_reason
@@ -38,24 +44,22 @@ def _same_resource(first: MediaFormat, second: MediaFormat) -> bool:
     """Require more than matching dimensions for a replacement URL."""
     if first is second:
         return True
-    if (
-        first.get("filesize")
-        and second.get("filesize")
-        and (first["filesize"] != second["filesize"])
-    ):
+    first_size = first.get("filesize")
+    second_size = second.get("filesize")
+    if first_size and second_size and first_size != second_size:
         return False
     # Format labels can be suffixed by the extractor to disambiguate
     # repeated entries. An identical resource may have different labels.
     if (
         first.get("format_id")
-        and first["format_id"] == second.get("format_id")
-        and first.get("filesize")
-        and second.get("filesize")
+        and first.get("format_id") == second.get("format_id")
+        and first_size
+        and second_size
     ):
         return True
 
     def identity(track: MediaFormat) -> tuple:
-        parts = urlsplit(track["url"])
+        parts = urlsplit(track.get("url", ""))
         query = [
             (k, v)
             for k, v in parse_qsl(parts.query, keep_blank_values=True)
@@ -85,7 +89,7 @@ def resolve(
             "context_changed" if selection else "format_unavailable"
         )
     selection = fingerprint(work, duration, tracks)
-    if any(expired(t["url"]) for t in tracks):
+    if any(expired(t.get("url", "")) for t in tracks):
 
         def equivalent(candidate: list[MediaFormat]) -> bool:
             return matches(candidate) and all(
@@ -96,7 +100,7 @@ def resolve(
         # Bind the stale selection before requesting a task-level refresh
         # when no demonstrably equivalent resource is still live.
         available = [
-            f for f in formats if f.get("url") and not expired(f["url"])
+            f for f in formats if (u := f.get("url")) and not expired(u)
         ]
         tracks = choose(available, limit, matches=equivalent) or tracks
     fields = ("url", "http_headers", "filesize", "height", "width", "fps")
@@ -165,10 +169,10 @@ def combine(parts: list[Path], path: Path) -> None:
 def classify(exc: Exception) -> dict:
     """Translate upstream errors into safe reasons without emitting raw text."""
     # An explicit HTTP outcome takes priority over a platform's text hint.
-    cause = (
+    cause: Any = (
         exc.__cause__ if isinstance(exc, Rejected) and exc.__cause__ else exc
     )
-    if isinstance(cause, yt_dlp.utils.DownloadError) and cause.exc_info:
+    if isinstance(cause, DownloadError) and cause.exc_info:
         inner = cause.exc_info[1]
         cause = getattr(inner, "cause", None) or inner
     # An outbound policy rejection stays in force for the next attempt.
@@ -248,7 +252,7 @@ def process(
 ) -> dict:
     """Run one bounded operation. The coordinator owns persistence and retries."""
     stage = "resolve" if isinstance(source, str) else "download"
-    options = {
+    options: Any = {
         "quiet": True,
         "remote_components": [],
         "no_warnings": True,
@@ -287,8 +291,8 @@ def process(
         return {**result, "delivery": "single" if len(parts) == 1 else "merged"}
     except (
         Rejected,
-        yt_dlp.utils.DownloadError,
-        yt_dlp.networking.exceptions.RequestError,
+        DownloadError,
+        RequestError,
         OSError,
         KeyError,
         ValueError,

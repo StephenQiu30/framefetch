@@ -16,6 +16,8 @@ CREATE TABLE downloads (
     CONSTRAINT downloads_check1 CHECK ((status = 'running') = (deadline IS NOT NULL)),
     CONSTRAINT downloads_status_check CHECK (status IN ('queued', 'running', 'completed', 'failed'))
 );
+CREATE INDEX downloads_running_deadline
+    ON downloads (deadline) WHERE status = 'running';
 
 -- Only the owner's digest and chunk digests cross the upload boundary.
 CREATE TABLE video_imports (
@@ -54,6 +56,8 @@ CREATE TABLE outbox (
     available timestamptz NOT NULL DEFAULT now(),
     published timestamptz
 );
+CREATE INDEX outbox_pending_available
+    ON outbox (available) WHERE published IS NULL;
 
 -- The code digest is replaced by a new connection digest on exchange.
 CREATE TABLE browser_pairs (

@@ -7,10 +7,11 @@ import time
 from pathlib import Path
 
 from app.config import limits
-from app.db.models import VideoImport
+from app.imports import service as imports
+from app.imports.models import VideoImport
 from app.media.contracts import Rejected
 from app.media.verification import inspect_import
-from app.services import imports, storage
+from app.shared import storage
 
 
 def _assemble(item: VideoImport, path: Path, deadline: float) -> None:
@@ -32,6 +33,7 @@ def _assemble(item: VideoImport, path: Path, deadline: float) -> None:
 
 def execute(item: VideoImport) -> None:
     """A checked upload never mutates an existing download receipt."""
+    assert item.event_id is not None
     deadline = time.monotonic() + limits().timeout_seconds
     try:
         with tempfile.TemporaryDirectory() as folder:

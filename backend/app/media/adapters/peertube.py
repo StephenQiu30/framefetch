@@ -43,7 +43,8 @@ def _files(video: dict, origin: str) -> tuple[MediaFormat, ...]:
                 not isinstance(url, str)
                 or not url.startswith(origin + "/download/")
                 or not download.fullmatch(urlsplit(url).path)
-                or type(fps) not in (float, int)
+                or not isinstance(fps, (float, int))
+                or isinstance(fps, bool)
                 or not math.isfinite(fps)
                 or fps <= 0
                 or item.get("hasVideo") is not True
@@ -62,7 +63,7 @@ def _files(video: dict, origin: str) -> tuple[MediaFormat, ...]:
                     width=item["width"],
                     height=item["height"],
                     filesize=item["size"],
-                    fps=fps,
+                    fps=float(fps),
                 )
             )
     return tuple(tracks)

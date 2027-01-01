@@ -4,11 +4,10 @@
 
 ## 工程边界
 
-- `app/main.py` 只装配 FastAPI 和启动检查，`app/routers/downloads.py` 提供提交、查询和领取。`app/schemas.py` 统一定义 HTTP 请求、回执、状态和错误模型。
-- `schema.sql` 是唯一建库定义。`app/db/` 提供连接与映射，`app/services/tasks.py` 独占任务状态写入。PostgreSQL 中已提交的记录决定能否领取，Kafka 消息和 MinIO 对象不能单独证明成功。
-- `app/workers/` 包含 Relay 和 Worker。媒体处理在 `app.media.pipeline` 子进程执行，保留现有站点规则、选流和网络检查。`app/services/storage.py` 负责对象存取与回读。
-- `app/services/imports.py` 只管理本人导入的容量、进度、登记与清理。`app/workers/imports.py` 组装分片，复用 `app/media/verification.py` 验片。导入和下载有各自的回执，复用原有 Relay、Kafka、Worker 和私有 MinIO。
-- `app/config.py` 按进程校验配置。容器只接收所需变量，Relay 不接收对象凭据。媒体子进程只继承可执行文件路径与网络检查开关。
+- `app/main.py` 只装配 FastAPI 和启动检查，`app/config.py` 按进程校验配置与统一单文件上限。容器只接收所需变量，Relay 不接收对象凭据，媒体子进程只继承可执行文件路径与网络检查开关。
+- `schema.sql` 是唯一建库定义（含运行中下载租约与待发 Outbox 部分索引）。`app/shared/` 提供数据库连接与启动结构检查（`db.py`）、Outbox 映射（`outbox.py`）、私有 MinIO 存取与回读（`storage.py`）和受控 MP4 流交付（`delivery.py`）。PostgreSQL 中已提交的记录决定能否领取，Kafka 消息和 MinIO 对象不能单独证明成功。
+- `app/downloads/` 独占下载表映射、公开 OpenAPI 模型、状态机与隔离媒体子进程执行器；`app/imports/` 独占本人导入的配额、两段式分片上传、验片与清理维护；`app/pairing/` 独占本机配对连接、单次确认与 `python -m app.pairing` / `python -m app.pairing.cli` 管理入口。
+- `app/media/` 保持纯媒体边界，不依赖数据库、队列、存储或 FastAPI。`app/runtime/` 包含支持 `SIGTERM` 优雅退出的 Relay（携带 `target` 消息头）与按头显式路由并独立运行后台维护循环的 Worker。
 
 ## 从仓库根目录启动
 
@@ -135,17 +134,21 @@ ffmpeg -v error -xerror -i "$id.mp4" -f null -
 在隔离的开发环境启动后执行。需要 FFmpeg 和 FFprobe。数据库测试使用外层回滚事务。测试库端口可通过 POSTGRES_PORT 指定，真实领取脚本通过 API_PORT 选择本机接口。
 
 ```sh
-(cd backend && uv run --frozen ruff check && uv run --frozen ruff format --check && uv run --frozen pytest -q)
-node --test backend/tests/extension.test.mjs
+(cd backend && uv run --frozen ruff check && uv run --frozen ruff format --check && uv run --frozen pyright && uv run --frozen pytest -q)
+node --test extension/tests/extension.test.mjs
 ```
 
 ### 平台直接下载对照
 
-在 `backend` 目录可单独运行 `uv run --frozen pytest -q tests/test_direct_download.py`。需要 FFmpeg 的 libx264、AAC 编码和 FFprobe，不依赖平台账号、数据库或真实作品。用例在临时目录生成四秒计数短片，给锁定的 yt-dlp 和帧取提供同一批本地响应，禁止 Python 进程连接外站。
+在 `backend` 目录执行以下禁网对照。需要 FFmpeg 的 libx264、AAC 编码和 FFprobe，不依赖平台账号、数据库或真实作品。用例在临时目录生成四秒计数短片，给锁定的 yt-dlp 和帧取提供同一批本地响应，禁止 Python 进程连接外站。
 
-- YouTube 从合成播放器数据开始执行上游格式转换，检查单文件、分离音画及疑似残片。测试替代本地运行组件探测，实际镜像需按上面的可选执行环境独立核对。
-- 抖音从合成详情开始，保留上游格式编号与下载项归属，核对过期、缺失依据和传输失败。
-- X 测试单独提供原帖顺序和自制文件，验证附件定位。正式路由仍在本机停止。清单仅供原生下载器对照，不开启生产分片取件。
+```sh
+uv run --frozen pytest -q tests/test_direct_download.py tests/test_access.py tests/test_access_x.py
+```
+
+- YouTube 在上游合并音画规格前检查各播放器响应，排除失败响应中的残片。明确验证或保护要求会终止尝试。升级 yt-dlp 时须复核 `_initial_extract` 返回结构及混合响应测试。测试替代本地运行组件探测，实际镜像需按上面的可选执行环境独立核对。
+- 抖音从详情 HTTP 响应开始，区分详情拒绝与文件拒绝。仅忽略同一下载项内的空地址，不借用播放地址。
+- X 测试单独提供应用范围、原帖顺序、逐项许可、费用预算和自制文件。正式路由仍在本机停止。清单仅供原生下载器对照，不开启生产分片取件。数据库套件另测查询超时落库后的事件重放，不覆盖落库前进程崩溃或线上撤回。
 
 ### 已受理任务验收
 

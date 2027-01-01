@@ -1,4 +1,4 @@
-// Run with node --test backend/tests/extension.test.mjs; no browser profile used.
+// Run with node --test extension/tests/extension.test.mjs; no browser profile used.
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -10,8 +10,8 @@ import {
   origin,
   status,
   workId,
-} from '../../extension/client.js';
-import { actions, identify, sameWork } from '../../extension/recovery.js';
+} from '../client.js';
+import { actions, identify, sameWork } from '../recovery.js';
 
 const pair = {
   port: '18111',
@@ -24,7 +24,7 @@ const work = 'kkGMgK9ZtnKfYAgnEtQxbv';
 
 test('only an active tab and session storage, with optional loopback access', () => {
   const manifest = JSON.parse(
-    readFileSync(new URL('../../extension/manifest.json', import.meta.url)),
+    readFileSync(new URL('../manifest.json', import.meta.url)),
   );
   assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'storage']);
   assert.deepEqual(manifest.optional_host_permissions, ['http://127.0.0.1/*']);
@@ -42,7 +42,7 @@ test('only an active tab and session storage, with optional loopback access', ()
     .slice(0, 32)
     .replace(/./g, (n) => String.fromCharCode(97 + parseInt(n, 16)));
   const server = readFileSync(
-    new URL('../app/services/pairing.py', import.meta.url),
+    new URL('../../backend/app/pairing/service.py', import.meta.url),
     'utf8',
   );
   assert.ok(server.includes('EXTENSION_ID = "' + id + '"'));

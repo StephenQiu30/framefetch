@@ -1,15 +1,17 @@
 """Own video import state. Only digests and durable receipts leave this module."""
 
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Event, VideoImport
-from app.db.session import sessions
-from app.services import storage
+from app.imports.models import VideoImport
+from app.shared import storage
+from app.shared.db import sessions
+from app.shared.outbox import Event
 
 PART_BYTES = 4 * 1024 * 1024
 MAX_PARTS = 2048
@@ -22,6 +24,12 @@ class Conflict(Exception):
 
 class QuotaExceeded(Exception):
     """The owner's remaining storage cannot accommodate this file."""
+
+
+def _now(db: Session) -> datetime:
+    current = db.scalar(select(func.clock_timestamp()))
+    assert current is not None
+    return current
 
 
 def _used(db: Session, owner: bytes) -> int:
@@ -62,7 +70,7 @@ def start(
                 )
             )
         )
-        now = db.scalar(select(func.clock_timestamp()))
+        now = _now(db)
         existing = db.get(VideoImport, request_id, with_for_update=True)
         if existing:
             if (
@@ -70,7 +78,11 @@ def start(
                 or existing.fingerprint != fingerprint
                 or existing.size != size
                 or existing.status == "cancelled"
-                or (existing.status == "uploading" and existing.deadline <= now)
+                or (
+                    existing.status == "uploading"
+                    and existing.deadline is not None
+                    and existing.deadline <= now
+                )
             ):
                 raise Conflict
             return existing
@@ -86,7 +98,9 @@ def start(
         if match:
             if match.size != size:
                 raise Conflict
-            if match.status != "uploading" or match.deadline > now:
+            if match.status != "uploading" or (
+                match.deadline is not None and match.deadline > now
+            ):
                 return match
             _fail(match, "expired")
             db.flush()
@@ -128,26 +142,43 @@ def file_key(item_id: UUID, event_id: UUID) -> str:
     return f"imports/{item_id}/{event_id}.mp4"
 
 
+def _validate_part(
+    item: VideoImport,
+    part: int,
+    data: bytes,
+    digest: str,
+    now: datetime,
+) -> None:
+    if (
+        item.status in ("cancelled", "failed")
+        or not 0 <= part < len(item.parts)
+        or part > item.received
+        or len(data) != min(PART_BYTES, item.size - part * PART_BYTES)
+        or digest != item.parts[part]
+    ):
+        raise Conflict
+    if (
+        item.status == "uploading"
+        and item.deadline is not None
+        and item.deadline <= now
+    ):
+        raise Conflict
+
+
 def receive(owner: bytes, item_id: UUID, part: int, data: bytes) -> VideoImport:
-    """Accept the next exact chunk. Commit the final part and event together."""
+    """Accept the next exact chunk without holding a DB row lock during S3 I/O."""
     digest = hashlib.sha256(data).hexdigest()
     with sessions().begin() as db:
-        item = _owned(db, owner, item_id, lock=True)
-        if (
-            item.status in ("cancelled", "failed")
-            or not 0 <= part < len(item.parts)
-            or part > item.received
-            or len(data) != min(PART_BYTES, item.size - part * PART_BYTES)
-            or digest != item.parts[part]
-        ):
-            raise Conflict
-        if item.status == "uploading" and item.deadline <= db.scalar(
-            select(func.clock_timestamp())
-        ):
-            raise Conflict
+        item = _owned(db, owner, item_id, lock=False)
+        _validate_part(item, part, data, digest, _now(db))
         if part < item.received:
             return item
-        storage.put_chunk(chunk_key(item_id, part), data)
+    storage.put_chunk(chunk_key(item_id, part), data)
+    with sessions().begin() as db:
+        item = _owned(db, owner, item_id, lock=True)
+        _validate_part(item, part, data, digest, _now(db))
+        if part < item.received:
+            return item
         item.received += 1
         if item.received == len(item.parts):
             item.status = "queued"
@@ -175,12 +206,12 @@ def cancel(owner: bytes, item_id: UUID, *, delete_file: bool = False) -> None:
             item.cleanup = True
 
 
-def ready(owner: bytes, item_id: UUID) -> dict:
+def ready(owner: bytes, item_id: UUID) -> dict[str, Any]:
     with sessions()() as db:
         item = _owned(db, owner, item_id)
         if item.status == "cancelled":
             raise LookupError
-        if item.status != "ready":
+        if item.status != "ready" or item.result is None:
             raise Conflict
         return item.result
 
@@ -190,7 +221,7 @@ def claim(item_id: UUID, event_id: UUID, timeout: int) -> VideoImport | None:
         item = db.get(VideoImport, item_id, with_for_update=True)
         if not item or item.status != "queued" or item.event_id != event_id:
             return None
-        now = db.scalar(select(func.clock_timestamp()))
+        now = _now(db)
         item.status = "checking"
         item.deadline = now + timedelta(seconds=timeout + 120)
         return item
@@ -207,7 +238,7 @@ def finish(
     item_id: UUID,
     event_id: UUID,
     *,
-    result: dict | None = None,
+    result: dict[str, Any] | None = None,
     error: str = "invalid_media",
 ) -> None:
     """Only the active attempt may register its measured private object."""
@@ -222,7 +253,7 @@ def finish(
             return
         if item.status != "checking":
             return
-        if item.deadline <= db.scalar(select(func.clock_timestamp())):
+        if item.deadline is not None and item.deadline <= _now(db):
             _fail(item, "expired")
         elif not result:
             _fail(item, error)
@@ -277,9 +308,7 @@ def maintain() -> None:
         try:
             storage.discard(keys)
         except storage.StorageError:
-            item.deadline = db.scalar(
-                select(func.clock_timestamp())
-            ) + timedelta(seconds=30)
+            item.deadline = _now(db) + timedelta(seconds=30)
         else:
             item.cleanup = False
             item.deadline = None

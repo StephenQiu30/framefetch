@@ -6,8 +6,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import DatabaseSettings, HostSettings, Limits, StorageSettings
-from app.db.session import check_database
 from app.main import app
+from app.shared.db import check_database
 
 
 def test_database_is_compatible():

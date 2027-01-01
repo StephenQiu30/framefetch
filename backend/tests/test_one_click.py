@@ -8,11 +8,11 @@ from yt_dlp import YoutubeDL
 from yt_dlp.extractor.youtube import YoutubeIE
 from yt_dlp.utils import DownloadError
 
+from app.downloads import service as tasks
+from app.downloads.schemas import Link
 from app.media import pipeline
 from app.media.adapters import douyin, youtube
 from app.media.contracts import Rejected
-from app.schemas import Link
-from app.services import tasks
 
 KEY = "A12345678_-"
 YT = "https://www.youtube.com/watch?v=" + KEY

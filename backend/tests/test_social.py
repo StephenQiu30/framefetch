@@ -7,9 +7,9 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
+from app.downloads.schemas import Link
 from app.media import adapters, pipeline
 from app.media.contracts import Rejected
-from app.schemas import Link
 
 BV = "BV1Nx411v76c"
 PLAYER = "https://player.bilibili.com/player.html?"

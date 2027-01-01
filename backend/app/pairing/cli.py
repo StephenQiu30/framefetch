@@ -2,8 +2,8 @@
 
 import argparse
 
-from app.db.session import check_database, sessions
-from app.services import pairing
+from app.pairing import service as pairing
+from app.shared.db import check_database, sessions
 
 
 def main() -> None:

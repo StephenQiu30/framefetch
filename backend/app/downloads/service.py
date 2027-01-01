@@ -1,15 +1,27 @@
 """Sole writer of download state and producer of transactional events."""
 
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import limits
-from app.db.models import Event, Job
-from app.db.session import sessions
-from app.services import pairing
+from app.downloads.models import Job
+from app.pairing import service as pairing
+from app.shared.db import sessions
+from app.shared.outbox import Event
+
+AuthDeadlineCheck = Callable[[Session, UUID, str], datetime | None]
+ReviewCheck = Callable[[Session, UUID], bool]
+
+
+def _now(db: Session) -> datetime:
+    current = db.scalar(select(func.clock_timestamp()))
+    assert current is not None
+    return current
 
 
 def _enqueue(db: Session, job: Job, wait: int = 0) -> None:
@@ -47,57 +59,68 @@ def lookup(job_id: UUID) -> Job | None:
         return db.get(Job, job_id)
 
 
+def _permitted(
+    db: Session,
+    job: Job,
+    *,
+    check_deadline: AuthDeadlineCheck = pairing.operation_deadline,
+) -> tuple[bool, datetime | None]:
+    try:
+        expiry = check_deadline(db, job.id, job.url)
+    except PermissionError:
+        _fail(db, job, "identity_unavailable", False, "authorization")
+        return False, None
+    if expiry is not None and job.deadline is not None:
+        job.deadline = min(job.deadline, expiry)
+    return True, expiry
+
+
 def claim(job_id: UUID, event_id: UUID) -> tuple[str, str | None] | None:
     """Claim once and pass the previously bound selection to this attempt."""
     with sessions().begin() as db:
         job = db.get(Job, job_id, with_for_update=True)
         if not job or job.status != "queued" or job.event_id != event_id:
             return None
-        now = db.scalar(select(func.clock_timestamp()))
+        now = _now(db)
         job.status = "running"
         job.error = None
         job.deadline = now + timedelta(seconds=limits().timeout_seconds + 120)
-        return (job.url, job.selection) if _permitted(db, job) else None
+        allowed, _ = _permitted(db, job)
+        return (job.url, job.selection) if allowed else None
 
 
-def _permitted(db: Session, job: Job) -> bool:
-    try:
-        expiry = pairing.operation_deadline(db, job.id, job.url)
-    except PermissionError:
-        _fail(db, job, "identity_unavailable", False, "authorization")
-        return False
-    if expiry:
-        job.deadline = min(job.deadline, expiry)
-    return True
-
-
-def _active(db: Session, job_id: UUID, event_id: UUID) -> Job | None:
+def _active(
+    db: Session, job_id: UUID, event_id: UUID
+) -> tuple[Job, datetime | None] | None:
     job = db.get(Job, job_id, with_for_update=True)
-    if (
-        job
-        and job.status == "running"
-        and job.event_id == event_id
-        and _permitted(db, job)
-        and job.deadline > db.scalar(select(func.clock_timestamp()))
-    ):
-        return job
+    if not job or job.status != "running" or job.event_id != event_id:
+        return None
+    allowed, auth_deadline = _permitted(db, job)
+    if allowed and job.deadline is not None and job.deadline > _now(db):
+        return job, auth_deadline
     return None
 
 
-def review_required(job_id: UUID, event_id: UUID) -> bool | None:
+def review_required(
+    job_id: UUID,
+    event_id: UUID,
+    *,
+    check_review: ReviewCheck = pairing.needs_review,
+) -> bool | None:
     """Return None when this attempt must stop before uploading."""
     with sessions().begin() as db:
         if not _active(db, job_id, event_id):
             return None
-        return pairing.needs_review(db, job_id)
+        return check_review(db, job_id)
 
 
 def bind(job_id: UUID, event_id: UUID, selection: str) -> bool:
     """Pin a non-secret selection digest before any media transfer."""
     with sessions().begin() as db:
-        job = _active(db, job_id, event_id)
-        if not job:
+        active = _active(db, job_id, event_id)
+        if not active:
             return False
+        job, _ = active
         if job.selection and job.selection != selection:
             _fail(db, job, "context_changed", False, "select")
             return False
@@ -112,6 +135,7 @@ def _fail(
     retryable: bool,
     stage: str,
     delay: int = 0,
+    auth_deadline: datetime | None = None,
 ) -> None:
     previous = job.failures or []
     if reason == "address_expired" and any(
@@ -119,12 +143,11 @@ def _fail(
     ):
         retryable = False
     wait = max(delay, 2 ** (job.retries + 1))
-    if (
-        job.deadline
-        and reason != "expired"
-        and (
-            db.scalar(select(func.clock_timestamp())) + timedelta(seconds=wait)
-            >= job.deadline
+    if reason != "expired" and (
+        wait >= limits().timeout_seconds
+        or (
+            auth_deadline is not None
+            and _now(db) + timedelta(seconds=wait) >= auth_deadline
         )
     ):
         retryable = False
@@ -143,19 +166,27 @@ def recover() -> None:
     with sessions().begin() as db:
         expired = (
             select(Job)
-            .where(Job.deadline < func.now())
+            .where(Job.status == "running", Job.deadline < func.now())
             .with_for_update(skip_locked=True)
         )
         for job in db.scalars(expired):
-            if _permitted(db, job):
-                _fail(db, job, "expired", True, "execution")
+            allowed, auth_deadline = _permitted(db, job)
+            if allowed:
+                _fail(
+                    db,
+                    job,
+                    "expired",
+                    True,
+                    "execution",
+                    auth_deadline=auth_deadline,
+                )
 
 
 def finish(
     job_id: UUID,
     event_id: UUID,
     *,
-    result: dict | None = None,
+    result: dict[str, Any] | None = None,
     error: str | None = None,
     retryable: bool = False,
     stage: str = "execution",
@@ -163,17 +194,26 @@ def finish(
 ) -> None:
     """Reject stale results and authorize only verified object receipts."""
     with sessions().begin() as db:
-        job = _active(db, job_id, event_id)
-        if not job:
+        active = _active(db, job_id, event_id)
+        if not active:
             return
+        job, auth_deadline = active
         if error:
-            _fail(db, job, error, retryable, stage, delay)
+            _fail(
+                db,
+                job,
+                error,
+                retryable,
+                stage,
+                delay,
+                auth_deadline=auth_deadline,
+            )
         elif (
             not result
             or not result.get("key")
             or not result.get("sha256")
             or result["sha256"] != result.get("stored_sha256")
-            or result["size"] != result["stored_size"]
+            or result["size"] != result.get("stored_size")
         ):
             _fail(db, job, "object_mismatch", False, "storage")
         else:

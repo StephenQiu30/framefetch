@@ -12,8 +12,8 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import HostSettings
-from app.db.models import BrowserAction, BrowserPair
 from app.media.social import framatube_url
+from app.pairing.models import BrowserAction, BrowserPair
 
 EXTENSION_ID = "dmedgnnffgkbljdjmhaiacdihglgcghb"
 CODE_TTL = timedelta(minutes=2)
@@ -25,12 +25,14 @@ MAX_ATTEMPTS = 5
 @cache
 def settings() -> HostSettings:
     """Keep the designated local target constant for this process."""
-    return HostSettings()
+    return HostSettings()  # pyright: ignore[reportCallIssue]
 
 
 def _now(db: Session) -> datetime:
     # now() is the start of the transaction, possibly before a lock wait.
-    return db.scalar(select(func.clock_timestamp()))
+    current = db.scalar(select(func.clock_timestamp()))
+    assert current is not None
+    return current
 
 
 def _digest(secret: str) -> bytes:

@@ -4,25 +4,28 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from functools import partial
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 
-from app import schemas
-from app.db.models import BrowserPair
-from app.db.session import sessions
-from app.services import pairing, tasks
+from app.downloads import service as downloads
+from app.pairing import schemas
+from app.pairing import service as pairing
+from app.pairing.models import BrowserPair
+from app.shared.db import sessions
 
 # Only pending prompts are tied to this API lifetime. Completed receipts survive.
+# Single-process API assumption: multi-worker uvicorn would not share _BOOT.
 _BOOT = uuid4()
 _ORIGIN = f"chrome-extension://{pairing.EXTENSION_ID}"
 _BEARER = re.compile(r"Bearer ([A-Za-z0-9_-]{43})")
 _MAX_BODY = 1024
 
 
-def _unique(items: list[tuple]) -> dict:
+def _unique(items: list[tuple[Any, Any]]) -> dict[Any, Any]:
     if len(dict(items)) != len(items):
         raise ValueError
     return dict(items)
@@ -129,7 +132,7 @@ def resume(request: Request, ref: schemas.PairReference) -> schemas.Connection:
         return schemas.Connection(
             expires_at=pair.expires_at,
             latest=schemas.PairReceipt(id=last.job_id, work=last.work)
-            if last
+            if last and last.job_id is not None
             else None,
         )
 
@@ -163,7 +166,7 @@ def confirm(
             action.request_id,
             action.work,
             _BOOT,
-            partial(tasks.create, db),
+            partial(downloads.create, db),
         )
         if not job_id:
             raise HTTPException(409, "confirmation_unavailable")

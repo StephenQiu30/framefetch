@@ -4,6 +4,7 @@ import hashlib
 from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import boto3
 from boto3.exceptions import S3UploadFailedError
@@ -18,7 +19,7 @@ from app.config import StorageSettings
 @lru_cache
 def settings() -> StorageSettings:
     """Validate storage credentials before starting the API or worker."""
-    return StorageSettings()
+    return StorageSettings()  # pyright: ignore[reportCallIssue]
 
 
 class StorageError(Exception):
@@ -35,7 +36,7 @@ def client() -> BaseClient:
         aws_secret_access_key=settings().minio_root_password.get_secret_value(),
         region_name="us-east-1",
         config=Config(
-            connect_timeout=3, read_timeout=12, retries={"max_attempts": 1}
+            connect_timeout=5, read_timeout=60, retries={"max_attempts": 1}
         ),
     )
 
@@ -43,7 +44,7 @@ def client() -> BaseClient:
 @lru_cache
 def _ensure_bucket() -> None:
     """Only the writer provisions the private destination."""
-    s3 = client()
+    s3: Any = client()
     try:
         s3.create_bucket(Bucket=settings().minio_bucket)
     except s3.exceptions.BucketAlreadyOwnedByYou:
@@ -53,9 +54,8 @@ def _ensure_bucket() -> None:
 def read(key: str) -> StreamingBody:
     """Stream an object without exposing credentials."""
     try:
-        return client().get_object(Bucket=settings().minio_bucket, Key=key)[
-            "Body"
-        ]
+        s3: Any = client()
+        return s3.get_object(Bucket=settings().minio_bucket, Key=key)["Body"]
     except (BotoCoreError, ClientError, OSError) as exc:
         raise StorageError from exc
 
@@ -73,7 +73,8 @@ def put_chunk(key: str, data: bytes) -> None:
     """Persist one bounded, unverified chunk outside the delivery path."""
     try:
         _ensure_bucket()
-        client().put_object(
+        s3: Any = client()
+        s3.put_object(
             Bucket=settings().minio_bucket,
             Key=key,
             Body=data,
@@ -85,9 +86,10 @@ def put_chunk(key: str, data: bytes) -> None:
 
 def discard(keys: list[str]) -> None:
     """Delete exactly the specified objects. Repeating cleanup is safe."""
+    s3: Any = client()
     try:
         for start in range(0, len(keys), 1000):
-            result = client().delete_objects(
+            result = s3.delete_objects(
                 Bucket=settings().minio_bucket,
                 Delete={
                     "Objects": [{"Key": k} for k in keys[start : start + 1000]],
@@ -96,17 +98,18 @@ def discard(keys: list[str]) -> None:
             )
             if result.get("Errors"):
                 raise StorageError
-    except client().exceptions.NoSuchBucket:
+    except s3.exceptions.NoSuchBucket:
         return
     except (BotoCoreError, ClientError, OSError) as exc:
         raise StorageError from exc
 
 
-def store(path: Path, key: str) -> dict:
+def store(path: Path, key: str) -> dict[str, Any]:
     """Report independent measurements from an actual object read."""
     try:
         _ensure_bucket()
-        client().upload_file(
+        s3: Any = client()
+        s3.upload_file(
             str(path),
             settings().minio_bucket,
             key,
