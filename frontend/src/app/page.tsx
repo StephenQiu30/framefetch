@@ -50,7 +50,7 @@ export default function Home() {
           aria-labelledby="headline"
           className="relative mx-auto flex max-w-[1280px] flex-col px-8 max-sm:px-4"
         >
-          <div className="relative z-10 max-w-[680px] pt-[clamp(72px,7.2vw,116px)] pb-[clamp(64px,6.5vw,104px)] max-md:pt-14 max-md:pb-4">
+          <div className="relative z-10 max-w-[680px] pt-[clamp(56px,6vw,92px)] pb-[clamp(48px,5vw,80px)] max-md:pt-14 max-md:pb-4">
             <h1
               id="headline"
               className="text-[clamp(38px,4.1vw,62px)] leading-[1.16] font-semibold tracking-[-0.045em] text-balance max-md:text-[clamp(30px,8.5vw,44px)]"
@@ -60,8 +60,7 @@ export default function Home() {
               把视频保存到本地。
             </h1>
             <p className="mt-5 max-w-[500px] text-base leading-relaxed text-muted-foreground max-sm:mt-4 max-sm:text-sm">
-              克制、纯净的个人视频下载工作台。保留任务编号与校验摘要，随时取回完整
-              MP4。
+              保存公开视频为 MP4。凭任务编号查看进度，取回文件。
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3 max-md:mt-7 max-sm:gap-2">
               <Button

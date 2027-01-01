@@ -1,9 +1,11 @@
 """HTTP operations for submission, inspection and streaming."""
 
+import os
+import secrets
 from typing import Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
 from app.downloads import schemas
@@ -14,6 +16,23 @@ from app.shared import delivery
 router = APIRouter(
     prefix="/api/downloads", responses={422: {"model": schemas.Error}}
 )
+
+
+@router.get("")
+def recent(
+    request: Request, response: Response
+) -> list[schemas.RecentDownload]:
+    """List the latest jobs only for an explicitly dedicated owner instance."""
+    response.headers["Cache-Control"] = "private, no-store"
+    key = os.environ.get("FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY", "")
+    supplied = request.headers.get("x-framefetch-history", "")
+    if len(key) < 32 or not secrets.compare_digest(
+        key.encode(), supplied.encode()
+    ):
+        raise HTTPException(403, "history_unavailable")
+    return [
+        schemas.RecentDownload.model_validate(row) for row in downloads.recent()
+    ]
 
 
 @router.post("", status_code=202)

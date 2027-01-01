@@ -263,9 +263,9 @@ test('私有文件领取报错可重试，删除前须再次确认', async ({ pa
   await login(page);
   await page.getByRole('tab', { name: '导入视频' }).click();
   await page.getByRole('button', { name: '领取 MP4' }).click();
-  await expect(page.getByText(/暂时无法领取文件/)).toBeVisible();
+  await expect(page.getByText(/暂时无法获取文件/)).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '重新领取' }).click();
+  await page.getByRole('button', { name: '重新获取' }).click();
   expect((await download).suggestedFilename()).toBe('checked.mp4');
   await page.getByRole('button', { name: '删除素材' }).click();
   await page.getByRole('button', { name: '保留' }).click();

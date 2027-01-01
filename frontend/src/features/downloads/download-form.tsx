@@ -1,16 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  ClipboardPaste,
-  Download,
-  FileVideo,
-  Hash,
-  Link2,
-  Search,
-  X,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ClipboardPaste, Download, Hash, Link2, Search, X } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import {
   Field,
@@ -30,17 +22,17 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
+
 import { pastedLink } from './contract';
 import type { useDownload } from './use-download';
 
 interface FormProps {
   lookup: boolean;
-  minimal?: boolean;
+
   download: ReturnType<typeof useDownload>;
 }
 
-export function DownloadForm({ lookup, minimal = false, download }: FormProps) {
+export function DownloadForm({ lookup, download }: FormProps) {
   const { input, change, job, fieldError, notice, busy, submit } = download;
   const field = useRef<HTMLInputElement>(null);
   const [pasteHint, setPasteHint] = useState('');
@@ -96,43 +88,10 @@ export function DownloadForm({ lookup, minimal = false, download }: FormProps) {
   }
 
   return (
-    <div className={cn('flex flex-col', minimal ? 'gap-5' : 'gap-4')}>
-      <div
-        className={cn(
-          'flex items-center gap-2.5',
-          minimal && 'flex-col justify-center gap-2 text-center',
-        )}
-      >
-        <div className="flex items-center gap-2.5">
-          <h1
-            className={cn(
-              'font-semibold tracking-[-0.03em]',
-              minimal
-                ? 'text-[30px] leading-tight max-sm:text-2xl'
-                : 'text-2xl max-sm:text-xl',
-            )}
-          >
-            {lookup ? '按编号查询' : '视频下载'}
-          </h1>
-          {!lookup && (
-            <Badge
-              variant="outline"
-              className="rounded-full px-2.5 font-mono text-[11px]"
-            >
-              <FileVideo data-icon="inline-start" />
-              MP4
-            </Badge>
-          )}
-        </div>
-        {minimal && (
-          <p className="text-sm text-muted-foreground">
-            {lookup
-              ? '输入完整任务编号，查看进度或重新领取文件。'
-              : '粘贴单条公开视频链接，极速解析并保存本地 MP4。'}
-          </p>
-        )}
-      </div>
-
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5">
+      <h1 className="text-center text-[30px] leading-tight font-semibold tracking-tight max-sm:text-2xl">
+        {lookup ? '按编号查询' : '下载视频'}
+      </h1>
       <form
         method="post"
         noValidate
@@ -151,14 +110,7 @@ export function DownloadForm({ lookup, minimal = false, download }: FormProps) {
               {label}
             </FieldLabel>
             <div className="flex items-center gap-2.5 max-sm:flex-col">
-              <InputGroup
-                className={cn(
-                  'min-w-0 bg-card pl-2 pr-1.5 transition-[border-color,box-shadow] duration-150',
-                  minimal
-                    ? 'h-[52px] rounded-2xl border-input/75 shadow-[0_2px_14px_-4px_rgba(0,0,0,0.08)] dark:shadow-[0_4px_22px_-6px_rgba(0,0,0,0.65)] max-sm:h-12'
-                    : 'h-12 rounded-xl bg-background',
-                )}
-              >
+              <InputGroup className="h-[52px] min-w-0 rounded-2xl border-0 bg-muted pr-1.5 pl-2 shadow-none max-sm:h-12">
                 <InputGroupInput
                   className="h-full text-[15px] not-focus:text-ellipsis max-sm:text-base"
                   id={id}
@@ -190,12 +142,12 @@ export function DownloadForm({ lookup, minimal = false, download }: FormProps) {
                   {lookup ? <Hash /> : <Link2 />}
                 </InputGroupAddon>
                 <InputGroupAddon align="inline-end">
-                  {input && (
+                  {input ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <InputGroupButton
                           size="icon-sm"
-                          className="max-sm:size-11"
+                          className="max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
                           aria-label={'清空' + label}
                           disabled={writing}
                           onClick={() => {
@@ -210,31 +162,29 @@ export function DownloadForm({ lookup, minimal = false, download }: FormProps) {
                       </TooltipTrigger>
                       <TooltipContent>清空</TooltipContent>
                     </Tooltip>
+                  ) : (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <InputGroupButton
+                          size="sm"
+                          className="max-sm:size-11 max-sm:min-h-11 max-sm:min-w-11"
+                          disabled={writing}
+                          aria-label={'粘贴' + label}
+                          onClick={paste}
+                        >
+                          <ClipboardPaste data-icon="inline-start" />
+                          <span className="max-sm:hidden">粘贴</span>
+                        </InputGroupButton>
+                      </TooltipTrigger>
+                      <TooltipContent>从剪贴板粘贴</TooltipContent>
+                    </Tooltip>
                   )}
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <InputGroupButton
-                        size="sm"
-                        className="max-sm:size-11"
-                        disabled={writing}
-                        aria-label={'粘贴' + label}
-                        onClick={paste}
-                      >
-                        <ClipboardPaste data-icon="inline-start" />
-                        <span className="max-sm:hidden">粘贴</span>
-                      </InputGroupButton>
-                    </TooltipTrigger>
-                    <TooltipContent>从剪贴板粘贴</TooltipContent>
-                  </Tooltip>
                 </InputGroupAddon>
               </InputGroup>
               <Button
                 size="action"
                 type="submit"
-                className={cn(
-                  'min-w-32 transition-transform duration-150 ease-[var(--ease-out-expo)] active:scale-[0.97] max-sm:w-full',
-                  minimal ? 'h-[52px] rounded-2xl max-sm:h-12' : 'rounded-xl',
-                )}
+                className="h-[52px] min-w-32 rounded-2xl transition-transform duration-150 active:scale-[0.97] max-sm:h-12 max-sm:w-full"
                 variant={
                   lookup && job?.status === 'completed'
                     ? 'secondary'
@@ -250,26 +200,20 @@ export function DownloadForm({ lookup, minimal = false, download }: FormProps) {
                 {buttonText}
               </Button>
             </div>
-            <FieldDescription
-              id={id + '-hint'}
-              className={cn(minimal && 'text-center text-xs')}
-            >
+            <FieldDescription id={id + '-hint'} className="text-center text-xs">
               {lookup
                 ? '输入提交时获得的编号，查看进度或领取文件。'
-                : '仅限有权保存的公开视频。保持本页打开，文件就绪后会尝试自动下载。'}
+                : '仅下载有权保存的公开视频。保持页面打开即可自动下载 MP4。'}
             </FieldDescription>
             {invalid && (
               <FieldError
                 id={id + '-error'}
-                className={cn(minimal && 'justify-center')}
+                className="justify-center"
                 errors={[fieldError]}
               />
             )}
             {pasteHint && (
-              <FieldDescription
-                role="status"
-                className={cn(minimal && 'text-center')}
-              >
+              <FieldDescription role="status" className="text-center">
                 {pasteHint}
               </FieldDescription>
             )}

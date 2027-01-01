@@ -1,5 +1,6 @@
 """Allowlisted public HTTP payloads for the download OpenAPI contract."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
@@ -52,3 +53,12 @@ class Error(BaseModel):
     """Public failure without user input or provider diagnostics."""
 
     detail: str
+
+
+class RecentDownload(BaseModel):
+    """Safe card data for a dedicated single-owner installation."""
+
+    id: UUID
+    status: Literal["queued", "running", "completed", "failed"]
+    accepted_at: datetime
+    platform: str | None

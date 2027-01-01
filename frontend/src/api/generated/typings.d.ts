@@ -54,6 +54,17 @@ declare namespace FramefetchApi {
     url: string;
   };
 
+  type RecentDownload = {
+    /** Id */
+    id: string;
+    /** Status */
+    status: 'queued' | 'running' | 'completed' | 'failed';
+    /** Accepted At */
+    accepted_at: string;
+    /** Platform */
+    platform: string | null;
+  };
+
   type statusApiDownloadsJobIdGetParams = {
     job_id: string;
   };

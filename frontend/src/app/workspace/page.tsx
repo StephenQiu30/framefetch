@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';
 import { workspaceAccess } from '@/features/access/session';
+import { historyConfigured } from '@/features/downloads/server';
 import { Workbench } from '@/features/downloads/workbench';
 import { importsConfigured } from '@/features/imports/server';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ async function ProtectedWorkspace() {
     );
   return (
     <Workbench
+      showHistory={historyConfigured()}
       expires={access.mode === 'owner' ? access.expires : null}
       allowImport={access.mode === 'owner' && importsConfigured()}
     />

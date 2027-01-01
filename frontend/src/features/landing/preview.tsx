@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { CheckCircle2, Download, LayoutGrid, Link2 } from 'lucide-react';
+import { CheckCircle2, Download, Link2 } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,22 +33,16 @@ export function WorkspacePreview() {
               <Badge variant="secondary" className="font-normal">
                 示例
               </Badge>
-              <span className="inline-flex size-8 items-center justify-center rounded-md border border-border/80 text-muted-foreground max-sm:hidden">
-                <LayoutGrid className="size-3.5" />
-              </span>
             </div>
           </header>
 
-          <div className="mx-auto flex max-w-[720px] flex-col gap-8 px-7 pt-14 pb-12 max-sm:gap-6 max-sm:px-5 max-sm:py-8">
+          <div className="mx-auto flex max-w-[776px] flex-col gap-8 px-7 pt-14 pb-12 max-sm:gap-6 max-sm:px-5 max-sm:py-8">
             <div className="flex flex-col items-center gap-2 text-center">
               <h3 className="text-2xl font-semibold tracking-[-0.03em] max-sm:text-xl">
-                视频下载
+                下载视频
               </h3>
-              <p className="text-sm text-muted-foreground">
-                粘贴公开视频链接，获取已校验的本地 MP4。
-              </p>
               <div className="mt-4 flex w-full items-center gap-2.5 max-sm:flex-col">
-                <InputGroup className="h-12 rounded-xl border-input/70 bg-background px-2">
+                <InputGroup className="h-[52px] rounded-2xl border-0 bg-muted px-2">
                   <InputGroupInput
                     placeholder="粘贴视频链接"
                     readOnly
@@ -61,7 +55,7 @@ export function WorkspacePreview() {
                 <Button
                   size="action"
                   variant="secondary"
-                  className="rounded-xl max-sm:w-full"
+                  className="h-[52px] min-w-32 rounded-2xl max-sm:w-full"
                   disabled
                 >
                   开始下载
@@ -102,7 +96,7 @@ export function WorkspacePreview() {
           <Separator />
           <div className="flex h-10 items-center justify-between bg-background/70 px-5 text-xs text-muted-foreground max-sm:px-4">
             <span>自动刷新 · 开启</span>
-            <span className="max-sm:hidden">极简模式 · 公开单条视频</span>
+            <span className="max-sm:hidden">单条公开视频</span>
           </div>
         </div>
       </PreviewDepth>

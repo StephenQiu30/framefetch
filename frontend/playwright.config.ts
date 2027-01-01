@@ -22,6 +22,8 @@ export default defineConfig({
     env: {
       FRAMEFETCH_ACCESS_KEY:
         port === 32109 ? '' : process.env.FRAMEFETCH_TEST_KEY!,
+      FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY:
+        port === 32110 ? randomBytes(32).toString('hex') : '',
       FRAMEFETCH_IMPORT_KEY:
         port === 32109 ? '' : randomBytes(32).toString('hex'),
       // Tests must never reach a developer's live download queue.

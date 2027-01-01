@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
@@ -220,3 +221,48 @@ def finish(
             job.result = result
             job.deadline = None
             job.status = "completed"
+
+
+def _platform(url: str) -> str | None:
+    """Expose only known names, never a submitted hostname or query."""
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return None
+    for domain, name in (
+        ("youtube.com", "YouTube"),
+        ("youtu.be", "YouTube"),
+        ("bilibili.com", "哔哩哔哩"),
+        ("b23.tv", "哔哩哔哩"),
+        ("douyin.com", "抖音"),
+        ("x.com", "X"),
+        ("twitter.com", "X"),
+        ("framatube.org", "Framatube"),
+        ("instagram.com", "Instagram"),
+        ("tiktok.com", "TikTok"),
+    ):
+        if host == domain or host.endswith("." + domain):
+            return name
+    return None
+
+
+def recent() -> list[dict[str, Any]]:
+    """First enqueue is transactional. Retry events must not change rank."""
+    first = func.min(Event.available)
+    query = (
+        select(Job.id, Job.status, Job.url, first)
+        .join(Event, Event.job_id == Job.id)
+        .group_by(Job.id)
+        .order_by(first.desc(), Job.id.desc())
+        .limit(4)
+    )
+    with sessions().begin() as db:
+        return [
+            {
+                "id": job_id,
+                "status": status,
+                "accepted_at": at,
+                "platform": _platform(url),
+            }
+            for job_id, status, url, at in db.execute(query)
+        ]

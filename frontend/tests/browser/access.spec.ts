@@ -70,3 +70,59 @@ test('访问口令保护页面和文件，退出撤销会话并清除其他标�
   });
   expect(revoked.status()).toBe(401);
 });
+
+test('最近下载读取失败后可重试，四张卡片同排，选择记录只查询原编号', async ({
+  page,
+  request,
+}) => {
+  expect((await request.get('/api/downloads')).status()).toBe(401);
+  const rows = Array.from({ length: 4 }, (_, i) => ({
+    id: '38695486-0955-4cc1-b402-9b29b53f4ab' + i,
+    platform: 'YouTube',
+    status: 'queued',
+    accepted_at: new Date(2025, 1, 4 - i).toISOString(),
+  }));
+  let attempts = 0;
+  const calls: string[] = [];
+  await page.route('**/api/downloads**', (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    calls.push(req.method() + ' ' + path);
+    if (path === '/api/downloads')
+      return ++attempts === 1
+        ? route.fulfill({ status: 503 })
+        : route.fulfill({ json: rows });
+    return route.fulfill({
+      json: { id: rows[3].id, status: 'queued', retries: 0 },
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/login');
+  await page
+    .getByLabel('访问口令', { exact: true })
+    .fill(process.env.FRAMEFETCH_TEST_KEY!);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  const region = page.getByRole('region', { name: '最近下载' });
+  const cards = region.locator('[data-slot=card]');
+  await expect(cards).toHaveCount(4);
+  expect(
+    await cards.evaluateAll(
+      (list) => new Set(list.map((el) => el.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const last = region.getByRole('button').last();
+  await last.focus();
+  await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
+  await last.press('Enter');
+  await expect(page.getByRole('textbox', { name: '任务编号' })).toHaveValue(
+    rows[3].id,
+  );
+  await expect(page.locator('footer time')).toBeVisible();
+  expect(calls).toEqual([
+    'GET /api/downloads',
+    'GET /api/downloads',
+    'GET /api/downloads/' + rows[3].id,
+  ]);
+});

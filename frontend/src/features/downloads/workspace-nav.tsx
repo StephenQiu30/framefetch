@@ -15,14 +15,14 @@ export function WorkspaceNav({
     >
       <TabsTrigger
         value="create"
-        className="gap-1.5 rounded-none px-3 text-sm after:bottom-0 max-sm:min-h-11 max-sm:px-2.5"
+        className="gap-1.5 rounded-none px-3 text-sm after:hidden data-active:font-semibold max-sm:min-h-11 max-sm:px-2.5"
       >
         <SquarePlus data-icon="inline-start" className="max-[360px]:hidden" />
         新建下载
       </TabsTrigger>
       <TabsTrigger
         value="lookup"
-        className="gap-1.5 rounded-none px-3 text-sm after:bottom-0 max-sm:min-h-11 max-sm:px-2.5"
+        className="gap-1.5 rounded-none px-3 text-sm after:hidden data-active:font-semibold max-sm:min-h-11 max-sm:px-2.5"
       >
         <Search data-icon="inline-start" className="max-[360px]:hidden" />
         查询任务
@@ -30,7 +30,7 @@ export function WorkspaceNav({
       {allowImport && (
         <TabsTrigger
           value="import"
-          className="gap-1.5 rounded-none px-3 text-sm after:bottom-0 max-sm:min-h-11 max-sm:px-2.5"
+          className="gap-1.5 rounded-none px-3 text-sm after:hidden data-active:font-semibold max-sm:min-h-11 max-sm:px-2.5"
         >
           <Upload data-icon="inline-start" />
           导入视频

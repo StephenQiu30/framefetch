@@ -41,7 +41,7 @@ const states = {
 
 function Identifier({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid items-center border-t py-2 max-sm:pt-3 sm:grid-cols-[136px_minmax(0,1fr)]">
+    <div className="grid items-center py-2 max-sm:pt-3 sm:grid-cols-[136px_minmax(0,1fr)]">
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="min-w-0">
         <CopyValue label={label} value={value} />
@@ -88,7 +88,7 @@ export function JobResult({
       </dl>
       {file && (
         <>
-          <dl className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 border-t py-4 sm:grid-cols-3">
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-3 py-4 sm:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-1.5">
               <dt className="text-sm text-muted-foreground">视频规格</dt>
               <dd className="font-mono text-sm tabular-nums max-sm:text-xs">
@@ -190,7 +190,7 @@ export function JobResult({
                 disabled={reading}
                 onClick={onRefresh}
               >
-                刷新状态
+                刷新进度
                 <RefreshCw data-icon="inline-end" />
               </Button>
             )

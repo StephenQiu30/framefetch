@@ -22,7 +22,7 @@ export const deliveryMessages: Record<Delivery, string> = {
   idle: '文件已通过校验，可以保存到本地。',
   requested: '请查看浏览器下载列表。若下载未开始，可手动保存。',
   'not-ready': '文件尚未就绪，请先刷新任务状态。',
-  unavailable: '暂时无法领取文件，请稍后重试。无需重复提交。',
+  unavailable: '暂时无法获取文件，请稍后重试。无需重复提交。',
   missing: '未找到文件，请刷新任务状态。',
 };
 
@@ -85,7 +85,7 @@ export function SaveFile({
             setDelivery('idle');
           }}
         >
-          刷新状态
+          刷新进度
           <RefreshCw data-icon="inline-end" />
         </Button>
       ) : (
@@ -98,7 +98,7 @@ export function SaveFile({
             requestFile();
           }}
         >
-          {delivery === 'unavailable' ? '重新领取' : label}
+          {delivery === 'unavailable' ? '重新获取' : label}
           <Download data-icon="inline-end" />
         </Button>
       )}

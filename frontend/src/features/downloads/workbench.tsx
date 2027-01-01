@@ -1,42 +1,41 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
-import { Focus, LayoutGrid, LogOut, ShieldAlert, Slash } from 'lucide-react';
+import { useState } from 'react';
+import { LogOut, ShieldAlert, Slash } from 'lucide-react';
 import { Brand } from '@/components/brand';
 import { DisplayMenu } from '@/components/display-menu';
 import { DownloadGuide } from '@/components/download-guide';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
+
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { useDownload } from './use-download';
+import { RecentDownloads } from './recent-downloads';
 import { useSession } from '@/features/access/use-session';
 import { ImportPanel } from '@/features/imports/import-panel';
 import { cn } from '@/lib/utils';
-import { DownloadPanel, type WorkspaceView } from './download-panel';
+import { DownloadPanel } from './download-panel';
 import { WorkspaceNav } from './workspace-nav';
 
 const container = 'mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-8';
 
-function workspaceUrl(tab: string, view: WorkspaceView) {
+function workspaceUrl(tab: string) {
   const params = new URLSearchParams();
   if (tab !== 'create') params.set('tab', tab);
-  if (view === 'tools') params.set('view', 'tools');
+
   const query = params.toString();
   return query ? `/workspace?${query}` : '/workspace';
 }
 
 export function Workbench({
   expires,
+  showHistory,
   allowImport,
 }: {
+  showHistory: boolean;
   expires: number | null;
   allowImport: boolean;
 }) {
@@ -46,26 +45,15 @@ export function Workbench({
     selected === 'lookup' || (allowImport && selected === 'import')
       ? selected
       : 'create';
-  const view: WorkspaceView =
-    searchParams.get('view') === 'tools' ? 'tools' : 'focus';
   const [autoRefresh, setAutoRefresh] = useState(true);
   const { closing, logout, error, exit } = useSession(expires);
-  const lookupPanel = useRef<HTMLDivElement>(null);
-  const focusLookup = useRef(false);
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    // The shortcut goes straight to input. Arrow-key navigation stays on the tabs.
-    if (tab === 'lookup' && focusLookup.current) {
-      focusLookup.current = false;
-      lookupPanel.current?.querySelector('input')?.focus();
-    }
-  }, [tab]);
-
-  function navigate(nextTab: string, nextView: WorkspaceView) {
-    // Only tab and layout mode live in the URL. Never serialize URLs or task IDs.
-    window.history.replaceState(null, '', workspaceUrl(nextTab, nextView));
+  const create = useDownload(false, tab === 'create' && autoRefresh, exit);
+  const lookup = useDownload(true, tab === 'lookup' && autoRefresh, exit);
+  function navigate(nextTab: string) {
+    window.history.replaceState(null, '', workspaceUrl(nextTab));
   }
-
   if (closing)
     return (
       <main id="content" tabIndex={-1} role="status" className="p-10 text-sm">
@@ -73,19 +61,13 @@ export function Workbench({
       </main>
     );
 
-  const toggleViewLabel =
-    view === 'focus' ? '切换到工具布局' : '切换到极简模式';
-
   return (
     <Tabs
       value={tab}
-      onValueChange={(value) => navigate(value, view)}
-      className={cn(
-        'min-h-svh gap-0',
-        view === 'tools' ? 'bg-muted/40' : 'bg-background',
-      )}
+      onValueChange={navigate}
+      className="h-dvh gap-0 overflow-hidden"
     >
-      <header className="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 bg-background/85 backdrop-blur-md">
         <div className={container}>
           <div className="flex flex-wrap items-center justify-between gap-x-2 sm:h-14 sm:flex-nowrap">
             <div className="flex h-14 min-w-0 items-center gap-2.5 sm:h-auto">
@@ -100,38 +82,10 @@ export function Workbench({
             </div>
 
             <div className="order-2 flex items-center sm:order-3 sm:gap-0.5">
-              {tab !== 'import' && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-lg"
-                      className="transition-transform duration-150 ease-[var(--ease-out-expo)] active:scale-[0.97] max-sm:size-11"
-                      aria-label={toggleViewLabel}
-                      aria-pressed={view === 'tools'}
-                      onClick={() =>
-                        navigate(tab, view === 'focus' ? 'tools' : 'focus')
-                      }
-                    >
-                      {view === 'focus' ? (
-                        <LayoutGrid aria-hidden="true" />
-                      ) : (
-                        <Focus aria-hidden="true" />
-                      )}
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{toggleViewLabel}</TooltipContent>
-                </Tooltip>
-              )}
               <DownloadGuide compact />
               <DisplayMenu />
               {expires !== null && (
                 <>
-                  <Separator
-                    orientation="vertical"
-                    className="mx-1.5 my-2.5 max-sm:hidden"
-                  />
                   <Button
                     size="lg"
                     variant="ghost"
@@ -146,7 +100,7 @@ export function Workbench({
               )}
             </div>
 
-            <div className="order-3 flex basis-full items-center border-t border-border/60 sm:order-2 sm:basis-auto sm:border-t-0">
+            <div className="order-3 flex basis-full items-center sm:order-2 sm:basis-auto ">
               <WorkspaceNav allowImport={allowImport} />
             </div>
           </div>
@@ -156,7 +110,10 @@ export function Workbench({
       <main
         id="content"
         tabIndex={-1}
-        className={cn(container, 'flex flex-1 flex-col py-6 max-sm:py-4')}
+        className={cn(
+          container,
+          'flex min-h-0 flex-1 flex-col overflow-y-auto py-6 max-sm:py-4',
+        )}
       >
         {error && (
           <Alert className="mb-4">
@@ -167,7 +124,6 @@ export function Workbench({
         {(['create', 'lookup'] as const).map((value) => (
           <TabsContent
             key={value}
-            ref={value === 'lookup' ? lookupPanel : undefined}
             value={value}
             forceMount
             className="flex min-w-0 flex-1 flex-col data-[state=inactive]:hidden"
@@ -176,13 +132,26 @@ export function Workbench({
             <DownloadPanel
               lookup={value === 'lookup'}
               active={tab === value}
-              autoRefresh={autoRefresh}
+              download={value === 'create' ? create : lookup}
+              recent={
+                showHistory &&
+                value === 'create' && (
+                  <RecentDownloads
+                    active={tab === 'create'}
+                    current={create.job}
+                    lookup={lookup}
+                    onExit={exit}
+                    onSelect={(id) => {
+                      navigate('lookup');
+                      lookup.openJob(id);
+                    }}
+                  />
+                )
+              }
               allowImport={allowImport}
-              view={view}
+
               onExit={exit}
-              onLookup={() => {
-                focusLookup.current = true;
-              }}
+              footer={footer}
             />
           </TabsContent>
         ))}
@@ -202,7 +171,7 @@ export function Workbench({
         )}
       </main>
 
-      <footer className="sticky bottom-0 z-20 border-t border-border/80 bg-background/85 backdrop-blur-md">
+      <footer className="sticky bottom-0 z-20 bg-background/85 backdrop-blur-md">
         <div
           className={cn(
             container,
@@ -228,16 +197,7 @@ export function Workbench({
             </span>
           </div>
 
-          <div className="flex min-w-0 items-center gap-2 truncate">
-            {tab !== 'import' && (
-              <span className="rounded-md border border-border/80 bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground/80">
-                {view === 'focus' ? '极简模式' : '工具布局'}
-              </span>
-            )}
-            <span className="truncate max-sm:hidden">
-              仅限有权保存的公开单条视频 · MP4
-            </span>
-          </div>
+          <div ref={setFooter} className="text-xs text-muted-foreground" />
         </div>
       </footer>
     </Tabs>

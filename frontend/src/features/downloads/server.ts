@@ -9,11 +9,21 @@ const privateHeaders = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
+export function historyConfigured() {
+  const key = process.env.FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY;
+  return (
+    !!key &&
+    /^[!-~]{32,}$/.test(key) &&
+    key !== process.env.FRAMEFETCH_ACCESS_KEY &&
+    key !== process.env.FRAMEFETCH_IMPORT_KEY
+  );
+}
+
 function fail(status: number) {
   return Response.json({ status }, { status, headers: privateHeaders });
 }
 
-/** Expose just the three download operations without forwarding browser credentials. */
+/** Expose only authorized download operations without forwarding browser credentials. */
 export async function forwardDownload(request: Request, parts: string[]) {
   if (!sameSite(request)) return fail(403);
   const access = await workspaceAccess();
@@ -22,9 +32,11 @@ export async function forwardDownload(request: Request, parts: string[]) {
 
   const [id, path] = parts;
   const submit = request.method === 'POST';
+  const history = request.method === 'GET' && parts.length === 0;
+  if (history && !historyConfigured()) return fail(403);
   const file = path === 'file';
   if (
-    submit
+    submit || history
       ? parts.length !== 0
       : !jobPattern.test(id) || parts.length > 2 || (path && !file)
   )
@@ -48,12 +60,27 @@ export async function forwardDownload(request: Request, parts: string[]) {
   }
 
   const origin = process.env.FRAMEFETCH_API_ORIGIN || 'http://127.0.0.1:18111';
-  const endpoint = '/api/downloads' + (submit ? '' : '/' + parts.join('/'));
+  const endpoint =
+    '/api/downloads' + (submit || history ? '' : '/' + parts.join('/'));
   try {
-    const response = await fetch(new URL(endpoint, origin), {
+    const target = new URL(endpoint, origin);
+    const upstream = new Headers();
+    if (history) {
+      if (
+        !['127.0.0.1', '[::1]', 'localhost'].includes(target.hostname) ||
+        !['http:', 'https:'].includes(target.protocol)
+      )
+        return fail(403);
+      upstream.set(
+        'X-Framefetch-History',
+        process.env.FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY!,
+      );
+    }
+    if (submit) upstream.set('Content-Type', 'application/json');
+    const response = await fetch(target, {
       method: request.method,
       body,
-      headers: submit ? { 'Content-Type': 'application/json' } : undefined,
+      headers: upstream,
       cache: 'no-store',
       redirect: 'error',
       signal: file

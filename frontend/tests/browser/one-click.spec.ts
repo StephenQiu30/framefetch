@@ -123,9 +123,9 @@ test('自动领取失败只重领同一文件', async ({ page }) => {
   await start(page).click();
   await expect(page.getByText('排队中', { exact: true })).toBeVisible();
   await page.clock.fastForward(4300);
-  await page.getByRole('button', { name: '重新领取' }).waitFor();
+  await page.getByRole('button', { name: '重新获取' }).waitFor();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: '重新领取' }).click();
+  await page.getByRole('button', { name: '重新获取' }).click();
   expect(await (await download).failure()).toBeNull();
   expect(events).toEqual(['submit', 'status', 'file', 'file']);
 });
@@ -142,7 +142,7 @@ for (const status of [404, 409]) {
       await expect(
         page.getByText(status === 404 ? /未找到文件/ : /文件尚未就绪/),
       ).toBeVisible();
-      await page.getByRole('button', { name: '刷新状态' }).click();
+      await page.getByRole('button', { name: '刷新进度' }).click();
       await expect(save(page)).toBeEnabled();
       await page.clock.fastForward(9000);
       expect(events).toEqual(['submit', 'status', 'file', 'status']);
@@ -214,7 +214,7 @@ for (const reason of [
       await page.getByRole('tab', { name: '新建下载' }).click();
     }
     if (reason === '手动刷新')
-      await page.getByRole('button', { name: '刷新状态' }).click();
+      await page.getByRole('button', { name: '刷新进度' }).click();
     else await finish(page);
     await expect(save(page)).toBeVisible();
     await page.clock.fastForward(9000);

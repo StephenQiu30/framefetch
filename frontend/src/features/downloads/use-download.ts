@@ -220,6 +220,10 @@ export function useDownload(
     busy,
     change,
     takeAutoSave,
+    openJob: (id: string) => {
+      change(id);
+      void request('lookup', id);
+    },
     submit: () => {
       if (input.trim() && notice !== 'unknown')
         return request(lookup ? 'lookup' : 'submit', input.trim());

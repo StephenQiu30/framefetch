@@ -89,6 +89,7 @@ services:
     environment:
       <<: [*connection, *storage, *pairing]
       FRAMEFETCH_IMPORT_KEY: ${FRAMEFETCH_IMPORT_KEY:-}
+      FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY: ${FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY:-}
       IMPORT_QUOTA_BYTES: ${IMPORT_QUOTA_BYTES:-2147483648}
       MAX_BYTES: ${MAX_BYTES:?required}
     ports: ["127.0.0.1:${API_PORT:?required}:8000"]
