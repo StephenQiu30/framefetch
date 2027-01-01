@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Download, Hash, Link2, Search, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -35,6 +35,17 @@ interface FormProps {
 export function DownloadForm({ lookup, download }: FormProps) {
   const { input, change, job, fieldError, notice, busy, submit } = download;
   const field = useRef<HTMLInputElement>(null);
+  const attached = useRef(false);
+  const attachField = useCallback(
+    (node: HTMLInputElement | null) => {
+      field.current = node;
+      if (!node || attached.current) return;
+      attached.current = true;
+      // Keep edits made to the server-rendered field before React takes over.
+      if (node.value && node.value !== node.defaultValue) change(node.value);
+    },
+    [change],
+  );
   const [pasteHint, setPasteHint] = useState('');
   const pasteId = useRef(0);
   const label = lookup ? '任务编号' : '视频链接';
@@ -116,7 +127,7 @@ export function DownloadForm({ lookup, download }: FormProps) {
                   id={id}
                   name={lookup ? 'job_id' : 'url'}
                   type={lookup ? 'text' : 'url'}
-                  ref={field}
+                  ref={attachField}
                   placeholder={lookup ? '输入任务编号' : '粘贴视频链接'}
                   autoComplete="off"
                   spellCheck={false}

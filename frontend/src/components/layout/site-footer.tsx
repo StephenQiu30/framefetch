@@ -79,7 +79,7 @@ export function SiteFooter({
             <Link
               href="/"
               className="inline-flex min-h-11 items-center"
-              aria-label="返回 Framefetch 首页"
+              aria-label="返回帧取 Framefetch 首页"
             >
               <Brand preview />
             </Link>
@@ -157,7 +157,7 @@ export function SiteFooter({
         </div>
         <Separator className="mt-6" />
         <div className="flex flex-wrap items-center justify-between gap-x-3 py-4 text-xs text-muted-foreground">
-          <span>© {year} Framefetch</span>
+          <span>© {year} 帧取 Framefetch</span>
           <a
             href={profile}
             target="_blank"

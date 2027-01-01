@@ -67,3 +67,24 @@ test('工作台页脚查询保留草稿且不提交，页脚在首屏之后', as
   await expect(input).toHaveValue('draft');
   expect(writes).toEqual([]);
 });
+
+test('脚本加载前输入的链接在工作台接管后保留', async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/*.js*', async (route) => {
+    await ready;
+    await route.continue();
+  });
+  const field = page.getByRole('textbox', { name: '视频链接' });
+  const draft = 'https://archive.org/details/big-buck-bunny-trailer';
+  try {
+    await page.goto('/workspace', { waitUntil: 'commit' });
+    await field.fill(draft);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('button', { name: '开始下载' })).toBeEnabled();
+  await expect(field).toHaveValue(draft);
+});

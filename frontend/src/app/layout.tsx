@@ -7,7 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: '帧取 · Framefetch', template: '%s · Framefetch' },
+  title: { default: '帧取 · Framefetch', template: '%s · 帧取 Framefetch' },
   description: '保存你有权下载的公开单条视频，凭任务编号找回并领取 MP4 文件。',
   icons: { icon: '/logo.svg' },
   referrer: 'no-referrer',

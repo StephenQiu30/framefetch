@@ -13,7 +13,9 @@ export function Brand({ preview = false }: { preview?: boolean }) {
         loading="eager"
         unoptimized
       />
-      <span>Framefetch</span>
+      <span>
+        帧取 <span className="tracking-tight">Framefetch</span>
+      </span>
     </>
   );
   const style = cn(
@@ -23,7 +25,7 @@ export function Brand({ preview = false }: { preview?: boolean }) {
   return preview ? (
     <span className={style}>{mark}</span>
   ) : (
-    <Link className={style} href="/" aria-label="Framefetch 首页">
+    <Link className={style} href="/" aria-label="帧取 Framefetch 首页">
       {mark}
     </Link>
   );

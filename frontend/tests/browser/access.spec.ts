@@ -47,7 +47,7 @@ test('访问口令保护页面和文件，退出撤销会话并清除其他标�
   await away.goto(baseURL + '/workspace');
   await away.getByRole('textbox', { name: '视频链接' }).fill('private-marker');
   await away
-    .getByRole('link', { name: 'Framefetch 首页', exact: true })
+    .getByRole('link', { name: '帧取 Framefetch 首页', exact: true })
     .click();
   await expect(away).toHaveURL(baseURL + '/');
   // Include the hidden Activity DOM, not just the current visible route.
@@ -131,11 +131,25 @@ test('最近下载读取失败后可重试，四张卡片同排，选择记录�
     ),
   ).toBe(1);
   await page.setViewportSize({ width: 390, height: 844 });
-  const last = region.getByRole('button').last();
+  const draft = page.getByRole('textbox', { name: '视频链接' });
+  await draft.fill('https://example.org/draft');
+  const last = region.getByRole('link').last();
   await last.focus();
   await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
   await last.press('Enter');
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page).toHaveURL('/workspace?video=' + rows[3].id);
+  await expect(
+    page.getByRole('heading', { name: rows[3].title }),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(region.getByRole('link')).toHaveCount(3);
+  await region.getByRole('link').first().click();
+  await expect(page).toHaveURL('/workspace?video=' + rows[0].id);
+  await page.goBack();
+  await expect(page).toHaveURL('/workspace?video=' + rows[3].id);
+  await page.goBack();
+  await expect(draft).toHaveValue('https://example.org/draft');
+  await last.click();
   await page.getByRole('button', { name: '查看任务' }).click();
   await expect(page.getByRole('textbox', { name: '任务编号' })).toHaveValue(
     rows[3].id,

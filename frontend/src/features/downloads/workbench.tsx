@@ -7,6 +7,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { useDownload } from './use-download';
+import { VideoDetail } from './video-detail';
+import { useRecentDownloads } from './use-recent-downloads';
 import { RecentDownloads } from './recent-downloads';
 import { useSession } from '@/features/access/use-session';
 import { ImportPanel } from '@/features/imports/import-panel';
@@ -33,14 +35,22 @@ export function Workbench({
 }) {
   const searchParams = useSearchParams();
   const selected = searchParams.get('tab');
+  const video = searchParams.get('video');
   const tab =
-    selected === 'lookup' || (allowImport && selected === 'import')
-      ? selected
-      : 'create';
+    video !== null
+      ? 'video'
+      : selected === 'lookup' || (allowImport && selected === 'import')
+        ? selected
+        : 'create';
   const { closing, logout, error, exit } = useSession(expires);
 
   const create = useDownload(false, tab === 'create', exit);
   const lookup = useDownload(true, tab === 'lookup', exit);
+  const history = useRecentDownloads(
+    showHistory && (tab === 'create' || tab === 'video'),
+    create.job,
+    exit,
+  );
   function navigate(nextTab: string) {
     window.history.replaceState(null, '', workspaceUrl(nextTab));
     document.getElementById('content')?.scrollIntoView({ block: 'start' });
@@ -81,6 +91,20 @@ export function Workbench({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
+        {video !== null && (
+          <VideoDetail
+            key={video}
+            id={video}
+            history={history}
+            showHistory={showHistory}
+            onExit={exit}
+            lookup={lookup}
+            onSelect={() => {
+              navigate('lookup');
+              lookup.openJob(video);
+            }}
+          />
+        )}
         {(['create', 'lookup'] as const).map((value) => (
           <TabsContent
             key={value}
@@ -95,18 +119,8 @@ export function Workbench({
               download={value === 'create' ? create : lookup}
               recent={
                 showHistory &&
-                value === 'create' && (
-                  <RecentDownloads
-                    active={tab === 'create'}
-                    current={create.job}
-                    lookup={lookup}
-                    onExit={exit}
-                    onSelect={(id) => {
-                      navigate('lookup');
-                      lookup.openJob(id);
-                    }}
-                  />
-                )
+                value === 'create' &&
+                tab === 'create' && <RecentDownloads {...history} />
               }
               allowImport={allowImport}
               onExit={exit}
