@@ -29,6 +29,17 @@ def test_recent_downloads(session, monkeypatch):
             ids.append(str(job_id))
             db.flush()
             job = db.get(Job, job_id)
+            if index != 2:
+                job.status = "completed"
+                job.result = {
+                    "size": 42,
+                    "width": 16,
+                    "height": 9,
+                    "duration": 3,
+                    "sha256": "a" * 64,
+                    "key": "private",
+                    "title": "Example",
+                }
             db.get(Event, job.event_id).available = start + timedelta(
                 seconds=index
             )
@@ -41,8 +52,21 @@ def test_recent_downloads(session, monkeypatch):
     assert response.status_code == 200
     assert "no-store" in response.headers["cache-control"]
     rows = response.json()
-    assert [row["id"] for row in rows] == ids[:0:-1]
+    assert [row["id"] for row in rows] == [ids[i] for i in (4, 3, 1, 0)]
     assert all(
-        set(row) == {"id", "accepted_at", "status", "platform"} for row in rows
+        set(row)
+        == {
+            "id",
+            "accepted_at",
+            "poster",
+            "title",
+            "platform",
+            "format",
+            "result",
+        }
+        for row in rows
+    )
+    assert all(
+        "key" not in row["result"] and row["format"] == "MP4" for row in rows
     )
     assert all(row["platform"] == "YouTube" for row in rows)

@@ -250,7 +250,8 @@ def recent() -> list[dict[str, Any]]:
     """First enqueue is transactional. Retry events must not change rank."""
     first = func.min(Event.available)
     query = (
-        select(Job.id, Job.status, Job.url, first)
+        select(Job.id, Job.result, Job.url, first)
+        .where(Job.status == "completed")
         .join(Event, Event.job_id == Job.id)
         .group_by(Job.id)
         .order_by(first.desc(), Job.id.desc())
@@ -260,9 +261,13 @@ def recent() -> list[dict[str, Any]]:
         return [
             {
                 "id": job_id,
-                "status": status,
+                "poster": result.get("poster"),
+                "title": result.get("title"),
+                "format": "MP4",
+                "result": result,
                 "accepted_at": at,
                 "platform": _platform(url),
             }
-            for job_id, status, url, at in db.execute(query)
+            for job_id, result, url, at in db.execute(query)
+            if result is not None
         ]

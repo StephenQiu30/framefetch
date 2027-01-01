@@ -47,7 +47,7 @@ export function DownloadPanel({
   const hasActivity = Boolean(job || busy || notice);
 
   const taskCard = (
-    <Card className="mx-auto w-full max-w-[720px] min-w-0 gap-0 py-0 ring-0 shadow-none">
+    <Card className="mx-auto w-full max-w-[800px] min-w-0 gap-0 py-0 ring-0 shadow-none">
       <CardHeader className="items-center px-4 py-3 sm:px-5 sm:py-3.5">
         <CardTitle className="text-sm font-medium">
           <h2 className="flex items-center gap-2">
@@ -96,9 +96,8 @@ export function DownloadPanel({
   return (
     <div
       className={cn(
-        'mx-auto flex w-full max-w-[960px] min-w-0 flex-1 flex-col gap-6',
-        !hasActivity &&
-          'pt-[max(0px,calc(40dvh-155px))] max-sm:pt-[max(0px,calc(40dvh-165px))]',
+        'mx-auto flex w-full min-w-0 flex-1 flex-col gap-6',
+        !hasActivity && 'justify-center pb-[6dvh] gap-12 max-sm:gap-8',
       )}
     >
       <DownloadForm lookup={lookup} download={download} />

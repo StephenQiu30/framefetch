@@ -88,8 +88,8 @@ export function DownloadForm({ lookup, download }: FormProps) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5">
-      <h1 className="text-center text-[30px] leading-tight font-semibold tracking-tight max-sm:text-2xl">
+    <div className="mx-auto flex w-full max-w-[800px] flex-col gap-6">
+      <h1 className="text-center text-[34px] leading-tight font-semibold tracking-tight max-sm:text-2xl">
         {lookup ? '按编号查询' : '下载视频'}
       </h1>
       <form
@@ -109,15 +109,15 @@ export function DownloadForm({ lookup, download }: FormProps) {
             <FieldLabel className="sr-only" htmlFor={id}>
               {label}
             </FieldLabel>
-            <div className="flex items-center gap-2.5 max-sm:flex-col">
-              <InputGroup className="h-[52px] min-w-0 rounded-2xl border-0 bg-muted pr-1.5 pl-2 shadow-none max-sm:h-12">
+            <div className="flex items-center gap-1 rounded-[24px] bg-muted p-2 focus-within:ring-2 focus-within:ring-ring/40 max-sm:rounded-2xl">
+              <InputGroup className="h-12 min-w-0 rounded-2xl border-0 bg-transparent pr-1 pl-1 shadow-none focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent max-sm:h-11 max-sm:px-0">
                 <InputGroupInput
                   className="h-full text-[15px] not-focus:text-ellipsis max-sm:text-base"
                   id={id}
                   name={lookup ? 'job_id' : 'url'}
                   type={lookup ? 'text' : 'url'}
                   ref={field}
-                  placeholder={lookup ? '输入完整任务编号' : '粘贴视频链接'}
+                  placeholder={lookup ? '输入任务编号' : '粘贴视频链接'}
                   autoComplete="off"
                   spellCheck={false}
                   autoCapitalize="off"
@@ -184,7 +184,7 @@ export function DownloadForm({ lookup, download }: FormProps) {
               <Button
                 size="action"
                 type="submit"
-                className="h-[52px] min-w-32 rounded-2xl transition-transform duration-150 active:scale-[0.97] max-sm:h-12 max-sm:w-full"
+                className="h-12 min-w-32 rounded-2xl transition-transform duration-150 active:scale-[0.97] max-sm:h-11 max-sm:min-w-0 max-sm:rounded-xl max-sm:px-3 max-sm:text-sm max-sm:[&_svg]:hidden"
                 variant={
                   lookup && job?.status === 'completed'
                     ? 'secondary'
@@ -203,7 +203,7 @@ export function DownloadForm({ lookup, download }: FormProps) {
             <FieldDescription id={id + '-hint'} className="text-center text-xs">
               {lookup
                 ? '输入提交时获得的编号，查看进度或领取文件。'
-                : '仅下载有权保存的公开视频。保持页面打开即可自动下载 MP4。'}
+                : '请仅下载有权保存的公开视频。'}
             </FieldDescription>
             {invalid && (
               <FieldError

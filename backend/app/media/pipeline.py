@@ -22,6 +22,7 @@ from yt_dlp.utils import DownloadError
 from app.media import adapters
 from app.media.adapters.diagnostics import access_reason
 from app.media.contracts import MediaFormat, Rejected
+from app.media.poster import poster
 from app.media.selection import SelectionRejected, choose, fingerprint
 from app.media.sources import check_url, guard
 from app.media.verification import verify
@@ -106,6 +107,7 @@ def resolve(
     fields = ("url", "http_headers", "filesize", "height", "width", "fps")
     return {
         "fingerprint": selection,
+        "title": media.title if isinstance(media.title, str) else None,
         "duration": duration,
         "tracks": [{k: t.get(k) for k in fields} for t in tracks],
     }
@@ -288,6 +290,10 @@ def process(
             video["fps"], result["fps"], rel_tol=0.05
         ):
             raise Rejected("context_changed")
+        result["poster"] = poster(path, result["duration"])
+        title = source.get("title")
+        if isinstance(title, str) and title.strip() and "://" not in title:
+            result["title"] = " ".join(title.split())[:256]
         return {**result, "delivery": "single" if len(parts) == 1 else "merged"}
     except (
         Rejected,

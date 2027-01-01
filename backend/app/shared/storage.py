@@ -51,11 +51,14 @@ def _ensure_bucket() -> None:
         pass
 
 
-def read(key: str) -> StreamingBody:
+def read(key: str, byte_range: str | None = None) -> StreamingBody:
     """Stream an object without exposing credentials."""
     try:
         s3: Any = client()
-        return s3.get_object(Bucket=settings().minio_bucket, Key=key)["Body"]
+        options = {"Range": byte_range} if byte_range else {}
+        return s3.get_object(
+            Bucket=settings().minio_bucket, Key=key, **options
+        )["Body"]
     except (BotoCoreError, ClientError, OSError) as exc:
         raise StorageError from exc
 

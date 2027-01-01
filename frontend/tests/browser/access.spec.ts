@@ -81,7 +81,16 @@ test('最近下载读取失败后可重试，四张卡片同排，选择记录�
   const rows = Array.from({ length: 4 }, (_, i) => ({
     id: '38695486-0955-4cc1-b402-9b29b53f4ab' + i,
     platform: 'YouTube',
-    status: 'queued',
+    title: i === 1 ? '跨越两行的长标题'.repeat(5) : '预览测试 ' + i,
+    poster: null,
+    format: 'MP4',
+    result: {
+      width: 1280,
+      height: 720,
+      duration: 32,
+      size: 512000,
+      sha256: '0'.repeat(64),
+    },
     accepted_at: new Date(2025, 1, 4 - i).toISOString(),
   }));
   let attempts = 0;
@@ -89,6 +98,7 @@ test('最近下载读取失败后可重试，四张卡片同排，选择记录�
   await page.route('**/api/downloads**', (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    if (path.endsWith('/file')) return route.abort();
     calls.push(req.method() + ' ' + path);
     if (path === '/api/downloads')
       return ++attempts === 1
@@ -108,6 +118,13 @@ test('最近下载读取失败后可重试，四张卡片同排，选择记录�
   const region = page.getByRole('region', { name: '最近下载' });
   const cards = region.locator('[data-slot=card]');
   await expect(cards).toHaveCount(4);
+  const specs = cards.locator('[data-slot=card-description]');
+  expect(
+    await specs.evaluateAll(
+      (nodes) =>
+        new Set(nodes.map((node) => node.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
   expect(
     await cards.evaluateAll(
       (list) => new Set(list.map((el) => el.getBoundingClientRect().top)).size,
@@ -118,6 +135,8 @@ test('最近下载读取失败后可重试，四张卡片同排，选择记录�
   await last.focus();
   await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
   await last.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: '查看任务' }).click();
   await expect(page.getByRole('textbox', { name: '任务编号' })).toHaveValue(
     rows[3].id,
   );

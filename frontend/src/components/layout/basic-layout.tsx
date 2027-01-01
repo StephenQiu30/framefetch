@@ -66,7 +66,7 @@ function Content({
       className={cn(
         container,
         'relative flex min-w-0 flex-auto flex-col outline-none',
-        workspace && 'shrink-0 pt-4 pb-24 sm:pt-6',
+        workspace && 'min-h-full shrink-0 py-6 sm:py-10',
       )}
     >
       {children}

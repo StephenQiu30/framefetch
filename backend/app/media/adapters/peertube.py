@@ -130,6 +130,7 @@ class PeerTube:
             raise Rejected("duration_unverified")
         return MediaInfo(
             platform="peertube",
+            title=video.get("name"),
             work=f"peertube:{host}:{uid}",
             duration=duration,
             duration_source="video_record",

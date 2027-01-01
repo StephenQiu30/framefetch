@@ -42,6 +42,7 @@ class MediaInfo:
     public_evidence: str
     formats: tuple[MediaFormat, ...] = field(repr=False)
     page_host: str | None = None
+    title: str | None = field(default=None, repr=False)
 
 
 class Adapter(Protocol):

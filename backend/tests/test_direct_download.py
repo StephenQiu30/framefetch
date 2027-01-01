@@ -244,8 +244,11 @@ def test_douyin_native_file_and_app_are_identical(
     final = tmp_path / "received.mp4"
     native(DOUYIN, reference)
     plan = pipeline.process(DOUYIN, final, LIMIT)
-    assert pipeline.process(plan, final, LIMIT) == verify(reference, 4) | {
-        "delivery": "single"
+    result = pipeline.process(plan, final, LIMIT)
+    assert result.pop("poster").startswith("/9j/")
+    assert result == verify(reference, 4) | {
+        "delivery": "single",
+        "title": "Counter",
     }
     assert calls == [FULL, FULL]
     assert fetch.call_count == 2

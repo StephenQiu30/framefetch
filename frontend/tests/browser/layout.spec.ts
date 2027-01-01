@@ -46,7 +46,7 @@ for (const path of ['/', '/workspace']) {
     await expect(guide).toBeFocused();
   });
 }
-test('工作台页脚查询保留草稿且不提交，短页贴底', async ({ page }) => {
+test('工作台页脚查询保留草稿且不提交，页脚在首屏之后', async ({ page }) => {
   const writes: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST') writes.push(request.method());
@@ -57,7 +57,7 @@ test('工作台页脚查询保留草稿且不提交，短页贴底', async ({ pa
   await input.fill('draft');
   const footer = page.getByRole('contentinfo');
   const box = await footer.boundingBox();
-  expect(Math.abs(box!.y + box!.height - 1800)).toBeLessThanOrEqual(1);
+  expect(box!.y).toBeGreaterThanOrEqual(1800);
   await page.setViewportSize({ width: 390, height: 740 });
   await footer.getByRole('button', { name: '查询任务' }).click();
   await expect(

@@ -59,6 +59,9 @@ class RecentDownload(BaseModel):
     """Safe card data for a dedicated single-owner installation."""
 
     id: UUID
-    status: Literal["queued", "running", "completed", "failed"]
+    title: str | None
+    poster: str | None
+    format: Literal["MP4"]
+    result: FileSummary
     accepted_at: datetime
     platform: str | None

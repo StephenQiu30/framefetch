@@ -22,7 +22,7 @@ router = APIRouter(
 def recent(
     request: Request, response: Response
 ) -> list[schemas.RecentDownload]:
-    """List the latest jobs only for an explicitly dedicated owner instance."""
+    """List the latest successful downloads only for an explicitly dedicated owner instance."""
     response.headers["Cache-Control"] = "private, no-store"
     key = os.environ.get("FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY", "")
     supplied = request.headers.get("x-framefetch-history", "")
@@ -84,9 +84,14 @@ def status(job_id: UUID) -> schemas.Download:
         503: {"model": schemas.Error},
     },
 )
-def file(job_id: UUID) -> StreamingResponse:
+def file(job_id: UUID, request: Request) -> StreamingResponse:
     """Only serve an object referenced by a committed success."""
     job = _job(job_id)
     if job.status != "completed" or not job.result:
         raise HTTPException(409, "file_not_ready")
-    return delivery.mp4(job_id, job.result["key"], job.result["size"])
+    return delivery.mp4(
+        job_id,
+        job.result["key"],
+        job.result["size"],
+        request.headers.get("range"),
+    )

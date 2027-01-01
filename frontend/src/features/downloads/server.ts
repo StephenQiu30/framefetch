@@ -76,6 +76,8 @@ export async function forwardDownload(request: Request, parts: string[]) {
         process.env.FRAMEFETCH_SINGLE_OWNER_HISTORY_KEY!,
       );
     }
+    const range = file && request.headers.get('range');
+    if (range) upstream.set('Range', range);
     if (submit) upstream.set('Content-Type', 'application/json');
     const response = await fetch(target, {
       method: request.method,
@@ -93,7 +95,8 @@ export async function forwardDownload(request: Request, parts: string[]) {
     }
     const type = response.headers.get('content-type')?.split(';')[0];
     if (
-      response.status !== (submit ? 202 : 200) ||
+      (response.status !== (submit ? 202 : 200) &&
+        !(file && range && response.status === 206)) ||
       type !== (file ? 'video/mp4' : 'application/json')
     ) {
       await response.body?.cancel();
@@ -104,8 +107,17 @@ export async function forwardDownload(request: Request, parts: string[]) {
     if (file) {
       headers.set(
         'Content-Disposition',
-        'attachment; filename="' + id + '.mp4"',
+        (new URL(request.url).searchParams.has('preview')
+          ? 'inline'
+          : 'attachment') +
+          '; filename="' +
+          id +
+          '.mp4"',
       );
+      for (const name of ['accept-ranges', 'content-range']) {
+        const value = response.headers.get(name);
+        if (value) headers.set(name, value);
+      }
       const size = response.headers.get('content-length');
       if (size) headers.set('Content-Length', size);
     }

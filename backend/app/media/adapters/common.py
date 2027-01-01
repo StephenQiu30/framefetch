@@ -49,6 +49,7 @@ def describe(
     return MediaInfo(
         platform=info["extractor"].lower(),
         work=work,
+        title=info.get("title"),
         duration=duration,
         duration_source=duration_source,
         public_evidence=public_evidence,
